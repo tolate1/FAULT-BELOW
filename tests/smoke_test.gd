@@ -570,7 +570,14 @@ func run_test() -> void:
     if not check(subject.smoke_blocks(Vector3(0,0.65,-4),Vector3(0,0.65,4)),"Smoke blocks vision"):
      return
   await process_frame
+ for i in range(24):
+  await physics_frame
  await capture("19-grenade-smoke")
+ subject.burn_left=0
+ subject.burn_damage=50
+ subject.apply_status("burn",2.0,7)
+ if not check(subject.burn_damage==7,"Expired burn power must not carry over"):
+  return
  if not check(scene.grenade_options.size()==8 and scene.grenade_kind=="frag","Unlocked grenade pool"):
   return
  Input.action_press("grenade_cycle")

@@ -65,9 +65,14 @@ func apply_status(kind: String,duration: float,power: int=0) -> void:
    beam.visible=false
   "slow": slow_left=maxf(slow_left,duration)
   "burn":
+   if burn_left<=0:
+    burn_damage=0
+    burn_clock=0
    burn_left=maxf(burn_left,duration)
    burn_damage=maxi(burn_damage,power)
   "reveal": reveal_left=maxf(reveal_left,duration)
+ if is_instance_valid(label):
+  update_label()
 func is_ranged() -> bool:
  return archetype in ["guard","shooter","drone","support"] or (boss and boss_style==2)
 func heal_ally() -> void:
@@ -118,6 +123,13 @@ func update_label() -> void:
   label.text="%s | Phase %d | %d HP" % [boss_name,phase,hp]
  else:
   label.text="%s%s | %d HP%s" % [archetype.to_upper(),(" / "+elite.to_upper()) if not elite.is_empty() else "",hp,(" +%d shield"%elite_shield) if elite_shield>0 else ""]
+ var flags: Array[String]=[]
+ if stun_left>0: flags.append("STUN")
+ if slow_left>0: flags.append("SLOW")
+ if burn_left>0: flags.append("BURN")
+ if reveal_left>0: flags.append("SCAN")
+ if not flags.is_empty():
+  label.text+="\n"+" / ".join(flags)
 func paint(color: Color) -> void:
  material.albedo_color=color
 func hurt(amount: int) -> bool:
@@ -222,6 +234,7 @@ func _physics_process(delta: float) -> void:
  if dead or not is_instance_valid(target):
   return
  cooldown=maxf(0.0,cooldown-delta)
+ var previous_flags: int=int(stun_left>0)+2*int(slow_left>0)+4*int(burn_left>0)+8*int(reveal_left>0)
  stun_left=maxf(0.0,stun_left-delta)
  slow_left=maxf(0.0,slow_left-delta)
  reveal_left=maxf(0.0,reveal_left-delta)
@@ -237,6 +250,10 @@ func _physics_process(delta: float) -> void:
     return
  else:
   burn_clock=0
+  burn_damage=0
+ var flags: int=int(stun_left>0)+2*int(slow_left>0)+4*int(burn_left>0)+8*int(reveal_left>0)
+ if flags!=previous_flags:
+  update_label()
  if elite=="regenerating":
   regen_clock+=delta
   if regen_clock>=2.0:
@@ -259,9 +276,12 @@ func _physics_process(delta: float) -> void:
   memory=maxf(0.0,memory-delta)
  velocity=Vector3(0,velocity.y-9.8*delta,0)
  if stun_left>0:
+  paint(Color(0.45,0.72,0.95))
   ai_state="stunned"
   move_and_slide()
   return
+ if windup<=0:
+  paint(Color(0.9,0.36,0.12) if burn_left>0 else (Color(0.35,0.65,0.87) if slow_left>0 else base_color()))
  var speed: float=(2.4+0.5*phase if boss else float(TYPES[archetype][1]))*(1.3 if elite=="swift" else 1.0)*(0.5 if slow_left>0 else 1.0)
  if not inside:
   memory=0
