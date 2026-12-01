@@ -1014,6 +1014,7 @@ func build_practice_room() -> void:
   world.add_child(dummy)
   dummy.position=p
   dummy.set_physics_process(false)
+  dummy.label.text="TRAINING TARGET / %.0f m"%player.position.distance_to(p)
   dummy.damaged.connect(practice_hit.bind(dummy))
   practice_targets.append(dummy)
  station(Vector3(-3,0.7,2),"T / E: Weapon selection",110)
@@ -1025,7 +1026,7 @@ func practice_hit(event: Dictionary,dummy: Enemy) -> void:
  if not practice_mode or not is_instance_valid(dummy): return
  practice_damage+=int(event.get("amount",0))
  dummy.hp=dummy.max_hp
- dummy.update_label()
+ dummy.label.text="TRAINING TARGET / HIT %d"%int(event.get("amount",0))
  hit_timer=0.15
 
 func practice_reset(next_weapon: String) -> bool:
@@ -1038,6 +1039,8 @@ func practice_reset(next_weapon: String) -> bool:
  shots_hit=0
  practice_damage=0
  practice_elapsed=0.0
+ fire_blocked=true
+ status="Ready — training metrics reset"
  return true
 
 func practice_fire() -> bool:
