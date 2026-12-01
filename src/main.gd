@@ -128,6 +128,11 @@ var crosshair: Label
 var stations: Array[Node3D] = []
 var status: String = ""
 var in_run: bool = false
+var practice_mode: bool=false
+var practice_ids: Array[String]=[]
+var practice_targets: Array[Enemy]=[]
+var practice_damage: int=0
+var practice_elapsed: float=0.0
 var ended: bool = false
 var weapon: Weapon = Weapon.new()
 var hp: int = 100
@@ -167,6 +172,11 @@ func _ready() -> void:
  InputMap.action_add_event("aim",aim_event)
  show_menu()
 func clear_scene() -> void:
+ practice_mode=false
+ practice_ids.clear()
+ practice_targets.clear()
+ practice_damage=0
+ practice_elapsed=0.0
  paused=false
  pause_overlay=null
  build_overlay=null
@@ -298,6 +308,7 @@ func show_menu() -> void:
  else:
   button(panel,"Enter hub",func(): build_world(false))
   button(panel,"New expedition",func(): show_briefing(false))
+ button(panel,"Training range",open_practice)
  button(panel,"Challenges",show_challenges)
  button(panel,"Expedition records",show_history)
  button(panel,"Field archive",open_menu_archive)
@@ -695,7 +706,9 @@ func restore_sector_checkpoint(d: Dictionary) -> void:
  weapon.clear_left=d.clear_left
  weapon.equip_left=d.equip_left
  weapon.jammed=d.jammed
-func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, restored: Dictionary={},requested_difficulty: String="standard") -> void:
+func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, restored: Dictionary={},requested_difficulty: String="standard",training: bool=false) -> void:
+ if training and (run or continuing or not restored.is_empty()):
+  return
  var resuming:=run and not restored.is_empty()
  if not RunConfig.valid(requested_difficulty) or (resuming and (continuing or not Checkpoint.valid(restored))):
   return
@@ -714,6 +727,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
  event_catalog=catalog_version
  boss_version=encounter_version
  in_run=run
+ practice_mode=training
  ended=false
  results_shown=false
  status=""
@@ -888,6 +902,8 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
    status+=" | CHECKPOINT SAVED"
   else:
    status+=" | CHECKPOINT SAVE FAILED"
+ elif practice_mode:
+  build_practice_room()
  else:
   box_at(Vector3(0,-0.25,0),Vector3(24,0.5,24),grey)
   box_at(Vector3(0,2,-12),Vector3(24,4,0.5),grey)
@@ -921,6 +937,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   station(Vector3(7,0.7,1),"Character terminal",-8)
   station(Vector3(-7,0.7,1),"Grenade research",-9)
   station(Vector3(0,0.7,-3.6),"Field archive",107)
+  station(Vector3(0,0.7,5.5),"Training range",108)
   class_index=Classes.IDS.find(profile.selected_class)
  var panel := make_ui()
  heading = Label.new()
@@ -967,7 +984,119 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   floor_map.player_yaw=player.rotation.y
   ui.add_child(floor_map)
   floor_map.position=Vector2(get_viewport().get_visible_rect().size.x-190,16)
+ if practice_mode:
+  weapon_view=WeaponView.new()
+  player.camera.add_child(weapon_view)
+  weapon_view.equip(weapon.id)
+  weapon_view.scale=Vector3.ONE*0.8
+  weapon_view.position=Vector3(0.23,-0.21,-0.38)
  Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+func open_practice() -> void:
+ if in_run: return
+ build_world(false,-1,false,{},"standard",true)
+
+func build_practice_room() -> void:
+ var concrete:=Color(0.32,0.39,0.40)
+ box_at(Vector3(0,-0.25,-6),Vector3(18,0.5,36),concrete)
+ box_at(Vector3(0,2.5,-24),Vector3(18,5,0.4),concrete)
+ box_at(Vector3(0,2.5,12),Vector3(18,5,0.4),concrete)
+ for side in [-1,1]:
+  box_at(Vector3(9*side,2.5,-6),Vector3(0.4,5,36),concrete)
+ for id in Weapon.DATA:
+  if id=="p9" or id in profile.unlocked:
+   practice_ids.append(id)
+ weapon=Weapon.new()
+ shot_rng.seed=19271
+ for p in [Vector3(0,0,-6),Vector3(-3,0,-12),Vector3(3,0,-18)]:
+  var dummy:=Enemy.new()
+  dummy.hp=1000000
+  dummy.objective_name="TRAINING TARGET"
+  world.add_child(dummy)
+  dummy.position=p
+  dummy.set_physics_process(false)
+  dummy.damaged.connect(practice_hit.bind(dummy))
+  practice_targets.append(dummy)
+ station(Vector3(-3,0.7,2),"T / E: Weapon selection",110)
+ station(Vector3(3,0.7,2),"Reset ammunition / metrics",111)
+ station(Vector3(0,0.7,7),"Return to main menu",109)
+ status="Practice only: no XP, discoveries or run progress"
+
+func practice_hit(event: Dictionary,dummy: Enemy) -> void:
+ if not practice_mode or not is_instance_valid(dummy): return
+ practice_damage+=int(event.get("amount",0))
+ dummy.hp=dummy.max_hp
+ dummy.update_label()
+ hit_timer=0.15
+
+func practice_reset(next_weapon: String) -> bool:
+ if not practice_mode or next_weapon not in practice_ids or has_live_pulse():
+  return false
+ weapon=Weapon.new()
+ if next_weapon!="p9": weapon.equip(next_weapon)
+ weapon_view.equip(weapon.id)
+ shots_fired=0
+ shots_hit=0
+ practice_damage=0
+ practice_elapsed=0.0
+ return true
+
+func practice_fire() -> bool:
+ if not practice_mode or not weapon.fire(): return false
+ shots_fired+=1
+ var spec: Array=weapon.spec()
+ var hit_shot:=false
+ for pellet in range(int(spec[7])):
+  var movement_factor:=1.0+minf(0.6,Vector2(player.velocity.x,player.velocity.z).length()*0.06)
+  var spread:=float(spec[8])*movement_factor*(0.55 if player.aiming else 1.0)
+  if weapon.id=="pulse":
+   var projectile:=Pulse.new()
+   projectile.owner_body=player
+   projectile.direction=aim_direction(spread)
+   projectile.damage=int(spec[1])
+   projectile.impact.connect(func(hit: bool):
+    if practice_mode and hit: shots_hit+=1)
+   world.add_child(projectile)
+   projectile.global_position=player.camera.global_position
+  else:
+   var hit:=ray(80.0,spread)
+   if not hit.is_empty() and hit.collider in practice_targets:
+    if hit.collider.hurt(int(spec[1])):
+     hit_shot=true
+ if hit_shot: shots_hit+=1
+ player.add_recoil(0.018 if bool(spec[6]) else 0.035)
+ weapon_view.shot(0.025 if bool(spec[6]) else 0.045)
+ return true
+
+func tick_practice(delta: float) -> void:
+ weapon.tick(delta)
+ if shots_fired>0: practice_elapsed+=delta
+ if fire_blocked and not Input.is_action_pressed("fire"): fire_blocked=false
+ if Input.is_action_just_pressed("reload"): weapon.reload()
+ var spec: Array=weapon.spec()
+ var wants_fire:=Input.is_action_pressed("fire") if bool(spec[6]) else Input.is_action_just_pressed("fire")
+ if wants_fire and not fire_blocked: practice_fire()
+ weapon_view.update(delta,player.aiming,weapon.reload_left>0 or weapon.equip_left>0)
+ heading.text="TRAINING / NO PROGRESSION\n%s | %d / %d %s | %s\nShots %d | Hits %d | Damage %d | Avg DPS %.1f\nLMB fire / RMB aim / R reload / E stations\n%s"%[spec[0],weapon.magazine,weapon.reserve,weapon.ammo_type(),weapon.state_name(),shots_fired,shots_hit,practice_damage,practice_damage/maxf(0.1,practice_elapsed),status]
+ prompt.text=""
+ prompt.position=Vector2(get_viewport().get_visible_rect().size.x*0.5-240,get_viewport().get_visible_rect().size.y*0.55)
+ prompt.size.x=480
+ var hit:=ray(2.5)
+ if hit.is_empty() or not hit.collider in stations: return
+ var stage: int=hit.collider.get_meta("stage")
+ match stage:
+  109:
+   prompt.text="E: Return to main menu"
+   if Input.is_action_just_pressed("interact"): show_menu.call_deferred()
+  110:
+   var next: String=practice_ids[posmod(practice_ids.find(weapon.id)+1,practice_ids.size())]
+   prompt.text="E / T: Next researched blueprint — "+str(Weapon.DATA[next][0])
+   if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("cycle"):
+    if not practice_reset(next): status="Wait for projectile to settle"
+  111:
+   prompt.text="E: Refill ammunition and clear metrics"
+   if Input.is_action_just_pressed("interact"):
+    if not practice_reset(weapon.id): status="Wait for projectile to settle"
+
 func wall(center: Vector3,direction: Vector2i,opening: bool,half: Vector2,height: float,color: Color) -> void:
  var normal:=Vector3(direction.x,0,direction.y)
  var tangent:=Vector3(-direction.y,0,direction.x)
@@ -2262,6 +2391,9 @@ func _physics_process(delta: float) -> void:
  crosshair.position = get_viewport().get_visible_rect().size/2.0-crosshair.size/2.0
  hit_timer = maxf(0.0,hit_timer-delta)
  crosshair.modulate = Color(1,0.5,0.3) if hit_timer > 0.0 else Color.WHITE
+ if practice_mode:
+  tick_practice(delta)
+  return
  if in_run:
   elapsed += delta
   discover_room()
@@ -2397,7 +2529,9 @@ func _physics_process(delta: float) -> void:
   return
  if bonus_interaction(item,stage):
   return
- if stage==107:
+ if stage==108 and not in_run:
+  prompt.text+="\nE: Enter isolated training range"
+ elif stage==107:
   prompt.text+="\nE: Browse field archive"
  elif stage==105:
   var n:=profile.economy_level
@@ -2551,6 +2685,8 @@ func _physics_process(delta: float) -> void:
     heal(30)
     weapon.reserve+=36
     status="Supplies received"
+  elif stage==108 and not in_run:
+   open_practice.call_deferred()
   elif stage==107:
    open_hub_archive.call_deferred()
   elif stage==105 or stage==106:
