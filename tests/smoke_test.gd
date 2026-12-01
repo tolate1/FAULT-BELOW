@@ -1254,7 +1254,26 @@ func run_test() -> void:
  await physics_frame
  if not check(scene.rule_caches.size()==2 and scene.rule_caches[1].cache_id.ends_with(":hoarder") and scene.claim_cache(scene.rule_caches[1]) and not scene.claim_cache(scene.rule_caches[1]),"Hoarder independent one-time cache"):
   return
- if not check(scene.start_spin(extra_fortune,scene.bonus_wheels[extra_wheel_id]) and not scene.request_exit(),"Pending extra wheel blocks exit"):
+ await go(scene,extra_wheel_id,Vector3(3,0.1,1.8))
+ for frame in range(12):
+  await physics_frame
+ if not check(scene.start_spin(extra_fortune,scene.bonus_wheels[extra_wheel_id]),"Bonus wheel pending before checkpoint"):
+  return
+ scene.set_paused(true)
+ if not check(scene.save_safe_checkpoint() and scene.profile.checkpoint.world.rule_caches[1].claimed,"Rule cache and bonus pending saved"):
+  return
+ var bonus_balance: int=scene.run_state.credits
+ var bonus_pending: int=extra_fortune.pending
+ scene.show_menu()
+ var bonus_loaded=load("res://src/progression.gd").new()
+ if not check(scene.store.decode(scene.store.path,bonus_loaded),"Bonus checkpoint decode"):
+  return
+ scene.profile=bonus_loaded
+ scene.resume_checkpoint()
+ extra_fortune=scene.bonus_fortunes[extra_wheel_id]
+ if not check(scene.rule_cache_enabled and scene.rule_caches[1].claimed and not scene.claim_cache(scene.rule_caches[1]) and extra_fortune.pending==bonus_pending and scene.run_state.credits==bonus_balance and scene.bonus_shops[extra_shop_id].offers[2].sold,"Rule caches and bonus transactions restored once"):
+  return
+ if not check(not scene.request_exit(),"Pending extra wheel blocks exit"):
   return
  scene.advance_wheel(4)
  if not await use_exit(scene):

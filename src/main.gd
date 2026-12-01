@@ -1440,7 +1440,11 @@ func build_event_room(id: int,seed_value: int,index: int) -> void:
  for i in range(2 if event.kind in ["reactor","power"] else 1):
   box_at(layout.center(id)+Vector3(-4.8,0.75+i*0.9,-4.8),Vector3(1.3,1.3,1.3),mat.albedo_color.darkened(0.3))
  if event.kind in ["anomaly_path","time_trial"]:
-  var positions: Array[Vector3]=[Vector3(-3,0,-3),Vector3(-3,0,3),Vector3(3,0,3)] if event.kind=="anomaly_path" else [Vector3(-3,0,3)]
+  var positions: Array[Vector3]=[]
+  if event.kind=="anomaly_path":
+   positions.assign([Vector3(-3,0,-3),Vector3(-3,0,3),Vector3(3,0,3)])
+  else:
+   positions.append(Vector3(-3,0,3))
   event_markers[id]=[]
   for i in range(positions.size()):
    var marker:=MeshInstance3D.new()
