@@ -59,6 +59,10 @@ func kill_rooms(scene: Node) -> bool:
   if not check(scene.caches.has(id),"Reward cache spawned"):
    return false
   var cache: Cache=scene.caches[id]
+  if cache.requires_confirmation():
+   if not check(cache.decline() and not scene.claim_cache(cache),"Risk reward can be declined"):
+    return false
+   continue
   if not check(scene.claim_cache(cache) and not scene.claim_cache(cache),"One-time cache reward"):
    return false
  await physics_frame
@@ -1237,6 +1241,79 @@ func run_test() -> void:
   return
  scene.advance_wheel(4)
  if not await use_exit(scene):
+  return
+ # Deterministic cache fixtures use real E input and exact object confirmation.
+ scene.build_world(true,42)
+ scene.run_state.credits=500
+ await go(scene,1)
+ for node in scene.world.get_children():
+  if node is Enemy and node.room_center==scene.layout.center(1):
+   node.hurt(1000)
+ await process_frame
+ await physics_frame
+ var loot_cache: Cache=scene.caches[1]
+ loot_cache.reward="blueprint"
+ loot_cache.blueprint_id="compact_smg"
+ loot_cache.hidden=true
+ loot_cache.refresh_visual()
+ await go(scene,1,Vector3(3,0.1,4.9))
+ scene.player.pitch=-0.32
+ scene.player.camera.rotation.x=-0.32
+ await physics_frame
+ await physics_frame
+ var loot_hit: Dictionary=scene.ray(2.5)
+ if not check(not loot_hit.is_empty() and loot_hit.collider==loot_cache,"Cache interaction ray"):
+  return
+ await capture("40-sealed-cache")
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
+ if not check(not loot_cache.claimed and scene.confirmation_item==loot_cache and scene.weapon.id=="p9","First E confirms hidden risk"):
+  return
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
+ if not check(loot_cache.claimed and scene.weapon.id=="compact_smg" and not scene.claim_cache(loot_cache),"Hidden blueprint replaces once"):
+  return
+ await capture("41-open-cache")
+ await go(scene,2)
+ for node in scene.world.get_children():
+  if node is Enemy and node.room_center==scene.layout.center(2):
+   node.hurt(1000)
+ await process_frame
+ await physics_frame
+ var trap_cache: Cache=scene.caches[2]
+ trap_cache.reward="trap"
+ trap_cache.hidden=false
+ trap_cache.refresh_visual()
+ scene.hp=100
+ scene.armor=0
+ scene.shield=0
+ await go(scene,2,Vector3(3,0.1,4.9))
+ scene.player.pitch=-0.32
+ scene.player.camera.rotation.x=-0.32
+ await physics_frame
+ await physics_frame
+ for i in range(2):
+  Input.action_press("interact")
+  await physics_frame
+  await process_frame
+  Input.action_release("interact")
+  await physics_frame
+ if not check(trap_cache.claimed and scene.hp==88 and not scene.claim_cache(trap_cache),"Trap exact damage once"):
+  return
+ await capture("42-cache-trap")
+ await go(scene,3)
+ for node in scene.world.get_children():
+  if node is Enemy and node.boss:
+   node.hurt(10000)
+ await process_frame
+ await physics_frame
+ if not check(scene.caches.has(3) and scene.caches[3].boss and scene.caches[3].reward!="trap","Guardian reward"):
   return
  scene.show_menu()
  for suffix in ["",".bak",".tmp"]:

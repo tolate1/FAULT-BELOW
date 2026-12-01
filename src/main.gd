@@ -13,6 +13,8 @@ const Wheel = preload("res://src/wheel.gd")
 const Layout = preload("res://src/floor_layout.gd")
 const FloorMap = preload("res://src/floor_map.gd")
 const Cache=preload("res://src/reward_cache.gd")
+const Loot=preload("res://src/cache_loot.gd")
+var confirmation_item: Node3D
 const Classes=preload("res://src/classes.gd")
 const Stats=preload("res://src/combat_stats.gd")
 const Ability=preload("res://src/ability_state.gd")
@@ -225,7 +227,7 @@ func show_menu() -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="Rule cards 0.2.0e  /  GRAYBOX"
+ version.text="Loot caches 0.2.0f  /  GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  var info := Label.new()
@@ -762,7 +764,7 @@ func on_kill(room_id: int,foe: Enemy) -> void:
   status="Room cleared — reward cache available"
   if room_id!=3:
    ability.refill_grenades(Catalog.count(run_state.cards,"replenish"))
-   spawn_cache.call_deferred(room_id,sector)
+  spawn_cache.call_deferred(room_id,sector)
   if room_id!=3 and cleared.has(1) and cleared.has(2) and is_instance_valid(boss_gate):
    boss_gate.set_deferred("position",boss_gate.position+Vector3.UP*4.0)
   if room_id==3:
@@ -774,16 +776,13 @@ func spawn_cache(room_id: int,expected_sector: int) -> void:
   return
  var cache:=Cache.new()
  cache.room_id=room_id
- var rng:=RandomNumberGenerator.new()
- rng.seed=layout.seed_value+room_id*9109
- cache.reward=["ammo","credits","card"][rng.randi_range(0,2)]
- cache.card_id=Catalog.pick(rng,run_state.cards,Effects.luck(run_state),0,4,[],run_state.allowed_cards)
+ cache.configure(Loot.generate(run_state,layout.seed_value+room_id*9109,room_id==3),"%d:%d:main"%[sector,room_id])
  world.add_child(cache)
  cache.position=layout.center(room_id)+Vector3(3,0,3)
  cache.set_meta("stage",-7)
  caches[room_id]=cache
  stations.append(cache)
- if run_state.location_level>=2:
+ if run_state.location_level>=2 and room_id!=3:
   var bonus:=Cache.new()
   bonus.room_id=room_id
   bonus.reward="credits"
@@ -793,16 +792,37 @@ func spawn_cache(room_id: int,expected_sector: int) -> void:
   bonus_caches[room_id]=bonus
   stations.append(bonus)
 func claim_cache(cache: Cache) -> bool:
- if not in_run or ended or not is_instance_valid(cache) or (cache!=extra_cache and not cleared.has(cache.room_id)):
+ if not in_run or ended or not is_instance_valid(cache) or not cache in stations or (cache!=extra_cache and not cleared.has(cache.room_id)):
   return false
  var result:=cache.claim(run_state)
  if result.is_empty():
   return false
+ if result.weapon:
+  weapon.equip(run_state.weapon)
+  weapon_view.equip(weapon.id)
  heal(int(result.heal))
  weapon.reserve+=int(result.ammo)
  status=str(result.text)
  apply_effects()
+ if int(result.damage)>0:
+  on_damage(int(result.damage))
+  ability_feedback("CACHE TRAP")
  return true
+func confirm_cache(cache: Cache,stage: int) -> bool:
+ if cache.claimed or cache.declined:
+  return false
+ if not cache.requires_confirmation():
+  return claim_cache(cache)
+ var terms:=cache.describe()
+ if confirmation_item==cache and confirmation_left>0 and confirmation_terms==terms:
+  clear_confirmation()
+  return claim_cache(cache)
+ confirmation_item=cache
+ confirmation_stage=stage
+ confirmation_terms=terms
+ confirmation_left=4.0
+ status="Press E again to accept cache risk"
+ return false
 func on_damage(amount: int) -> void:
  if ended:
   return
@@ -880,6 +900,7 @@ func research(stage: int) -> void:
   update_gate(i)
 func clear_confirmation() -> void:
  confirmation_stage=0
+ confirmation_item=null
  confirmation_terms=""
  confirmation_left=0
 func needs_service_confirmation(id: String) -> bool:
@@ -956,6 +977,8 @@ func refresh_shop() -> void:
  for id in bonus_shops:
   refresh_stock(bonus_shops[id],bonus_pedestals[id])
  refresh_choice()
+ for cache in caches.values():
+  cache.reveal_information(run_state)
 func refresh_stock(model: Shop,stands: Array) -> void:
  model.reveal_information()
  for i in range(stands.size()):
@@ -1521,7 +1544,7 @@ func _physics_process(delta: float) -> void:
   return
  var item: Node3D = target.collider
  var stage: int = item.get_meta("stage")
- if confirmation_stage!=stage:
+ if confirmation_stage!=stage or (is_instance_valid(confirmation_item) and confirmation_item!=item):
   clear_confirmation()
  if bonus_interaction(item,stage):
   return
@@ -1618,7 +1641,14 @@ func _physics_process(delta: float) -> void:
   var c: Array=Classes.spec(id)
   prompt.text+="\nT: browse | %s %s\nHP %d / Armor %d / Speed %.1f\n%s | %s\n%s" % [c[0],"SELECTED" if id==profile.selected_class else "",c[1],c[2],c[3],c[6],c[7],"E: Select" if profile.class_available(id) else "E: Research — "+Classes.requirement(id)]
  elif stage == -7:
-  prompt.text += "\nReward cache empty" if item.claimed else "\nE: Open reward cache"
+  prompt.text+="\n"+item.describe()
+  if not item.claimed and not item.declined:
+   if item.requires_confirmation():
+    prompt.text+="\nE again: confirm" if confirmation_item==item and confirmation_left>0 else "\nRequires confirmation"
+   if Input.is_action_just_pressed("cycle"):
+    item.decline()
+    clear_confirmation()
+    status="Reward declined"
  elif stage == -6:
   prompt.text += "\nSupply cache empty" if supply_used else "\nE: take 30 HP and 36 reserve ammo"
  elif stage == -1:
@@ -1663,7 +1693,7 @@ func _physics_process(delta: float) -> void:
    else:
     unlock_class(chosen)
   elif stage == -7:
-   claim_cache(item as Cache)
+   confirm_cache(item as Cache,stage)
   elif stage == -6:
    if not supply_used:
     supply_used=true
