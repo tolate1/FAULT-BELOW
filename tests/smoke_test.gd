@@ -2028,6 +2028,8 @@ func run_test() -> void:
    return
   if not check(scene.layout.room_at(scene.key_terminal.position)==scene.exploration.room and scene.layout.room_at(scene.vault_terminal.position)==scene.exploration.room and is_instance_valid(scene.boss_gate) and is_instance_valid(scene.exit_gate),"Seed %d key, vault and boss/exit objectives are inside reachable rooms"%[sweep_seed]):
    return
+  if not check(not scene.exploration.key_taken and not scene.exploration.claimed and not scene.exploration.claim() and is_equal_approx(scene.vault_gate.position.y,1.45),"Seed %d vault remains physically locked before access key"%[sweep_seed]):
+   return
   if not corridor_checks(scene,false):
    return
   if not check(scene.safe_save_reason().is_empty(),"Seed %d start-room checkpoint is safe: %s"%[sweep_seed,scene.safe_save_reason()]):
