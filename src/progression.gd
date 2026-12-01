@@ -14,6 +14,25 @@ var selected_class: String="operator"
 var class_unlocks: Array[String]=[]
 var grenade_level: int=1
 var card_level: int=0
+const ECONOMY_COSTS=[50,100,150]
+const LOCATION_COSTS=[50,75,100]
+const LOCATION_NAMES=["Supply bundles","Bonus reward caches","Shop reroll"]
+var economy_level: int=0
+var location_level: int=0
+func research_economy() -> bool:
+ if economy_level>=ECONOMY_COSTS.size() or xp<int(ECONOMY_COSTS[economy_level]):
+  return false
+ xp-=int(ECONOMY_COSTS[economy_level])
+ economy_level+=1
+ return true
+func research_location() -> bool:
+ if location_level>=LOCATION_COSTS.size() or xp<int(LOCATION_COSTS[location_level]):
+  return false
+ xp-=int(LOCATION_COSTS[location_level])
+ location_level+=1
+ return true
+func starting_credits() -> int:
+ return 100+10*economy_level
 var unlocked: Array[String] = ["p9"]
 func level(stage: int) -> int:
  if stage < 0 or stage >= STAGES.size():

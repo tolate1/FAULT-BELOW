@@ -24,6 +24,8 @@ func _initialize() -> void:
  check(shop.buy(2,0),"card purchase")
  check(state.cards.size()==1,"card recorded")
  var credits := state.credits
+ check(not shop.reroll() and state.credits==credits,"Reroll locked")
+ state.location_level=3
  check(shop.reroll(),"reroll")
  check(state.credits==credits-20 and shop.reroll_cost()==35,"reroll price")
  check(not shop.buy(2,0),"stale offer")

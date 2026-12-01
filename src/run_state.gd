@@ -10,6 +10,7 @@ func grant_card(id: String) -> bool:
  return id in allowed_cards and Catalog.add(cards,id)
 var curses: Dictionary = {}
 var second_wind_used: bool=false
+var location_level: int=0
 func buy_blueprint(offer_id: String, id: String, price: int) -> bool:
  if offer_id.is_empty() or price < 0 or credits < price or sold.has(offer_id) or id == weapon or not id in allowed:
   return false

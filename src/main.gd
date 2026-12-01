@@ -96,6 +96,7 @@ var elapsed: float = 0.0
 var hit_timer: float = 0.0
 var gates: Dictionary = {}
 var card_gates: Dictionary={}
+var bonus_caches: Dictionary={}
 var card_gate_labels: Dictionary={}
 var card_gate_tweens: Dictionary={}
 func _ready() -> void:
@@ -144,6 +145,7 @@ func clear_scene() -> void:
    tween.kill()
  card_gate_tweens.clear()
  card_gates.clear()
+ bonus_caches.clear()
  card_gate_labels.clear()
  gates.clear()
  pedestals.clear()
@@ -200,7 +202,7 @@ func show_menu() -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="Card research 0.1.9c  /  GRAYBOX"
+ version.text="Economy research 0.2.0a  /  GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  var info := Label.new()
@@ -302,7 +304,8 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false) ->
    run_state=Run.new()
    run_state.allowed.assign(profile.unlocked)
    run_state.allowed_cards=profile.card_pool()
-   run_state.credits=100
+   run_state.location_level=profile.location_level
+   run_state.credits=profile.starting_credits()
   var seed_value := run_seed+(sector-1)*100003
   shot_rng.seed=seed_value
   card_events=CardEvents.new(seed_value+719)
@@ -310,14 +313,14 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false) ->
   build_floor()
   shop=Shop.new(run_state,seed_value,sector)
   var shop_center := layout.center(5)
-  for i in range(4):
+  for i in range(shop.offers.size()):
    var pedestal := Pedestal.new()
    world.add_child(pedestal)
-   pedestal.position=shop_center+Vector3(-4.5+i*3.0,0,-4.0)
+   pedestal.position=shop_center+(Vector3(-4.5+i*3.0,0,-4.0) if i<4 else Vector3(0,0,4.0))
    pedestal.set_meta("stage",-10-i)
    stations.append(pedestal)
    pedestals.append(pedestal)
-  station(shop_center+Vector3(4,0.7,4.0),"Reroll",-3)
+  station(shop_center+Vector3(4,0.7,4.0),"Reroll" if run_state.location_level>=3 else "Reroll / locked",-3)
   refresh_shop()
   fortune=Fortune.new(run_state,seed_value+103)
   wheel=Wheel.new()
@@ -374,6 +377,8 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false) ->
    world.add_child(sign)
    card_gate_labels[i]=sign
    update_card_gate(i,false)
+  station(Vector3(-7,0.7,4.5),"Economy research",105)
+  station(Vector3(7,0.7,4.5),"Location research",106)
   station(Vector3(0,0.7,0),"Test expedition",-1)
   station(Vector3(7,0.7,1),"Character terminal",-8)
   station(Vector3(-7,0.7,1),"Grenade research",-9)
@@ -555,6 +560,24 @@ func research_card(stage: int) -> bool:
  for i in card_gates:
   update_card_gate(i,true)
  return true
+func research_meta(is_location: bool) -> bool:
+ if in_run or not can_save:
+  return false
+ var before_xp:=profile.xp
+ var before_economy:=profile.economy_level
+ var before_location:=profile.location_level
+ var success:=profile.research_location() if is_location else profile.research_economy()
+ if not success:
+  status="Research complete or insufficient XP"
+  return false
+ if not store.save_profile(profile):
+  profile.xp=before_xp
+  profile.economy_level=before_economy
+  profile.location_level=before_location
+  status="Research save failed; rolled back"
+  return false
+ status="Unlocked "+str(Progression.LOCATION_NAMES[profile.location_level-1]) if is_location else "Starting credits: %d"%profile.starting_credits()
+ return true
 func aim_direction(spread: float) -> Vector3:
  var cam: Camera3D=player.camera
  var direction: Vector3=-cam.global_transform.basis.z
@@ -693,6 +716,15 @@ func spawn_cache(room_id: int,expected_sector: int) -> void:
  cache.set_meta("stage",-7)
  caches[room_id]=cache
  stations.append(cache)
+ if run_state.location_level>=2:
+  var bonus:=Cache.new()
+  bonus.room_id=room_id
+  bonus.reward="credits"
+  world.add_child(bonus)
+  bonus.position=layout.center(room_id)+Vector3(-3,0,3)
+  bonus.set_meta("stage",-7)
+  bonus_caches[room_id]=bonus
+  stations.append(bonus)
 func claim_cache(cache: Cache) -> bool:
  if not in_run or ended or not is_instance_valid(cache) or not cleared.has(cache.room_id):
   return false
@@ -806,6 +838,9 @@ func claim_choice(index: int) -> bool:
 func buy_offer(index: int) -> bool:
  if not in_run or ended or shop == null:
   return false
+ if index<0 or index>=shop.offers.size():
+  return false
+ var kind: String=shop.offers[index].kind
  if not shop.buy(index,shop.revision):
   status = "Unavailable or insufficient credits"
   return false
@@ -813,8 +848,11 @@ func buy_offer(index: int) -> bool:
   weapon.equip(run_state.weapon)
   if is_instance_valid(weapon_view):
    weapon_view.equip(weapon.id)
+ if kind=="bundle":
+  heal(20)
+  weapon.reserve+=24
  apply_effects()
- status = "Purchased"
+ status = "Purchased supplies" if kind=="bundle" else "Purchased"
  return true
 func start_spin() -> bool:
  if ended or fortune==null or not fortune.start():
@@ -1143,7 +1181,7 @@ func _physics_process(delta: float) -> void:
  if in_run:
   heading.text+="\n"+str(layout.rooms[current_room].kind).capitalize()+"  |  E interact / M map / Esc pause" if current_room>=0 else "\nE interact / M map / Esc pause"
  else:
-  heading.text+="\nWASD / mouse / T browse / E select"
+  heading.text+="\nWASD / mouse / T browse / E select\nWeapons: north / Card workshops: south\nEconomy: west / Locations: east"
  heading.text+="\n"+status
  prompt.text=""
  prompt.position=Vector2(get_viewport().get_visible_rect().size.x*0.5-240,get_viewport().get_visible_rect().size.y*0.55)
@@ -1153,7 +1191,15 @@ func _physics_process(delta: float) -> void:
   return
  var item: Node3D = target.collider
  var stage: int = item.get_meta("stage")
- if stage>=100:
+ if stage==105:
+  var n:=profile.economy_level
+  prompt.text+="\nEconomy %d/3 | Starting %d CR"%[n,profile.starting_credits()]
+  prompt.text+="\nE: +10 starting CR — %d XP"%Progression.ECONOMY_COSTS[n] if n<Progression.ECONOMY_COSTS.size() else "\nResearch complete"
+ elif stage==106:
+  var n:=profile.location_level
+  prompt.text+="\nLocation research %d/%d"%[n,Progression.LOCATION_COSTS.size()]
+  prompt.text+="\nE: %s — %d XP"%[Progression.LOCATION_NAMES[n],Progression.LOCATION_COSTS[n]] if n<Progression.LOCATION_COSTS.size() else "\nCurrent research complete"
+ elif stage>=100:
   var card_stage:=stage-100
   var index:=profile.card_stage_level(card_stage)
   var entries: Array=Catalog.RESEARCH[card_stage]
@@ -1177,7 +1223,7 @@ func _physics_process(delta: float) -> void:
  elif stage <= -10:
   prompt.text += "\nE: " + shop.describe(-10-stage)
  elif stage == -3:
-  prompt.text += "\nE: Reroll — %d CR" % shop.reroll_cost()
+  prompt.text += "\nE: Reroll — %d CR" % shop.reroll_cost() if run_state.location_level>=3 else "\nLocked: research Locations III in hub"
  elif stage == -4:
   if fortune.pending>=0:
    prompt.text += "\nSpinning..."
@@ -1237,7 +1283,7 @@ func _physics_process(delta: float) -> void:
     refresh_shop()
     status = "Shop refreshed"
    else:
-    status = "Insufficient credits"
+    status = "Reroll research required" if run_state.location_level<3 else "Insufficient credits"
   elif stage == -4:
    if not start_spin():
     status="Spin unavailable"
@@ -1260,6 +1306,8 @@ func _physics_process(delta: float) -> void:
     heal(30)
     weapon.reserve+=36
     status="Supplies received"
+  elif stage==105 or stage==106:
+   research_meta(stage==106)
   elif stage>=100:
    research_card(stage-100)
   elif stage >= 0:

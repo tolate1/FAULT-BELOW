@@ -41,6 +41,12 @@ func decode(file: String, profile: Progression) -> bool:
  var card_level: Variant=cfg.get_value("profile","card_level",0)
  if typeof(card_level)!=TYPE_INT or card_level<0 or card_level>Catalog.RESEARCH_TOTAL:
   return false
+ var economy: Variant=cfg.get_value("profile","economy_level",0)
+ var location: Variant=cfg.get_value("profile","location_level",0)
+ if typeof(economy)!=TYPE_INT or economy<0 or economy>Progression.ECONOMY_COSTS.size() or typeof(location)!=TYPE_INT or location<0 or location>Progression.LOCATION_COSTS.size():
+  return false
+ profile.economy_level=economy
+ profile.location_level=location
  profile.card_level=card_level
  profile.grenade_level=grenade_level
  profile.class_unlocks.assign(checked_classes)
@@ -64,6 +70,8 @@ func save_profile(profile: Progression) -> bool:
  cfg.set_value("profile","class_unlocks",profile.class_unlocks)
  cfg.set_value("profile","grenade_level",profile.grenade_level)
  cfg.set_value("profile","card_level",profile.card_level)
+ cfg.set_value("profile","economy_level",profile.economy_level)
+ cfg.set_value("profile","location_level",profile.location_level)
  cfg.set_value("profile","unlocked",profile.unlocked)
  var temp := path + ".tmp"
  if cfg.save(temp) != OK:

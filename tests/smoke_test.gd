@@ -113,13 +113,15 @@ func run_test() -> void:
  scene.profile.selected_class="operator"
  scene.profile.xp=0
  scene.profile.card_level=0
+ scene.profile.economy_level=0
+ scene.profile.location_level=0
  scene.profile.unlocked.assign(["p9","compact_smg"])
  scene.can_save=true
  await capture("01-menu")
  scene.build_world(false)
  await physics_frame
  await capture("02-hub")
- if not check(scene.stations.size()==12,"Hub failed"):
+ if not check(scene.stations.size()==14,"Hub failed"):
   return
  scene.build_world(true,42)
  await physics_frame
@@ -787,6 +789,12 @@ func run_test() -> void:
   await physics_frame
  if not check(scene.card_gates[1].position.y>4.4,"Next card garage opens"):
   return
+ scene.player.position=Vector3(-4.5,0.1,3.8)
+ scene.player.rotation.y=PI
+ scene.player.pitch=0
+ scene.player.camera.rotation.x=0
+ await physics_frame
+ await physics_frame
  await capture("24-card-workshop-open")
  var research_loaded=load("res://src/progression.gd").new()
  if not check(scene.store.load_profile(research_loaded) and research_loaded.card_level==4,"Card research saved"):
@@ -799,6 +807,67 @@ func run_test() -> void:
  scene.build_world(true,42)
  await physics_frame
  if not check(scene.run_state.allowed_cards.size()==14 and "vampirism" in scene.run_state.allowed_cards and not "second_wind" in scene.run_state.allowed_cards and not scene.research_card(1),"Expedition pool snapshot"):
+  return
+ # Economy and location research, physical purchase, actual bonus cache and no double claims.
+ scene.build_world(false)
+ scene.profile.xp=1000
+ scene.profile.economy_level=0
+ scene.profile.location_level=0
+ scene.player.position=Vector3(-7,0.1,6.3)
+ scene.player.rotation.y=0
+ scene.player.pitch=-0.25
+ scene.player.camera.rotation.x=-0.25
+ await physics_frame
+ await physics_frame
+ var meta_hit: Dictionary=scene.ray(2.5)
+ if not check(not meta_hit.is_empty() and meta_hit.collider.get_meta("stage",0)==105,"Economy terminal ray"):
+  return
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
+ if not check(scene.profile.economy_level==1 and scene.profile.xp==950,"Economy E purchase"):
+  return
+ for i in range(3):
+  if not check(scene.research_meta(true),"Location purchase"):
+   return
+ scene.build_world(true,42)
+ await physics_frame
+ if not check(scene.run_state.credits==110 and scene.run_state.location_level==3 and scene.pedestals.size()==5,"Meta snapshot and physical bundle"):
+  return
+ await go(scene,5,Vector3(0,0.1,5.8))
+ scene.player.pitch=-0.16
+ scene.player.camera.rotation.x=-0.16
+ await physics_frame
+ await physics_frame
+ await capture("25-supply-bundle")
+ var bundle_hit: Dictionary=scene.ray(2.5)
+ if not check(not bundle_hit.is_empty() and bundle_hit.collider.get_meta("stage",0)==-14,"Supply bundle ray"):
+  return
+ scene.hp=40
+ var old_ammo: int=scene.weapon.reserve
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
+ if not check(scene.hp>40 and scene.weapon.reserve==old_ammo+24 and scene.run_state.credits==65 and not scene.buy_offer(4),"Bundle grants supplies once"):
+  return
+ if not check(scene.shop.reroll() and scene.run_state.credits==45,"Researched reroll"):
+  return
+ scene.refresh_shop()
+ await go(scene,1)
+ for node in scene.world.get_children():
+  if node is Enemy and node.room_center==scene.layout.center(1):
+   node.hurt(1000)
+ await process_frame
+ await physics_frame
+ if not check(scene.bonus_caches.has(1),"Location bonus cache"):
+  return
+ var bonus: Cache=scene.bonus_caches[1]
+ var old_balance: int=scene.run_state.credits
+ if not check(scene.claim_cache(bonus) and scene.run_state.credits==old_balance+40 and not scene.claim_cache(bonus),"Bonus cache once"):
   return
  scene.show_menu()
  for suffix in ["",".bak",".tmp"]:

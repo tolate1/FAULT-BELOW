@@ -44,10 +44,12 @@ func generate() -> void:
   else:
    used.append(id)
    offers.append({"kind":"card","id":id,"price":int(CARDS[id][2]),"sold":false})
+ if run.location_level>=1:
+  offers.append({"kind":"bundle","id":"supply_bundle","price":45,"sold":false})
 func reroll_cost() -> int:
  return Effects.price(run,20+15*revision)
 func reroll() -> bool:
- if run.credits < reroll_cost():
+ if run.location_level<3 or run.credits < reroll_cost():
   return false
  run.credits -= reroll_cost()
  revision += 1
@@ -67,6 +69,8 @@ func buy(index: int, expected_revision: int) -> bool:
   if not run.grant_card(offer.id):
    return false
   run.credits -= price
+ elif offer.kind=="bundle" and run.location_level>=1:
+  run.credits-=price
  else:
   return false
  offer.sold = true
@@ -80,4 +84,6 @@ func describe(index: int) -> String:
  if o.kind == "weapon":
   var s: Array = Weapon.DATA[o.id]
   return "%s\n%d damage x%d | %d RPM\n%d CR" % [s[0],s[1],s[7],s[2],Effects.price(run,int(o.price))]
+ if o.kind=="bundle":
+  return "Supply bundle\n+20 HP / +24 reserve ammo\n%d CR"%Effects.price(run,int(o.price))
  return "%s\n%d CR%s" % [Catalog.describe(o.id),Effects.price(run,int(o.price))," / MAX COPIES" if not Catalog.can_add(run.cards,o.id) else ""]
