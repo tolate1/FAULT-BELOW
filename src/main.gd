@@ -3,6 +3,7 @@ const Player = preload("res://src/player.gd")
 const Progression = preload("res://src/progression.gd")
 const Store = preload("res://src/profile_store.gd")
 const Checkpoint=preload("res://src/checkpoint.gd")
+const SectorSnapshot=preload("res://src/sector_snapshot.gd")
 const Weapon = preload("res://src/weapon.gd")
 const Enemy = preload("res://src/enemy.gd")
 const Run = preload("res://src/run_state.gd")
@@ -230,7 +231,7 @@ func show_menu() -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="Sector checkpoints 0.2.0h  /  GRAYBOX"
+ version.text="Safe-room saves 0.2.0i  /  GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  var info := Label.new()
@@ -240,7 +241,7 @@ func show_menu() -> void:
  panel.add_child(info)
  if not profile.checkpoint.is_empty():
   var saved:=Label.new()
-  saved.text="Checkpoint: sector %d / %d | Seed %d\nResumes at sector entrance; later actions are lost."%[profile.checkpoint.sector,SECTORS,profile.checkpoint.seed]
+  saved.text="Checkpoint: sector %d / %d | Seed %d\n%s"%[profile.checkpoint.sector,SECTORS,profile.checkpoint.seed,"Safe-room snapshot; resumes saved room and transactions." if profile.checkpoint.has("world") else "Resumes at sector entrance; later actions are lost."]
   panel.add_child(saved)
   button(panel,"Continue expedition",resume_checkpoint)
   var discard:=Button.new()
@@ -355,6 +356,54 @@ func save_sector_checkpoint() -> bool:
   profile.checkpoint=old
   return false
  return true
+func safe_save_reason() -> String:
+ if not in_run or ended or not can_save or not is_instance_valid(player) or layout==null:
+  return "Save unavailable"
+ var room:=layout.room_at(player.global_position)
+ if room<0 or room in [1,2,3] or not visited.has(room) or (room==4 and not cleared.has(3)):
+  return "Enter a safe room"
+ if not player.is_on_floor() or player.crouched or player.global_position.y>0.25:
+  return "Stand on the floor"
+ for id in [1,2,3]:
+  if visited.has(id) and not cleared.has(id):
+   return "Finish active combat first"
+  if cleared.has(id) and not caches.has(id):
+   return "Wait for reward generation"
+ if ability.active_left>0 or shield>0 or has_live_grenade() or has_live_pulse():
+  return "Wait for active ability or projectile"
+ for node in world.get_children():
+  if node is Device and not node.is_queued_for_deletion():
+   return "Wait for active device"
+  if node is Enemy and not node.dead:
+   return "Finish active combat first"
+ return ""
+func save_safe_checkpoint() -> bool:
+ var reason:=safe_save_reason()
+ if not reason.is_empty():
+  status=reason
+  return false
+ var snapshot:=Checkpoint.capture(self)
+ snapshot.version=Checkpoint.SAFE_VERSION
+ snapshot["world"]=SectorSnapshot.capture(self)
+ if not Checkpoint.valid(snapshot):
+  status="Snapshot validation failed"
+  return false
+ var old:=profile.checkpoint
+ profile.checkpoint=snapshot
+ if not store.save_profile(profile):
+  profile.checkpoint=old
+  status="Save failed; previous checkpoint retained"
+  return false
+ status="Safe-room checkpoint saved"
+ return true
+func save_and_exit() -> void:
+ if save_safe_checkpoint():
+  show_menu.call_deferred()
+ else:
+  if is_instance_valid(pause_overlay):
+   var message:=Label.new()
+   message.text=status
+   pause_overlay.get_child(0).add_child(message)
 func restore_sector_checkpoint(d: Dictionary) -> void:
  run_state=Checkpoint.decode_run(d)
  sector=d.sector
@@ -460,7 +509,8 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   var seed_value := run_seed+(sector-1)*100003
   shot_rng.seed=seed_value
   card_events=CardEvents.new(seed_value+719)
-  layout=Layout.new(seed_value,Catalog.count(run_state.cards,"shopaholic"),Catalog.count(run_state.cards,"gambler"))
+  var world_save: Dictionary=restored.get("world",{}) if resuming else {}
+  layout=Layout.new(seed_value,int(world_save.get("extra_shops",Catalog.count(run_state.cards,"shopaholic"))),int(world_save.get("extra_wheels",Catalog.count(run_state.cards,"gambler"))))
   if not resuming:
    run_state.events.publish("sector_generated",{"sector":sector,"seed":seed_value,"rooms":layout.rooms.size()})
   build_floor()
@@ -496,6 +546,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   if run_state.location_level>=4:
    extra_cache=Cache.new()
    extra_cache.room_id=8
+   extra_cache.cache_id="%d:8:extra"%sector
    extra_cache.reward="ammo"
    world.add_child(extra_cache)
    extra_cache.position=layout.center(8)+Vector3(0,0,-3)
@@ -544,6 +595,8 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   remaining=6
   visited[0]=true
   current_room=0
+  if not world_save.is_empty():
+   SectorSnapshot.restore(self,world_save)
   apply_effects()
   status="Sector %d / %d: %s" % [sector,SECTORS,SECTOR_NAMES[sector-1]]
   if resuming:
@@ -931,6 +984,7 @@ func spawn_cache(room_id: int,expected_sector: int) -> void:
  if run_state.location_level>=2 and room_id!=3:
   var bonus:=Cache.new()
   bonus.room_id=room_id
+  bonus.cache_id="%d:%d:bonus"%[sector,room_id]
   bonus.reward="credits"
   world.add_child(bonus)
   bonus.position=layout.center(room_id)+Vector3(-3,0,3)
@@ -1121,6 +1175,10 @@ func use_service(id: String) -> bool:
  if result.has("grenades"):
   ability.refill_grenades(int(result.grenades))
  apply_effects()
+ mark_service_used(id)
+ status=str(result.text)
+ return true
+func mark_service_used(id: String) -> void:
  var body: Node3D=service_bodies.get(id)
  if is_instance_valid(body):
   var sign: Label3D=body.get_child(body.get_child_count()-1)
@@ -1129,8 +1187,6 @@ func use_service(id: String) -> bool:
   var mat: StandardMaterial3D=mesh.material_override
   mat.albedo_color=Color(0.24,0.28,0.29)
   sign.modulate=Color(0.70,0.75,0.76)
- status=str(result.text)
- return true
 func refresh_shop() -> void:
  refresh_stock(shop,pedestals)
  for id in bonus_shops:
@@ -1978,14 +2034,24 @@ func set_paused(value: bool) -> void:
   panel.add_child(title)
   button(panel,"Resume",func(): set_paused(false))
   if in_run:
+   var save_button:=Button.new()
+   save_button.text="Save safe room and exit"
+   var reason:=safe_save_reason()
+   save_button.disabled=not reason.is_empty()
+   panel.add_child(save_button)
+   save_button.pressed.connect(save_and_exit)
+   if not reason.is_empty():
+    var unavailable:=Label.new()
+    unavailable.text=reason
+    panel.add_child(unavailable)
    var exit_save:=Button.new()
-   exit_save.text="Exit to checkpoint..."
+   exit_save.text="Exit to previous checkpoint..."
    exit_save.disabled=not can_save or profile.checkpoint.is_empty()
    panel.add_child(exit_save)
    exit_save.pressed.connect(func():
     exit_save.disabled=true
     var note:=Label.new()
-    note.text="Resume from the saved sector entrance.\nAll subsequent actions will be lost."
+    note.text="Resume from the previous checkpoint.\nAll subsequent actions will be lost."
     panel.add_child(note)
     button(panel,"Confirm exit to menu",show_menu))
    var confirm:=Button.new()

@@ -7,7 +7,9 @@ const Classes=preload("res://src/classes.gd")
 const Grenades=preload("res://src/grenade_catalog.gd")
 const Stats=preload("res://src/combat_stats.gd")
 const Challenges=preload("res://src/challenges.gd")
+const Sector=preload("res://src/sector_snapshot.gd")
 const VERSION=1
+const SAFE_VERSION=2
 static func integer(d: Dictionary,key: String,lo: int,hi: int) -> bool:
  var v: Variant=d.get(key)
  return typeof(v)==TYPE_INT and v>=lo and v<=hi
@@ -45,7 +47,7 @@ static func valid(d: Variant) -> bool:
   return false
  if d.is_empty():
   return true
- if not integer(d,"version",VERSION,VERSION) or not integer(d,"seed",0,9223372036854475807) or not integer(d,"sector",1,3):
+ if not integer(d,"version",VERSION,SAFE_VERSION) or not integer(d,"seed",0,9223372036854475807) or not integer(d,"sector",1,3):
   return false
  if not integer(d,"completed",0,2) or d.completed!=d.sector-1:
   return false
@@ -82,7 +84,9 @@ static func valid(d: Variant) -> bool:
  var r:=decode_run(d)
  var stats:=Stats.snapshot(d["class"],r,false)
  var capacity:=maxi(1,roundi(float(Weapon.DATA[d.weapon][3])*float(stats.magazine)))
- return integer(d,"hp",1,int(stats.max_hp)) and integer(d,"armor",0,int(stats.max_armor)) and integer(d,"magazine",0,capacity) and integer(d,"grenades",0,2+Catalog.count(r.cards,"reserve"))
+ if not (integer(d,"hp",1,int(stats.max_hp)) and integer(d,"armor",0,int(stats.max_armor)) and integer(d,"magazine",0,capacity) and integer(d,"grenades",0,2+Catalog.count(r.cards,"reserve"))):
+  return false
+ return Sector.valid(d.get("world"),d,r) if d.version==SAFE_VERSION else not d.has("world")
 static func capture(scene: Node) -> Dictionary:
  var r: Run=scene.run_state
  var w: Weapon=scene.weapon

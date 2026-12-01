@@ -1401,6 +1401,68 @@ func run_test() -> void:
  scene.resume_checkpoint()
  if not check(not scene.in_run and scene.profile.xp==settled_xp,"Cannot continue settled run or duplicate XP"):
   return
+ # Safe-room save retains all spent transactions and a paid pending wheel.
+ scene.profile.selected_class="operator"
+ scene.build_world(true,42)
+ scene.run_state.credits=5000
+ await go(scene,1)
+ if not check(not scene.save_safe_checkpoint(),"Active combat cannot save"):
+  return
+ for node in scene.world.get_children():
+  if node is Enemy and node.room_center==scene.layout.center(1):
+   node.hurt(10000)
+ await process_frame
+ await physics_frame
+ var saved_cache: Cache=scene.caches[1]
+ saved_cache.reward="credits"
+ saved_cache.hidden=false
+ saved_cache.refresh_visual()
+ if not check(scene.claim_cache(saved_cache),"Claim cache before safe save"):
+  return
+ if not check(scene.shop.reroll() and scene.buy_offer(2),"Save sold stock and revision"):
+  return
+ if not check(scene.use_service("ammo") and scene.claim_choice(-1),"Save used service and declined choice"):
+  return
+ await go(scene,6,Vector3(3,0.1,1.8))
+ for frame in range(12):
+  await physics_frame
+ if not check(scene.start_spin(),"Paid wheel before save"):
+  return
+ scene.set_paused(true)
+ if not check(scene.save_safe_checkpoint(),"Save safe room with pending wheel"):
+  return
+ var safe_cp: Dictionary=scene.profile.checkpoint.duplicate(true)
+ var safe_balance: int=scene.run_state.credits
+ var safe_pending: int=scene.fortune.pending
+ var safe_rng: int=scene.shop.rng.state
+ await capture("46-safe-save")
+ scene.show_menu()
+ var safe_loaded=load("res://src/progression.gd").new()
+ if not check(scene.store.decode(scene.store.path,safe_loaded) and safe_loaded.checkpoint.version==2,"Read safe-room checkpoint"):
+  return
+ scene.profile=safe_loaded
+ scene.resume_checkpoint()
+ if not check(scene.current_room==6 and scene.cleared.has(1) and scene.remaining==4 and scene.run_state.credits==safe_balance and scene.fortune.pending==safe_pending and scene.shop.rng.state==safe_rng,"Restore safe room, paid wheel and RNG"):
+  return
+ if not check(scene.shop.revision==safe_cp.world.shops[5].revision and scene.shop.offers[2].sold and not scene.buy_offer(2) and scene.services.used.has("ammo") and not scene.use_service("ammo") and scene.card_choice.resolved and not scene.claim_choice(-1) and scene.caches[1].claimed and not scene.claim_cache(scene.caches[1]),"No repeat transactions after restore"):
+  return
+ await physics_frame
+ await process_frame
+ await capture("47-restored-pending-wheel")
+ scene.advance_wheel(4)
+ if not check(scene.fortune.pending==-1 and scene.fortune.spins==1,"Pending wheel settles once"):
+  return
+ var after_spin: int=scene.run_state.credits
+ scene.advance_wheel(4)
+ if not check(scene.run_state.credits==after_spin,"No double wheel settlement"):
+  return
+ await go(scene,1)
+ var duplicate_enemies:=0
+ for node in scene.world.get_children():
+  if node is Enemy and node.room_center==scene.layout.center(1):
+   duplicate_enemies+=1
+ if not check(duplicate_enemies==0 and scene.caches[1].claimed,"Cleared room does not respawn"):
+  return
  scene.show_menu()
  for suffix in ["",".bak",".tmp"]:
   var path: String=ProjectSettings.globalize_path(scene.store.path+suffix)
