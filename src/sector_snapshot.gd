@@ -182,7 +182,7 @@ static func valid(d: Variant,root: Dictionary,r: Run) -> bool:
    expected_events.append(id)
   elif layout.rooms[id].kind=="explore":
    explore_id=id
- if not Exploration.valid(d.get("exploration",{}),explore_id,d.visited):
+ if not Exploration.valid(d.get("exploration",{}),explore_id,d.visited,layout.geometry_version>=5):
   return false
  var events: Variant=d.get("events",{})
  if not events is Dictionary or events.size()!=expected_events.size():
