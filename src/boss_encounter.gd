@@ -8,6 +8,8 @@ var player: CharacterBody3D
 var style: int=1
 var center: Vector3
 var minions: Array[Enemy]=[]
+var pending_objectives: Array[int]=[]
+var occupied_spawns: Array[Vector3]=[]
 var zones: Array[MeshInstance3D]=[]
 var zone_centers: Array[Vector3]=[]
 var zone_radius: float=1.7
@@ -38,10 +40,32 @@ func valid_spawn(pos: Vector3,radius: float=0.65) -> bool:
  query.transform=Transform3D(Basis.IDENTITY,pos+Vector3.UP*1.3)
  return get_world_3d().direct_space_state.intersect_shape(query,1).is_empty()
 func slots() -> Array[Vector3]:
- return [Vector3(-4.3,0.1,-4.3),Vector3(4.3,0.1,4.3),Vector3(-4.3,0.1,4.3),Vector3(4.3,0.1,-4.3),Vector3(-4.8,0.1,2),Vector3(4.8,0.1,-2)]
+ return [Vector3(-4.3,0.1,-4.3),Vector3(4.3,0.1,4.3),Vector3(-4.3,0.1,4.3),Vector3(4.3,0.1,-4.3),Vector3(-4.8,0.1,2),Vector3(4.8,0.1,-2),Vector3(-2,0.1,-2),Vector3(2,0.1,2),Vector3(2,0.1,-2),Vector3(-2,0.1,2),Vector3(-4.9,0.1,0),Vector3(4.9,0.1,0)]
 func spawn_objectives() -> void:
- var positions:=slots()
+ pending_objectives.clear()
+ occupied_spawns.clear()
  for i in range(boss.boss_rules.OBJECTIVES[style-1]):
+  pending_objectives.append(i)
+ try_pending_spawns()
+func try_pending_spawns() -> void:
+ if pending_objectives.is_empty() or stopped: return
+ var positions:=slots()
+ for i in pending_objectives.duplicate():
+  var chosen:=Vector3.ZERO
+  var found:=false
+  for attempt in range(positions.size()):
+   var candidate:=center+positions[(i+attempt)%positions.size()]
+   if not valid_spawn(candidate): continue
+   var clear:=true
+   for reserved in occupied_spawns:
+    if reserved.distance_to(candidate)<1.5:
+     clear=false
+     break
+   if clear:
+    chosen=candidate
+    found=true
+    break
+  if not found: continue
   var foe:=Enemy.new()
   foe.target=player
   foe.confined=true
@@ -52,14 +76,10 @@ func spawn_objectives() -> void:
   if objective:
    foe.objective_name="POWER GENERATOR" if style==1 else "SPATIAL ANCHOR"
    foe.hp=55 if style==1 else 70
-  var chosen:=center+positions[i]
-  for attempt in range(positions.size()):
-   var candidate:=center+positions[(i+attempt)%positions.size()]
-   if valid_spawn(candidate):
-    chosen=candidate
-    break
   get_parent().add_child(foe)
   foe.global_position=chosen
+  occupied_spawns.append(chosen)
+  pending_objectives.erase(i)
   minions.append(foe)
   foe.defeated.connect(objective_defeated.bind(i,foe))
   auxiliary_spawned.emit(foe)
@@ -161,6 +181,7 @@ func tick(delta: float) -> void:
   clear_pattern()
   timer=1.5
   return
+ try_pending_spawns()
  if style==1 or (style==2 and boss.phase<2): return
  if warning>0:
   warning=maxf(0,warning-delta)
@@ -187,6 +208,7 @@ func description() -> String:
  return "%s / PHASE %d / %s"%[boss.boss_name,boss.phase,hint]
 func stop() -> void:
  stopped=true
+ pending_objectives.clear()
  clear_pattern()
  for foe in minions:
   if is_instance_valid(foe) and not foe.dead:

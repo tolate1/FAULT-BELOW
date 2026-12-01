@@ -5,6 +5,7 @@ var layout: Layout
 var visited: Dictionary={}
 var cleared: Dictionary={}
 var events: Dictionary={}
+var exit_locked: bool=true
 var current: int=-1
 var expanded: bool=false
 var player_position: Vector3=Vector3.ZERO
@@ -45,7 +46,7 @@ func _draw() -> void:
   if known.has(edge.x) and known.has(edge.y) and (visited.has(edge.x) or visited.has(edge.y)):
    var a:=offset+Vector2(layout.rooms[edge.x].cell)*unit
    var b:=offset+Vector2(layout.rooms[edge.y].cell)*unit
-   var closed: bool=edge==Vector2i(2,3) and locked
+   var closed: bool=(edge==Vector2i(2,3) and locked) or (edge==Vector2i(3,4) and exit_locked and not cleared.has(3))
    draw_line(a,b,Color(0.75,0.32,0.24) if closed else Color(0.37,0.49,0.49),3.0)
    if closed:
     var normal: Vector2=(b-a).normalized().orthogonal()*5.0

@@ -36,7 +36,7 @@ func corridor_checks(scene: Node,gate_open: bool) -> bool:
   var start := a+direction*5.0+Vector3.UP*0.06
   var end := b-direction*5.0+Vector3.UP*0.06
   var collision: bool=scene.player.test_move(Transform3D(Basis.IDENTITY,start),end-start,null,0.001)
-  var expected: bool = edge==Vector2i(2,3) and not gate_open
+  var expected: bool = (edge==Vector2i(2,3) and not gate_open) or (edge==Vector2i(3,4) and scene.boss_version>=2 and not scene.cleared.has(3))
   if not check(collision==expected,"Corridor collision mismatch: "+str(edge)):
    return false
   for i in range(11):
@@ -82,7 +82,10 @@ func kill_rooms(scene: Node) -> bool:
    boss_count+=1
    if not await defeat_guardian(scene,node):
     return false
- return check(boss_count==1 and scene.cleared.has(3) and scene.remaining==0,"Boss completion")
+ await physics_frame
+ if not check(boss_count==1 and scene.cleared.has(3) and scene.remaining==0 and scene.exit_gate.position.y>4.0,"Boss completion and physical exit opens"):
+  return false
+ return await corridor_checks(scene,true)
 func defeat_guardian(scene: Node,foe: Enemy) -> bool:
  foe.set_physics_process(false)
  foe.hurt(100000)
@@ -93,7 +96,7 @@ func defeat_guardian(scene: Node,foe: Enemy) -> bool:
   return false
  var encounter=scene.boss_encounter
  var objective_count: int=foe.boss_rules.objectives
- if not check(encounter.minions.size()==objective_count,"Physical phase objectives"):
+ if not check(encounter.minions.size()==objective_count and encounter.pending_objectives.is_empty(),"Physical phase objectives"):
   return false
  for helper in encounter.minions:
   helper.set_physics_process(false)
@@ -1660,7 +1663,12 @@ func run_test() -> void:
     return
    var before: int=scene.hp
    scene.player.position=scene.layout.center(3)+Vector3(-4,0.1,-3)
+   var prior_guardian_pos:=guardian.position
+   var destination: Vector3=arena.teleport_to
+   var should_move: bool=arena.has_destination and arena.valid_spawn(destination)
    arena.resolve_pattern()
+   if sector_index==3 and not check(should_move and guardian.position.distance_to(destination)<0.02 and guardian.position.distance_to(prior_guardian_pos)>1,"Telegraphed relocation to validated destination"):
+    return
    if not check(scene.hp==before,"Dodge marked boss zone"):
     return
    arena.clear_pattern()
@@ -1671,7 +1679,7 @@ func run_test() -> void:
     return
    arena.clear_pattern()
   guardian.hurt(100000)
-  if not check(arena.stopped and arena.zones.is_empty(),"Death cancels hazards"):
+  if not check(arena.stopped and arena.zones.is_empty() and arena.pending_objectives.is_empty(),"Death cancels hazards"):
    return
   await process_frame
   await physics_frame

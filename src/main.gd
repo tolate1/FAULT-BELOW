@@ -91,6 +91,7 @@ var cleared: Dictionary={}
 var room_enemies: Dictionary={}
 var current_room: int=-1
 var boss_gate: StaticBody3D
+var exit_gate: StaticBody3D
 var supply_used: bool=false
 var fortune: Fortune
 var wheel: Wheel
@@ -206,6 +207,7 @@ func clear_scene() -> void:
  layout=null
  floor_map=null
  boss_gate=null
+ exit_gate=null
  boss_encounter=null
  visited.clear()
  cleared.clear()
@@ -859,6 +861,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   floor_map.cleared=cleared
   floor_map.current=current_room
   floor_map.events=world_events
+  floor_map.exit_locked=boss_version>=2
   floor_map.player_position=player.position
   floor_map.player_yaw=player.rotation.y
   ui.add_child(floor_map)
@@ -909,6 +912,17 @@ func build_floor() -> void:
    if variant==2:
     obstacles.append(Rect2(4.05,4.05,1.5,1.5))
     box_at(center+Vector3(4.8,0.65,4.8),Vector3(1.5,1.3,1.5),Color(0.28,0.32,0.34))
+  if kind=="boss" and boss_version>=2:
+   # Different cover geometry, while all mandatory doorway axes remain clear.
+   var cover: Array[Vector3]=[]
+   match sector:
+    1: cover.assign([Vector3(-3.1,0.9,-4.8),Vector3(3.1,0.9,4.8)])
+    2: cover.assign([Vector3(-4.8,0.7,-2.8),Vector3(4.8,0.7,2.8),Vector3(-2.8,0.7,4.8)])
+    3: cover.assign([Vector3(-2.8,1.3,-4.9),Vector3(2.8,1.3,4.9)])
+   for p in cover:
+    var footprint:=Vector2(1.0,1.0) if sector==3 else Vector2(1.25,1.2)
+    obstacles.append(Rect2(Vector2(p.x,p.z)-footprint*0.5,footprint))
+    box_at(center+p,Vector3(footprint.x,p.y*2,footprint.y),[Color(0.35,0.46,0.53),Color(0.35,0.44,0.29),Color(0.43,0.34,0.53)][sector-1])
   if kind in ["combat","boss"]:
    navigation_rooms[i]=Navigation.new(center,obstacles)
   for dir in Layout.DIRS:
@@ -929,6 +943,9 @@ func build_floor() -> void:
   if edge==Vector2i(2,3):
    var gate_size := Vector3(0.4,3.2,3.4) if along_x else Vector3(3.4,3.2,0.4)
    boss_gate=box_at(middle+Vector3.UP*1.6,gate_size,Color(0.65,0.29,0.19))
+  elif edge==Vector2i(3,4) and boss_version>=2:
+   var gate_size := Vector3(0.4,3.2,3.4) if along_x else Vector3(3.4,3.2,0.4)
+   exit_gate=box_at(middle+Vector3.UP*1.6,gate_size,Color(0.46,0.25,0.25))
 func discover_room() -> void:
  var id := layout.room_at(player.global_position)
  if id<0:
@@ -1184,6 +1201,8 @@ func on_kill(room_id: int,foe: Enemy) -> void:
   if room_id!=3 and cleared.has(1) and cleared.has(2) and is_instance_valid(boss_gate):
    boss_gate.set_deferred("position",boss_gate.position+Vector3.UP*4.0)
   if room_id==3:
+   if is_instance_valid(exit_gate):
+    exit_gate.set_deferred("position",exit_gate.position+Vector3.UP*4.0)
    status="Guardian defeated. Find sector exit."
  if remaining==0:
   status="Sector cleared. Find exit."

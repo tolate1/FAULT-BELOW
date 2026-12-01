@@ -256,6 +256,8 @@ static func restore(scene: Node,d: Dictionary) -> void:
    restore_cache(scene.rule_caches[id],d.rule_caches[id])
  if scene.cleared.has(1) and scene.cleared.has(2):
   scene.boss_gate.position+=Vector3.UP*4.0
+ if scene.cleared.has(3) and is_instance_valid(scene.exit_gate):
+  scene.exit_gate.position+=Vector3.UP*4.0
  restore_stock(scene.shop,d.shops[5])
  for id in scene.bonus_shops:
   restore_stock(scene.bonus_shops[id],d.shops[id])
