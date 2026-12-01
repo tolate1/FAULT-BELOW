@@ -112,13 +112,14 @@ func run_test() -> void:
  scene.profile.class_unlocks.clear()
  scene.profile.selected_class="operator"
  scene.profile.xp=0
+ scene.profile.card_level=0
  scene.profile.unlocked.assign(["p9","compact_smg"])
  scene.can_save=true
  await capture("01-menu")
  scene.build_world(false)
  await physics_frame
  await capture("02-hub")
- if not check(scene.stations.size()==7,"Hub failed"):
+ if not check(scene.stations.size()==12,"Hub failed"):
   return
  scene.build_world(true,42)
  await physics_frame
@@ -757,6 +758,47 @@ func run_test() -> void:
  scene.on_damage(10000)
  await process_frame
  if not check(scene.ended and scene.results_shown,"Second wind only once"):
+  return
+ # Physical card workshop and saved pool; actual E and animated gate.
+ scene.build_world(false)
+ scene.profile.xp=1000
+ scene.profile.card_level=0
+ scene.player.position=Vector3(-9,0.1,7.5)
+ scene.player.rotation.y=PI
+ scene.player.pitch=-0.25
+ scene.player.camera.rotation.x=-0.25
+ await physics_frame
+ await physics_frame
+ await capture("23-card-workshops")
+ var research_hit: Dictionary=scene.ray(2.5)
+ if not check(not research_hit.is_empty() and research_hit.collider.get_meta("stage",0)==100,"Workshop ray"):
+  return
+ if not check(scene.card_gates[1].position.y<2 and not scene.research_card(1),"Locked gate and purchase"):
+  return
+ for i in range(4):
+  Input.action_press("interact")
+  await physics_frame
+  await process_frame
+  Input.action_release("interact")
+  await physics_frame
+ if not check(scene.profile.card_level==4 and scene.profile.xp==900,"E research / debit"):
+  return
+ for i in range(60):
+  await physics_frame
+ if not check(scene.card_gates[1].position.y>4.4,"Next card garage opens"):
+  return
+ await capture("24-card-workshop-open")
+ var research_loaded=load("res://src/progression.gd").new()
+ if not check(scene.store.load_profile(research_loaded) and research_loaded.card_level==4,"Card research saved"):
+  return
+ var old_path: String=scene.store.path
+ scene.store.path="user://missing-directory/profile.cfg"
+ if not check(not scene.research_card(1) and scene.profile.card_level==4 and scene.profile.xp==900,"Failed card save rolls back"):
+  return
+ scene.store.path=old_path
+ scene.build_world(true,42)
+ await physics_frame
+ if not check(scene.run_state.allowed_cards.size()==14 and "vampirism" in scene.run_state.allowed_cards and not "second_wind" in scene.run_state.allowed_cards and not scene.research_card(1),"Expedition pool snapshot"):
   return
  scene.show_menu()
  for suffix in ["",".bak",".tmp"]:

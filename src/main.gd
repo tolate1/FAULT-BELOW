@@ -95,6 +95,9 @@ var remaining: int = 0
 var elapsed: float = 0.0
 var hit_timer: float = 0.0
 var gates: Dictionary = {}
+var card_gates: Dictionary={}
+var card_gate_labels: Dictionary={}
+var card_gate_tweens: Dictionary={}
 func _ready() -> void:
  can_save = store.load_profile(profile)
  for pair in [["left",KEY_A],["right",KEY_D],["forward",KEY_W],["back",KEY_S],["sprint",KEY_SHIFT],["jump",KEY_SPACE],["crouch",KEY_CTRL],["interact",KEY_E],["reload",KEY_R],["cycle",KEY_T],["ability",KEY_Q],["grenade",KEY_G],["grenade_cycle",KEY_H],["map",KEY_M],["build",KEY_TAB]]:
@@ -136,6 +139,12 @@ func clear_scene() -> void:
  ability_hud=null
  feedback_label=null
  stations.clear()
+ for tween in card_gate_tweens.values():
+  if tween.is_valid():
+   tween.kill()
+ card_gate_tweens.clear()
+ card_gates.clear()
+ card_gate_labels.clear()
  gates.clear()
  pedestals.clear()
  choice_pedestals.clear()
@@ -191,7 +200,7 @@ func show_menu() -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="Card choices 0.1.9b  /  GRAYBOX"
+ version.text="Card research 0.1.9c  /  GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  var info := Label.new()
@@ -292,6 +301,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false) ->
   if not keep:
    run_state=Run.new()
    run_state.allowed.assign(profile.unlocked)
+   run_state.allowed_cards=profile.card_pool()
    run_state.credits=100
   var seed_value := run_seed+(sector-1)*100003
   shot_rng.seed=seed_value
@@ -350,6 +360,20 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false) ->
    box_at(Vector3(x+2.2,1.5,-8),Vector3(0.3,3,5),grey)
    gates[i] = box_at(Vector3(x,1.5,-5.7),Vector3(4.0,3,0.3),Color(0.44,0.49,0.46))
    update_gate(i)
+  for i in range(Catalog.RESEARCH.size()):
+   var x: float=-9.0+i*4.5
+   station(Vector3(x,0.7,9.3),str(Catalog.RESEARCH_NAMES[i])+" research",100+i)
+   box_at(Vector3(x-2.1,1.5,9.3),Vector3(0.25,3,4.5),grey)
+   box_at(Vector3(x+2.1,1.5,9.3),Vector3(0.25,3,4.5),grey)
+   card_gates[i]=box_at(Vector3(x,1.5,7.0),Vector3(3.9,3,0.3),Color(0.32,0.42,0.44))
+   var sign:=Label3D.new()
+   sign.position=Vector3(x,3.55,6.8)
+   sign.rotation.y=PI
+   sign.font_size=28
+   sign.pixel_size=0.005
+   world.add_child(sign)
+   card_gate_labels[i]=sign
+   update_card_gate(i,false)
   station(Vector3(0,0.7,0),"Test expedition",-1)
   station(Vector3(7,0.7,1),"Character terminal",-8)
   station(Vector3(-7,0.7,1),"Grenade research",-9)
@@ -497,6 +521,40 @@ func update_gate(i: int) -> void:
  var gate: StaticBody3D = gates[i]
  # Lift the door; the same collision follows the visible geometry.
  gate.position.y = 4.5 if profile.available(i) else 1.5
+func update_card_gate(stage: int,animate: bool) -> void:
+ var gate: StaticBody3D=card_gates[stage]
+ var y: float=4.5 if profile.card_stage_available(stage) else 1.5
+ var label: Label3D=card_gate_labels[stage]
+ var current:=profile.card_stage_level(stage)
+ var total: int=Catalog.RESEARCH[stage].size()
+ label.text="%s %d/%d\n%s"%[Catalog.RESEARCH_NAMES[stage],current,total,"COMPLETE" if current==total else ("OPEN" if profile.card_stage_available(stage) else "LOCKED")]
+ if is_equal_approx(gate.position.y,y):
+  return
+ if card_gate_tweens.has(stage) and card_gate_tweens[stage].is_valid():
+  card_gate_tweens[stage].kill()
+ if animate:
+  var tween:=gate.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+  tween.tween_property(gate,"position:y",y,0.75).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+  card_gate_tweens[stage]=tween
+ else:
+  gate.position.y=y
+func research_card(stage: int) -> bool:
+ if in_run or not can_save:
+  return false
+ var before_xp:=profile.xp
+ var before_level:=profile.card_level
+ if not profile.research_card(stage):
+  status="Card research locked, complete or insufficient XP"
+  return false
+ if not store.save_profile(profile):
+  profile.xp=before_xp
+  profile.card_level=before_level
+  status="Research save failed; rolled back"
+  return false
+ status="Card researched: "+str(Catalog.DATA[profile.card_pool().back()][0])
+ for i in card_gates:
+  update_card_gate(i,true)
+ return true
 func aim_direction(spread: float) -> Vector3:
  var cam: Camera3D=player.camera
  var direction: Vector3=-cam.global_transform.basis.z
@@ -629,7 +687,7 @@ func spawn_cache(room_id: int,expected_sector: int) -> void:
  var rng:=RandomNumberGenerator.new()
  rng.seed=layout.seed_value+room_id*9109
  cache.reward=["ammo","credits","card"][rng.randi_range(0,2)]
- cache.card_id=Catalog.pick(rng,run_state.cards,Effects.luck(run_state))
+ cache.card_id=Catalog.pick(rng,run_state.cards,Effects.luck(run_state),0,4,[],run_state.allowed_cards)
  world.add_child(cache)
  cache.position=layout.center(room_id)+Vector3(3,0,3)
  cache.set_meta("stage",-7)
@@ -1081,7 +1139,7 @@ func _physics_process(delta: float) -> void:
   feedback_label.position=Vector2(get_viewport().get_visible_rect().size.x*0.5-160,get_viewport().get_visible_rect().size.y*0.18)
   feedback_label.size.x=320
  else:
-  heading.text = "HUB | XP %d | Blueprints %d | Class: %s" % [profile.xp,profile.unlocked.size(),Classes.spec(profile.selected_class)[0]]
+  heading.text = "HUB | XP %d | Blueprints %d | Cards %d/%d | Class: %s" % [profile.xp,profile.unlocked.size(),profile.card_pool().size(),Catalog.DATA.size(),Classes.spec(profile.selected_class)[0]]
  if in_run:
   heading.text+="\n"+str(layout.rooms[current_room].kind).capitalize()+"  |  E interact / M map / Esc pause" if current_room>=0 else "\nE interact / M map / Esc pause"
  else:
@@ -1095,7 +1153,17 @@ func _physics_process(delta: float) -> void:
   return
  var item: Node3D = target.collider
  var stage: int = item.get_meta("stage")
- if stage >= 0:
+ if stage>=100:
+  var card_stage:=stage-100
+  var index:=profile.card_stage_level(card_stage)
+  var entries: Array=Catalog.RESEARCH[card_stage]
+  if not profile.card_stage_available(card_stage):
+   prompt.text+="\nComplete the previous card workshop"
+  elif index>=entries.size():
+   prompt.text+="\nAll cards in this workshop researched"
+  else:
+   prompt.text+="\n"+Catalog.describe(entries[index])+"\nE: Research — %d XP (%d/%d)"%[Catalog.RESEARCH_COSTS[card_stage],index,entries.size()]
+ elif stage >= 0:
   var index := profile.level(stage)
   var entries: Array = Progression.STAGES[stage]
   if index == entries.size():
@@ -1192,6 +1260,8 @@ func _physics_process(delta: float) -> void:
     heal(30)
     weapon.reserve+=36
     status="Supplies received"
+  elif stage>=100:
+   research_card(stage-100)
   elif stage >= 0:
    research(stage)
 func dossier_line(parent: Control,text: String,size: int,color: Color=Color(0.85,0.89,0.88)) -> Label:

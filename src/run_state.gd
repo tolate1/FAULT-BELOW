@@ -1,9 +1,13 @@
 extends RefCounted
+const Catalog=preload("res://src/card_catalog.gd")
 var credits: int = 0
 var weapon: String = "p9"
 var allowed: Array[String] = ["p9"]
 var sold: Dictionary = {}
 var cards: Dictionary = {}
+var allowed_cards: Array=Catalog.STARTER.duplicate()
+func grant_card(id: String) -> bool:
+ return id in allowed_cards and Catalog.add(cards,id)
 var curses: Dictionary = {}
 var second_wind_used: bool=false
 func buy_blueprint(offer_id: String, id: String, price: int) -> bool:

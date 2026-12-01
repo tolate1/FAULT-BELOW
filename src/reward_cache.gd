@@ -45,7 +45,7 @@ func claim(state: Run) -> Dictionary:
    state.credits+=40
    result.text="+40 CR"
   "card":
-   if Catalog.add(state.cards,card_id):
+   if state.grant_card(card_id):
     result.text="Card: "+str(Catalog.DATA[card_id][0])
    else:
     state.credits+=25

@@ -15,7 +15,7 @@ func _init(state: Run, seed_value: int, shop_namespace: int=1) -> void:
  rng.seed = seed_value
  generate()
 func card_pick(exclude: Array=[]) -> String:
- return Catalog.pick(rng,run.cards,luck(),0,4,exclude)
+ return Catalog.pick(rng,run.cards,luck(),0,4,exclude,run.allowed_cards)
 func luck() -> int:
  return Effects.luck(run)
 func damage_multiplier() -> float:
@@ -64,7 +64,7 @@ func buy(index: int, expected_revision: int) -> bool:
   if not run.buy_blueprint("%d:%d:%d" % [namespace_id,revision,index],offer.id,price):
    return false
  elif offer.kind == "card":
-  if not Catalog.add(run.cards,offer.id):
+  if not run.grant_card(offer.id):
    return false
   run.credits -= price
  else:

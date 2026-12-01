@@ -41,6 +41,18 @@ const DATA={
  "scavenger":["Scavenger","+2 reserve ammunition per kill",50,0,10],
  "replenish":["Replenishment","+1 grenade per combat room cleared, up to capacity",100,3,2]
 }
+# Starter deck includes meaningful weapon, economy and elemental builds.
+const STARTER=["damage","cadence","fortune","quick_hands","fortification","composite","med_supply","fire_rounds","cryo_rounds","conduction"]
+const RESEARCH=[
+ ["vampirism","iron_will","steady_aim","regeneration"],
+ ["thermal_shock","overload","epicenter","tech"],
+ ["extended_mag","precision","heavy_caliber","last_round","glass_heart","scavenger"],
+ ["investor","contract","seeker","recycler","purifier","dark_deal"],
+ ["reset","red_deck","synchrony","absorption","second_wind","fragility","adrenaline","reserve","replenish"]
+]
+const RESEARCH_NAMES=["Survival","Elements","Ballistics","Economy","Synergies"]
+const RESEARCH_COSTS=[25,35,45,55,65]
+const RESEARCH_TOTAL=29
 const RARITIES=["Common","Uncommon","Rare","Epic","Legendary"]
 const WEIGHTS=[50.0,28.0,15.0,6.0,1.0]
 const SENSITIVITY=[0.0,0.25,1.0,1.5,2.0]
@@ -55,12 +67,12 @@ static func add(cards: Dictionary,id: String) -> bool:
  return true
 static func weight(tier: int,luck: int,seeker: int) -> float:
  return float(WEIGHTS[tier])*maxf(0.1,1.0+float(SENSITIVITY[tier])*clampi(luck,-75,200)/100.0)*(1.0+0.15*seeker if tier>0 else 1.0)
-static func pick(rng: RandomNumberGenerator,cards: Dictionary,luck: int,min_tier: int=0,max_tier: int=4,exclude: Array=[]) -> String:
+static func pick(rng: RandomNumberGenerator,cards: Dictionary,luck: int,min_tier: int=0,max_tier: int=4,exclude: Array=[],allowed: Variant=null) -> String:
  var pools: Array=[[],[],[],[],[]]
  var weights: Array[float]=[]
  var total:=0.0
  for id in DATA:
-  if can_add(cards,id) and not id in exclude:
+  if can_add(cards,id) and not id in exclude and (allowed==null or id in allowed):
    pools[int(DATA[id][3])].append(id)
  for i in range(5):
   var w:=weight(i,luck,count(cards,"seeker")) if i>=min_tier and i<=max_tier and not pools[i].is_empty() else 0.0

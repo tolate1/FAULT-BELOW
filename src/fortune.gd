@@ -54,9 +54,9 @@ func start() -> bool:
  if pending==1:
   pending_id=Effects.CURSE_IDS[rng.randi_range(0,Effects.CURSE_IDS.size()-1)]
  elif pending==0:
-  pending_id=Catalog.pick(rng,state.cards,Effects.luck(state),2,4)
+  pending_id=Catalog.pick(rng,state.cards,Effects.luck(state),2,4,[],state.allowed_cards)
  elif pending==7:
-  pending_id=Catalog.pick(rng,state.cards,Effects.luck(state),0,1)
+  pending_id=Catalog.pick(rng,state.cards,Effects.luck(state),0,1,[],state.allowed_cards)
  elif pending==6:
   var choices := Effects.curse_choices(state)
   if not choices.is_empty():
@@ -78,7 +78,7 @@ func tick(delta: float) -> Dictionary:
  last=NAMES[result]
  match result:
   0,7:
-   if Catalog.add(state.cards,id):
+   if state.grant_card(id):
     last="Card: "+str(Catalog.DATA[id][0])
    else:
     state.credits+=25

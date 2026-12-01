@@ -12,9 +12,9 @@ func _init(run: Run,seed_value: int) -> void:
  rng.seed=seed_value
  var used: Array=[]
  for i in range(3):
-  var id:=Catalog.pick(rng,state.cards,Effects.luck(state),1 if i==2 else 0,4,used)
+  var id:=Catalog.pick(rng,state.cards,Effects.luck(state),1 if i==2 else 0,4,used,state.allowed_cards)
   if id.is_empty() and i==2:
-   id=Catalog.pick(rng,state.cards,Effects.luck(state),0,4,used)
+   id=Catalog.pick(rng,state.cards,Effects.luck(state),0,4,used,state.allowed_cards)
   if not id.is_empty():
    used.append(id)
   var curse: String=""
@@ -47,7 +47,7 @@ func claim(index: int) -> Dictionary:
   return {}
  var offer:=offers[index]
  var text: String
- if Catalog.add(state.cards,offer.id):
+ if state.grant_card(offer.id):
   text="Card: "+str(Catalog.DATA[offer.id][0])
   if not offer.curse.is_empty() and Effects.add_curse(state,offer.curse):
    text+=" / Curse: "+str(Effects.CURSES[offer.curse][0])

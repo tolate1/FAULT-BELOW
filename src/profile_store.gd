@@ -1,6 +1,7 @@
 extends RefCounted
 const Progression = preload("res://src/progression.gd")
 const Classes=preload("res://src/classes.gd")
+const Catalog=preload("res://src/card_catalog.gd")
 const PATH := "user://profile.cfg"
 var path: String = PATH
 var error: String = ""
@@ -37,6 +38,10 @@ func decode(file: String, profile: Progression) -> bool:
  var grenade_level: Variant=cfg.get_value("profile","grenade_level",1)
  if typeof(grenade_level)!=TYPE_INT or grenade_level<1 or grenade_level>8:
   return false
+ var card_level: Variant=cfg.get_value("profile","card_level",0)
+ if typeof(card_level)!=TYPE_INT or card_level<0 or card_level>Catalog.RESEARCH_TOTAL:
+  return false
+ profile.card_level=card_level
  profile.grenade_level=grenade_level
  profile.class_unlocks.assign(checked_classes)
  profile.selected_class=chosen
@@ -58,6 +63,7 @@ func save_profile(profile: Progression) -> bool:
  cfg.set_value("profile","selected_class",profile.selected_class)
  cfg.set_value("profile","class_unlocks",profile.class_unlocks)
  cfg.set_value("profile","grenade_level",profile.grenade_level)
+ cfg.set_value("profile","card_level",profile.card_level)
  cfg.set_value("profile","unlocked",profile.unlocked)
  var temp := path + ".tmp"
  if cfg.save(temp) != OK:

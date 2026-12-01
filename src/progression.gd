@@ -1,6 +1,7 @@
 extends RefCounted
 const Classes=preload("res://src/classes.gd")
 const Grenades=preload("res://src/grenade_catalog.gd")
+const Catalog=preload("res://src/card_catalog.gd")
 const STAGES = [
  ["compact_smg", "basic_shotgun", "light_carbine"],
  ["heavy_pistol", "stable_smg", "pump_shotgun", "light_rifle"],
@@ -12,6 +13,7 @@ var xp: int = 0
 var selected_class: String="operator"
 var class_unlocks: Array[String]=[]
 var grenade_level: int=1
+var card_level: int=0
 var unlocked: Array[String] = ["p9"]
 func level(stage: int) -> int:
  if stage < 0 or stage >= STAGES.size():
@@ -57,4 +59,33 @@ func research_grenade() -> bool:
   return false
  xp-=int(Grenades.COSTS[grenade_level])
  grenade_level+=1
+ return true
+
+func card_stage_level(stage: int) -> int:
+ if stage<0 or stage>=Catalog.RESEARCH.size():
+  return 0
+ var prior:=0
+ for i in range(stage):
+  prior+=Catalog.RESEARCH[i].size()
+ return clampi(card_level-prior,0,Catalog.RESEARCH[stage].size())
+func card_stage_available(stage: int) -> bool:
+ return stage>=0 and stage<Catalog.RESEARCH.size() and (stage==0 or card_stage_level(stage-1)==Catalog.RESEARCH[stage-1].size())
+func card_pool() -> Array:
+ var pool: Array=Catalog.STARTER.duplicate()
+ var left:=card_level
+ for stage in Catalog.RESEARCH:
+  for id in stage:
+   if left<=0:
+    return pool
+   pool.append(id)
+   left-=1
+ return pool
+func research_card(stage: int) -> bool:
+ if not card_stage_available(stage):
+  return false
+ var index:=card_stage_level(stage)
+ if index>=Catalog.RESEARCH[stage].size() or xp<int(Catalog.RESEARCH_COSTS[stage]):
+  return false
+ xp-=int(Catalog.RESEARCH_COSTS[stage])
+ card_level+=1
  return true
