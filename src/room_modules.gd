@@ -31,3 +31,35 @@ static func corridor(a: Vector3,b: Vector3,ha: Vector2,hb: Vector2) -> Dictionar
  var first:=a+dir*(ha.x if along_x else ha.y)
  var last:=b-dir*(hb.x if along_x else hb.y)
  return {"middle":(first+last)*0.5,"length":first.distance_to(last)+0.4,"along_x":along_x}
+
+static func cover(variant: int,biome: int,version: int) -> Array[Dictionary]:
+ var corners: Array[Vector3]=[]
+ if variant==0:
+  corners.assign([Vector3(-4.8,0,-4.8),Vector3(4.8,0,4.8)])
+ else:
+  corners.assign([Vector3(-4.8,0,4.8),Vector3(4.8,0,-4.8)])
+ if variant==2: corners.append(Vector3(4.8,0,4.8))
+ var result: Array[Dictionary]=[]
+ for i in range(corners.size()):
+  var shape:=Vector3(1.5,1.3,1.5)
+  var color:=Color(0.28,0.32,0.34)
+  var form: String="box"
+  if version>=2:
+   match biome:
+    1:
+     shape=Vector3(2.0,1.15,1.15) if (i+variant)%2==0 else Vector3(1.1,1.75,1.65)
+     color=Color(0.35,0.44,0.48)
+    2:
+     shape=Vector3(1.35,2.1,1.35) if i==0 else Vector3(2.1,1.0,1.1)
+     color=Color(0.38,0.33,0.26)
+    3:
+     if (i+variant)%2==0:
+      shape=Vector3(1.25,4.3,1.25)
+      color=Color(0.25,0.20,0.14)
+      form="trunk"
+     else:
+      shape=Vector3(1.8,1.05,1.6)
+      color=Color(0.30,0.35,0.29)
+  var p:=corners[i]+Vector3.UP*shape.y*0.5
+  result.append({"position":p,"size":shape,"color":color,"form":form})
+ return result

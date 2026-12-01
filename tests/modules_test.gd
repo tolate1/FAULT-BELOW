@@ -16,6 +16,13 @@ func _initialize() -> void:
     ids[m.id]=true
     check(m.half.x>=7 and m.half.x<=8.2 and m.half.y>=7 and m.half.y<=8.2 and m.height>=4.0,"Module envelope")
  check(ids.size()==54,"Module descriptors")
+ for b in range(1,4):
+  for v in range(3):
+   for prop in Modules.cover(v,b,2):
+    var pos: Vector3=prop.position
+    var size: Vector3=prop.size
+    check(absf(pos.x)-size.x*0.5>3.0 and absf(pos.z)-size.z*0.5>3.0,"Cover leaves central axes and spawn area clear")
+ check(Modules.cover(0,1,2)!=Modules.cover(0,2,2) and Modules.cover(0,2,2)!=Modules.cover(0,3,2),"Physical biome variation")
  for seed_value in range(10000):
   var layout:=Layout.new(seed_value,2,2,2,2,1+seed_value%3)
   if not layout.valid() or layout.rooms.size()!=16:

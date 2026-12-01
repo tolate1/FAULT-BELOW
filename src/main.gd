@@ -20,6 +20,8 @@ var exploration: Exploration
 var vault_gate: StaticBody3D
 var key_terminal: Node3D
 var vault_terminal: Node3D
+const ElectricalZone=preload("res://src/electrical_zone.gd")
+var electrical_zones: Array[ElectricalZone]=[]
 const RunConfig=preload("res://src/run_config.gd")
 var difficulty: String="standard"
 var briefing_from_hub: bool=false
@@ -223,6 +225,7 @@ func clear_scene() -> void:
  vault_gate=null
  key_terminal=null
  vault_terminal=null
+ electrical_zones.clear()
  visited.clear()
  cleared.clear()
  room_enemies.clear()
@@ -752,6 +755,12 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
  e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
  e.ambient_light_color = Color(0.85,0.9,0.85)
  e.ambient_light_energy = 0.7
+ if run and geometry_version>=2 and sector==3:
+  e.background_color=Color(0.20,0.25,0.22)
+  e.ambient_light_color=Color(0.72,0.82,0.72)
+  e.fog_enabled=true
+  e.fog_light_color=Color(0.36,0.43,0.38)
+  e.fog_density=0.018
  env.environment = e
  world.add_child(env)
  var light := DirectionalLight3D.new()
@@ -974,6 +983,39 @@ func wall(center: Vector3,direction: Vector2i,opening: bool,half: Vector2,height
   var header_height:=height-3.0
   var header:=Vector3(0.4,header_height,3.4) if direction.x!=0 else Vector3(3.4,header_height,0.4)
   box_at(center+normal*(half.x if direction.x!=0 else half.y)+Vector3.UP*(3.0+header_height*0.5),header,color)
+func tree_trunk(pos: Vector3,size: Vector3,color: Color) -> void:
+ var body:=StaticBody3D.new()
+ world.add_child(body)
+ body.position=pos
+ var cylinder:=CylinderMesh.new()
+ cylinder.top_radius=size.x*0.32
+ cylinder.bottom_radius=size.x*0.5
+ cylinder.height=size.y
+ cylinder.radial_segments=7
+ var mesh:=MeshInstance3D.new()
+ mesh.mesh=cylinder
+ var mat:=StandardMaterial3D.new()
+ mat.albedo_color=color
+ mesh.material_override=mat
+ body.add_child(mesh)
+ var collision:=CollisionShape3D.new()
+ var shape:=CylinderShape3D.new()
+ shape.radius=size.x*0.5
+ shape.height=size.y
+ collision.shape=shape
+ body.add_child(collision)
+ # Broken branches stay above the capsule path.
+ var branch:=MeshInstance3D.new()
+ var limb:=CylinderMesh.new()
+ limb.top_radius=0.05
+ limb.bottom_radius=0.17
+ limb.height=1.5
+ limb.radial_segments=5
+ branch.mesh=limb
+ branch.material_override=mat
+ body.add_child(branch)
+ branch.position=Vector3(0.5,0.6,0)
+ branch.rotation.z=-0.9
 func build_floor() -> void:
  for i in range(layout.rooms.size()):
   var center := layout.center(i)
@@ -990,7 +1032,9 @@ func build_floor() -> void:
   if geometry_version>=2: color=color.lerp(Modules.COLORS[sector-1],0.65)
   var wall_color: Color=Modules.WALLS[sector-1] if geometry_version>=2 else Color(0.29,0.34,0.34)
   box_at(center+Vector3(0,-0.25,0),Vector3(half.x*2+0.4,0.5,half.y*2+0.4),color)
-  box_at(center+Vector3.UP*(height+0.15),Vector3(half.x*2+0.4,0.3,half.y*2+0.4),wall_color)
+  var outdoors: bool=geometry_version>=2 and sector==3 and kind in ["combat","boss","explore","event"]
+  if not outdoors:
+   box_at(center+Vector3.UP*(height+0.15),Vector3(half.x*2+0.4,0.3,half.y*2+0.4),wall_color)
   var lamp := OmniLight3D.new()
   lamp.omni_range=13.0
   lamp.light_energy=1.1
@@ -999,15 +1043,24 @@ func build_floor() -> void:
   lamp.position=center+Vector3.UP*(height-0.5)
   var obstacles: Array=[]
   if kind=="combat":
-   # Keep both central axes clear for every possible doorway and spawn.
-   var variant: int=layout.rooms[i].variant
-   var corners := [Vector3(-4.8,0.65,-4.8),Vector3(4.8,0.65,4.8)] if variant==0 else [Vector3(-4.8,0.65,4.8),Vector3(4.8,0.65,-4.8)]
-   for corner in corners:
-    obstacles.append(Rect2(Vector2(corner.x,corner.z)-Vector2(0.75,0.75),Vector2(1.5,1.5)))
-    box_at(center+corner,Vector3(1.5,1.3,1.5),Color(0.28,0.32,0.34))
-   if variant==2:
-    obstacles.append(Rect2(4.05,4.05,1.5,1.5))
-    box_at(center+Vector3(4.8,0.65,4.8),Vector3(1.5,1.3,1.5),Color(0.28,0.32,0.34))
+   for spec in Modules.cover(layout.rooms[i].variant,sector,geometry_version):
+    var p: Vector3=spec.position
+    var size: Vector3=spec.size
+    var footprint:=Vector2(size.x,size.z)
+    obstacles.append(Rect2(Vector2(p.x,p.z)-footprint*0.5,footprint))
+    if spec.form=="trunk":
+     tree_trunk(center+p,size,spec.color)
+    else:
+     box_at(center+p,size,spec.color)
+   if geometry_version>=2 and sector==2:
+    var zone:=ElectricalZone.new()
+    world.add_child(zone)
+    zone.position=center+Vector3(-4.5,0.035,2.1)
+    zone.strike.connect(func(amount: int): on_damage(amount,"electrical"))
+    electrical_zones.append(zone)
+  if geometry_version>=2 and sector==2 and kind in ["combat","event","explore"]:
+   # Overhead conduit does not obstruct doors or the player capsule.
+   box_at(center+Vector3(0,height-0.65,0),Vector3(half.x*2-0.6,0.4,0.8),Color(0.26,0.29,0.29))
   if kind=="boss" and boss_version>=2:
    # Different cover geometry, while all mandatory doorway axes remain clear.
    var cover: Array[Vector3]=[]
@@ -1076,6 +1129,7 @@ func discover_room() -> void:
   else:
    var types: Array=Encounters.roster(sector,id,difficulty)
    foe.configure(types[i],sector)
+   if geometry_version>=2 and sector==3: foe.vision_range=9.5
    foe.set_elite(Encounters.elite(sector,id,i,layout.seed_value,difficulty))
   world.add_child(foe)
   foe.position=center+(Vector3(0,0.1,0) if foe.boss else offsets[i])
@@ -1586,10 +1640,10 @@ func build_exploration(id: int) -> void:
  var c:=layout.center(id)
  var steel: Color=Modules.WALLS[sector-1]
  # Side mezzanine: real walkable ramp and elevated platform, away from door axes.
- box_at(c+Vector3(-4.5,0.7,-4),Vector3(2.8,1.4,3),steel)
- var ramp:=box_at(c+Vector3(-4.5,0.55,-0.5),Vector3(2.8,0.28,sqrt(17.96)),steel.lightened(0.12))
- ramp.rotation.x=atan2(1.4,4.0)
- station(c+Vector3(-4.5,2.1,-4.8),"Access key / upper platform",-900)
+ box_at(c+Vector3(-4.5,0.7,-6.1),Vector3(2.8,1.4,2),steel)
+ var ramp:=box_at(c+Vector3(-4.5,0.57,-3.45),Vector3(2.8,0.28,sqrt(12.85)),steel.lightened(0.12))
+ ramp.rotation.x=atan2(1.4,3.3)
+ station(c+Vector3(-4.5,2.1,-6.5),"Access key / upper platform",-900)
  key_terminal=stations.back()
  key_terminal.set_meta("exploration","key")
  # Enclosed optional vault. Its only entry is the controlled door.
@@ -2206,6 +2260,9 @@ func _physics_process(delta: float) -> void:
   elapsed += delta
   discover_room()
   update_world_events(delta)
+  for zone in electrical_zones:
+   if ended: break
+   zone.tick(delta,zone.occupies(player.global_position))
   if is_instance_valid(boss_encounter): boss_encounter.tick(delta)
   if ended: return
   update_service_labels()

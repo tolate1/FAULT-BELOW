@@ -43,6 +43,7 @@ var navigation: Navigation
 var waypoints: Array[Vector3]=[]
 var repath: float=0
 var memory: float=0
+var vision_range: float=15.0
 var last_seen: Vector3=Vector3.ZERO
 var ai_state: String="idle"
 var elite: String=""
@@ -304,7 +305,7 @@ func _physics_process(delta: float) -> void:
  var offset:=target.global_position-global_position
  var distance:=offset.length()
  var inside:=target_inside()
- var seen:=inside and distance<15.0 and visible_target()
+ var seen:=inside and distance<vision_range and visible_target()
  if seen:
   memory=5.0
   last_seen=target.global_position

@@ -1733,7 +1733,7 @@ func run_test() -> void:
  var origin: Vector3=scene.layout.center(explore_id)
  if not check(scene.layout.rooms.size()==12 and scene.geometry_version==2 and scene.layout.module(explore_id).height>4.0,"Versioned exploration geometry"):
   return
- await go(scene,explore_id,Vector3(-4.5,0.1,2.1))
+ await go(scene,explore_id,Vector3(-4.5,0.1,-1.1))
  scene.player.pitch=0
  scene.player.camera.rotation.x=0
  Input.action_press("forward")
@@ -1742,11 +1742,11 @@ func run_test() -> void:
  Input.action_release("forward")
  await physics_frame
  await process_frame
- if not check(scene.player.position.y>1.1 and scene.player.position.z<origin.z-2.0,"Walk up physical ramp: "+str(scene.player.position-origin)):
+ if not check(scene.player.position.y>1.1 and scene.player.position.z<origin.z-4.6,"Walk up physical ramp: "+str(scene.player.position-origin)):
   return
  if not check(scene.player.test_move(Transform3D(Basis.IDENTITY,origin+Vector3(4.5,0.06,-1.3)),Vector3(0,0,-3.3)),"Locked vault physically blocks access"):
   return
- await go(scene,explore_id,Vector3(-4.5,1.45,-2.9))
+ await go(scene,explore_id,Vector3(-4.5,1.45,-5.15))
  scene.player.pitch=-0.3
  scene.player.camera.rotation.x=-0.3
  await physics_frame
@@ -1786,6 +1786,42 @@ func run_test() -> void:
  scene.profile=vault_profile
  scene.resume_checkpoint()
  if not check(scene.exploration.key_taken and scene.exploration.claimed and scene.vault_gate.position.y>4.0 and not scene.exploration.claim() and scene.run_state.credits==vault_balance+70,"Vault reload without duplicate loot"):
+  return
+ # Biome mechanics: live electrical warning/damage and forest enemy sight distance.
+ scene.build_world(true,42)
+ scene.completed_sectors=1
+ scene.ended=true
+ scene.build_world(true,-1,true)
+ if not check(scene.electrical_zones.size()==2,"Two electrical zones in tunnel biome"):
+  return
+ var circuit=scene.electrical_zones[0]
+ var circuit_hp: int=scene.hp
+ scene.armor=0
+ scene.shield=0
+ circuit.tick(0.9,true)
+ if not check(scene.hp==circuit_hp and not circuit.active,"Electrical warning before damage"):
+  return
+ circuit.tick(0.3,false)
+ circuit.tick(0.9,true)
+ if not check(scene.hp==circuit_hp,"Leaving circuit resets warning"):
+  return
+ circuit.tick(0.3,true)
+ if not check(scene.hp<circuit_hp and circuit.active,"Electrical circuit real damage"):
+  return
+ scene.completed_sectors=2
+ scene.ended=true
+ scene.build_world(true,-1,true)
+ await go(scene,1)
+ var forest_enemy_count:=0
+ for node in scene.world.get_children():
+  if node is Enemy and node.room_center==scene.layout.center(1):
+   if is_equal_approx(node.vision_range,9.5): forest_enemy_count+=1
+ if not check(forest_enemy_count==2 and scene.electrical_zones.is_empty(),"Forest enemy perception and biome hazards"):
+  return
+ # Upward ray in open forest combat center must not hit a ceiling.
+ var sky_query:=PhysicsRayQueryParameters3D.create(scene.layout.center(1)+Vector3.UP*3.0,scene.layout.center(1)+Vector3.UP*12.0)
+ sky_query.exclude=[scene.player.get_rid()]
+ if not check(scene.player.get_world_3d().direct_space_state.intersect_ray(sky_query).is_empty(),"Forest combat room open sky"):
   return
  scene.show_menu()
  for suffix in ["",".bak",".tmp"]:
