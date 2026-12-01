@@ -9,6 +9,13 @@ var rng := RandomNumberGenerator.new()
 var offers: Array[Dictionary] = []
 var revision: int = 0
 var namespace_id: int=1
+const CATEGORIES=["Balanced","Weapons","Cards"]
+var category: int=0
+func next_category() -> bool:
+ if run.location_level<5:
+  return false
+ category=posmod(category+1,CATEGORIES.size())
+ return true
 func _init(state: Run, seed_value: int, shop_namespace: int=1) -> void:
  run = state
  namespace_id=shop_namespace
@@ -28,7 +35,8 @@ func generate() -> void:
  for id in run.allowed:
   if id != run.weapon and Weapon.DATA.has(id):
    candidates.append(id)
- for i in range(2):
+ var weapon_slots:=4 if category==1 else (0 if category==2 else 2)
+ for i in range(weapon_slots):
   if candidates.is_empty():
    offers.append({"kind":"empty","id":"","price":0,"sold":false})
   else:
@@ -37,7 +45,7 @@ func generate() -> void:
    candidates.remove_at(index)
    offers.append({"kind":"weapon","id":id,"price":80,"sold":false})
  var used: Array=[]
- for i in range(2):
+ for i in range(4-weapon_slots):
   var id:=card_pick(used)
   if id.is_empty():
    offers.append({"kind":"empty","id":"","price":0,"sold":false})

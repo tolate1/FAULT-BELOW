@@ -97,6 +97,9 @@ var hit_timer: float = 0.0
 var gates: Dictionary = {}
 var card_gates: Dictionary={}
 var bonus_caches: Dictionary={}
+var extra_cache: Cache
+var starter_offer: String=""
+var starter_pedestal: Pedestal
 var card_gate_labels: Dictionary={}
 var card_gate_tweens: Dictionary={}
 func _ready() -> void:
@@ -146,6 +149,9 @@ func clear_scene() -> void:
  card_gate_tweens.clear()
  card_gates.clear()
  bonus_caches.clear()
+ extra_cache=null
+ starter_offer=""
+ starter_pedestal=null
  card_gate_labels.clear()
  gates.clear()
  pedestals.clear()
@@ -202,7 +208,7 @@ func show_menu() -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="Economy research 0.2.0a  /  GRAYBOX"
+ version.text="Location research 0.2.0b  /  GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  var info := Label.new()
@@ -332,6 +338,29 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false) ->
   wheel.update(fortune)
   station(layout.center(7)+Vector3(3,0.7,-3.0),"Cleanser",-5)
   station(layout.center(8)+Vector3(3,0.7,-3.0),"Supply cache",-6)
+  if run_state.location_level>=4:
+   extra_cache=Cache.new()
+   extra_cache.room_id=8
+   extra_cache.reward="ammo"
+   world.add_child(extra_cache)
+   extra_cache.position=layout.center(8)+Vector3(0,0,-3)
+   extra_cache.set_meta("stage",-24)
+   stations.append(extra_cache)
+  if sector==1 and run_state.location_level>=6 and not run_state.starter_claimed:
+   var candidates: Array[String]=[]
+   for id in run_state.allowed:
+    if id!="p9" and Weapon.DATA.has(id):
+     candidates.append(id)
+   if not candidates.is_empty():
+    var starter_rng:=RandomNumberGenerator.new()
+    starter_rng.seed=seed_value+505
+    starter_offer=candidates[starter_rng.randi_range(0,candidates.size()-1)]
+    starter_pedestal=Pedestal.new()
+    world.add_child(starter_pedestal)
+    starter_pedestal.position=layout.center(0)+Vector3(3,0,-3)
+    starter_pedestal.set_meta("stage",-25)
+    stations.append(starter_pedestal)
+    starter_pedestal.present(str(Weapon.DATA[starter_offer][0])+"\nFREE STARTER","weapon")
   card_choice=Choice.new(run_state,seed_value+317)
   var choice_center:=layout.center(8)
   for i in range(3):
@@ -726,7 +755,7 @@ func spawn_cache(room_id: int,expected_sector: int) -> void:
   bonus_caches[room_id]=bonus
   stations.append(bonus)
 func claim_cache(cache: Cache) -> bool:
- if not in_run or ended or not is_instance_valid(cache) or not cleared.has(cache.room_id):
+ if not in_run or ended or not is_instance_valid(cache) or (cache!=extra_cache and not cleared.has(cache.room_id)):
   return false
  var result:=cache.claim(run_state)
  if result.is_empty():
@@ -834,6 +863,15 @@ func claim_choice(index: int) -> bool:
   return false
  status=str(result.text)
  apply_effects()
+ return true
+func claim_starter_blueprint() -> bool:
+ if not in_run or ended or sector!=1 or not is_instance_valid(starter_pedestal) or not Weapon.DATA.has(starter_offer) or not run_state.claim_starter(starter_offer):
+  return false
+ weapon.equip(run_state.weapon)
+ weapon_view.equip(weapon.id)
+ starter_pedestal.present("CLAIMED","empty")
+ apply_effects()
+ status="Starter blueprint acquired"
  return true
 func buy_offer(index: int) -> bool:
  if not in_run or ended or shop == null:
@@ -1216,6 +1254,10 @@ func _physics_process(delta: float) -> void:
    prompt.text += "\nResearch complete"
   else:
    prompt.text += "\nE: %s — %d XP (%d/%d)" % [entries[index],Progression.COSTS[stage],index,entries.size()]
+ elif stage==-25:
+  prompt.text+="\nStarter already claimed" if run_state.starter_claimed else "\nE: Free starting blueprint — "+str(Weapon.DATA[starter_offer][0])
+ elif stage==-24:
+  prompt.text+="\nExtra cache empty" if item.claimed else "\nE: Open extra supply cache"
  elif stage==-23:
   prompt.text+="\nCard group closed" if card_choice.resolved else "\nE: Decline all cards%s"%(" / +%d CR"%(20*Catalog.count(run_state.cards,"recycler")) if Catalog.count(run_state.cards,"recycler")>0 else "")
  elif stage<=-20 and stage>=-22:
@@ -1223,6 +1265,10 @@ func _physics_process(delta: float) -> void:
  elif stage <= -10:
   prompt.text += "\nE: " + shop.describe(-10-stage)
  elif stage == -3:
+  if run_state.location_level>=5:
+   if Input.is_action_just_pressed("cycle"):
+    shop.next_category()
+   prompt.text+="\nT: next assortment — "+str(Shop.CATEGORIES[shop.category])
   prompt.text += "\nE: Reroll — %d CR" % shop.reroll_cost() if run_state.location_level>=3 else "\nLocked: research Locations III in hub"
  elif stage == -4:
   if fortune.pending>=0:
@@ -1272,6 +1318,10 @@ func _physics_process(delta: float) -> void:
    call_deferred("build_world",true)
   elif stage == -2:
    request_exit()
+  elif stage==-25:
+   claim_starter_blueprint()
+  elif stage==-24:
+   claim_cache(item as Cache)
   elif stage==-23:
    claim_choice(-1)
   elif stage<=-20 and stage>=-22:

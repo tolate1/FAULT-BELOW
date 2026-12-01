@@ -869,6 +869,78 @@ func run_test() -> void:
  var old_balance: int=scene.run_state.credits
  if not check(scene.claim_cache(bonus) and scene.run_state.credits==old_balance+40 and not scene.claim_cache(bonus),"Bonus cache once"):
   return
+ # Remaining location research and physical starter/cache integration.
+ scene.build_world(false)
+ scene.profile.xp=1000
+ for i in range(3):
+  if not check(scene.research_meta(true),"Later location research"):
+   return
+ scene.build_world(true,42)
+ await go(scene,0,Vector3(3,0.1,-1.1))
+ scene.player.pitch=-0.16
+ scene.player.camera.rotation.x=-0.16
+ await physics_frame
+ await physics_frame
+ if not check(scene.run_state.location_level==6 and not scene.starter_offer.is_empty(),"Starter available"):
+  return
+ await capture("26-starting-blueprint")
+ var start_hit: Dictionary=scene.ray(2.5)
+ if not check(not start_hit.is_empty() and start_hit.collider.get_meta("stage",0)==-25,"Starter ray"):
+  return
+ var initial_credits: int=scene.run_state.credits
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
+ if not check(scene.run_state.starter_claimed and scene.weapon.id==scene.starter_offer and scene.run_state.credits==initial_credits and not scene.claim_starter_blueprint(),"Free starter once"):
+  return
+ await go(scene,8,Vector3(0,0.1,-1.1))
+ scene.player.pitch=-0.25
+ scene.player.camera.rotation.x=-0.25
+ await physics_frame
+ await physics_frame
+ var extra_hit: Dictionary=scene.ray(2.5)
+ if not check(not extra_hit.is_empty() and extra_hit.collider==scene.extra_cache,"Extra cache ray"):
+  return
+ var reserve_before: int=scene.weapon.reserve
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
+ if not check(scene.extra_cache.claimed and scene.weapon.reserve==reserve_before+24 and not scene.claim_cache(scene.extra_cache),"Extra supplies once"):
+  return
+ await go(scene,5,Vector3(4,0.1,5.8))
+ scene.player.pitch=-0.25
+ scene.player.camera.rotation.x=-0.25
+ await physics_frame
+ await physics_frame
+ Input.action_press("cycle")
+ await physics_frame
+ await process_frame
+ Input.action_release("cycle")
+ await physics_frame
+ if not check(scene.shop.category==1,"Category via T"):
+  return
+ Input.action_press("cycle")
+ await physics_frame
+ await process_frame
+ Input.action_release("cycle")
+ await physics_frame
+ if not check(scene.shop.category==2,"Card category via T"):
+  return
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
+ if not check(scene.shop.revision==1,"Reroll via E"):
+  return
+ for i in range(4):
+  if not check(scene.shop.offers[i].kind=="card","Actual card assortment"):
+   return
+ await capture("27-category-reroll")
  scene.show_menu()
  for suffix in ["",".bak",".tmp"]:
   var path: String=ProjectSettings.globalize_path(scene.store.path+suffix)

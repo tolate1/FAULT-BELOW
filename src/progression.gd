@@ -15,8 +15,8 @@ var class_unlocks: Array[String]=[]
 var grenade_level: int=1
 var card_level: int=0
 const ECONOMY_COSTS=[50,100,150]
-const LOCATION_COSTS=[50,75,100]
-const LOCATION_NAMES=["Supply bundles","Bonus reward caches","Shop reroll"]
+const LOCATION_COSTS=[50,75,100,125,150,175]
+const LOCATION_NAMES=["Supply bundles","Bonus reward caches","Shop reroll","Extra supply cache","Assortment selection","Starting blueprint"]
 var economy_level: int=0
 var location_level: int=0
 func research_economy() -> bool:

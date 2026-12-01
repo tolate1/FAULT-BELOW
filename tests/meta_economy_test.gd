@@ -14,7 +14,7 @@ func _initialize() -> void:
  p.xp=1000
  for i in range(3):
   check(p.research_economy() and p.research_location(),"Sequential upgrade")
- check(p.starting_credits()==130 and p.xp==475 and not p.research_location() and not p.research_economy(),"Caps and exact debit")
+ check(p.starting_credits()==130 and p.xp==475 and not p.research_economy(),"Caps and exact debit")
  var r:=R.new()
  r.credits=100
  var s:=S.new(r,42)
@@ -26,6 +26,23 @@ func _initialize() -> void:
  check(not s.reroll(),"Level 1 cannot reroll")
  r.location_level=3
  check(s.reroll() and r.credits==35 and not s.offers[4].sold and not s.buy(4,0),"Unlocked reroll and stale revision")
+ check(not s.next_category(),"Category gated")
+ p.xp=1000
+ for i in range(3):
+  check(p.research_location(),"Later locations")
+ check(p.location_level==6 and p.xp==550 and not p.research_location(),"Location max")
+ r.location_level=5
+ r.credits=500
+ check(s.next_category() and s.category==1 and s.reroll(),"Weapon assortment")
+ for i in range(4):
+  check(s.offers[i].kind in ["weapon","empty"],"Weapons only")
+ check(s.next_category() and s.category==2 and s.reroll(),"Card assortment")
+ for i in range(4):
+  check(s.offers[i].kind=="card","Cards only")
+ r.allowed.append("compact_smg")
+ check(not r.claim_starter("compact_smg"),"Starter gated")
+ r.location_level=6
+ check(not r.claim_starter("pulse") and r.claim_starter("compact_smg") and not r.claim_starter("p9") and r.weapon=="compact_smg","Starter single claim, unlocked only")
  var store:=Store.new()
  store.path="user://meta_economy_test.cfg"
  for suffix in ["",".bak",".tmp"]:
@@ -34,7 +51,7 @@ func _initialize() -> void:
    DirAccess.remove_absolute(path)
  check(store.save_profile(p),"Save")
  var loaded:=P.new()
- check(store.load_profile(loaded) and loaded.economy_level==3 and loaded.location_level==3 and loaded.xp==475,"Roundtrip")
+ check(store.load_profile(loaded) and loaded.economy_level==3 and loaded.location_level==6 and loaded.xp==550,"Roundtrip")
  var config:=ConfigFile.new()
  config.set_value("profile","version",1)
  config.set_value("profile","xp",50)
