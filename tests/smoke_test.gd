@@ -1852,11 +1852,19 @@ func run_test() -> void:
    if node is StaticBody3D and node.get_meta("module_structure",-1) in [1,2,3]:
     var arena_room_id: int=node.get_meta("module_structure")
     arena_kit_counts[arena_room_id]=int(arena_kit_counts.get(arena_room_id,0))+1
+    # Gantry beams can overlap the top of a support: a first-hit ray
+    # cannot identify the intended body in that case. Probe its interior
+    # against the actual physics space and require its specific collider.
     var arena_collision: CollisionShape3D=node.get_child(1)
-    var arena_top: float=arena_collision.shape.size.y*0.5
-    var arena_probe:=PhysicsRayQueryParameters3D.create(node.position+Vector3.UP*(arena_top+0.07),node.position)
-    var arena_probe_hit: Dictionary=scene.player.get_world_3d().direct_space_state.intersect_ray(arena_probe)
-    if not check(not arena_probe_hit.is_empty() and arena_probe_hit.collider==node,"Real arena structure collider sector %d room %d"%[sector_index,arena_room_id]):
+    var arena_probe_shape:=SphereShape3D.new()
+    arena_probe_shape.radius=0.045
+    var arena_overlap:=PhysicsShapeQueryParameters3D.new()
+    arena_overlap.shape=arena_probe_shape
+    arena_overlap.transform=Transform3D(Basis.IDENTITY,arena_collision.global_position)
+    var arena_found:=false
+    for hit in scene.player.get_world_3d().direct_space_state.intersect_shape(arena_overlap,16):
+     if hit.collider==node: arena_found=true
+    if not check(arena_found and not arena_collision.disabled,"Real arena structure collider sector %d room %d at %s"%[sector_index,arena_room_id,str(node.position)]):
      return
   for arena_room_id in [1,2,3]:
    if not check(int(arena_kit_counts.get(arena_room_id,0))>=3 and scene.navigation_rooms.has(arena_room_id),"Arena module instantiated and navigable"):
