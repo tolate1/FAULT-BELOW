@@ -20,6 +20,22 @@ func _initialize() -> void:
  check(CP.valid(latest_geometry),"V8 geometry checkpoint")
  latest_geometry.geometry_version=10
  check(CP.valid(latest_geometry),"V10 geometry checkpoint")
+ var geometry_store:=Store.new()
+ geometry_store.path="user://checkpoint_geometry_v10.cfg"
+ for suffix in ["",".bak",".tmp"]:
+  var path: String=ProjectSettings.globalize_path(geometry_store.path+suffix)
+  if FileAccess.file_exists(path):
+   DirAccess.remove_absolute(path)
+ var geometry_profile:=P.new()
+ geometry_profile.unlocked.append("compact_smg")
+ geometry_profile.checkpoint=latest_geometry
+ check(geometry_store.save_profile(geometry_profile),"V10 geometry checkpoint profile save")
+ var geometry_loaded:=P.new()
+ check(geometry_store.load_profile(geometry_loaded) and geometry_loaded.checkpoint==latest_geometry,"V10 geometry checkpoint disk roundtrip")
+ for suffix in ["",".bak",".tmp"]:
+  var path: String=ProjectSettings.globalize_path(geometry_store.path+suffix)
+  if FileAccess.file_exists(path):
+   DirAccess.remove_absolute(path)
  latest_geometry.geometry_version=11
  check(not CP.valid(latest_geometry),"Unknown future geometry rejected")
  for key in ["seed","sector","cards","weapon","hp","magazine","challenges","version"]:

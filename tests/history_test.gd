@@ -18,6 +18,27 @@ func _initialize() -> void:
  r.events.publish("room_cleared",{"room":1})
  var record: Dictionary={"seed":42,"generator":1,"sector":1,"sectors":0,"won":false,"reason":"combat","time":31.5,"class":"operator","weapon":"p9","kills":1,"shots":1,"hits":1,"xp":0,"cards":{"damage":1},"curses":{},"metrics":r.metrics.snapshot()}
  check(History.valid_record(record) and record.metrics.totals.dealt==24 and record.metrics.totals.received==7 and record.metrics.totals.visited==2,"Real event metrics")
+ var latest_geometry_record:=record.duplicate(true)
+ latest_geometry_record.geometry_version=10
+ check(History.valid_record(latest_geometry_record),"V10 geometry history record")
+ latest_geometry_record.geometry_version=11
+ check(not History.valid_record(latest_geometry_record),"Unknown future geometry history rejected")
+ latest_geometry_record.geometry_version=10
+ var geometry_profile:=P.new()
+ History.append(geometry_profile.history,latest_geometry_record)
+ var geometry_store:=Store.new()
+ geometry_store.path="user://history_geometry_v10.cfg"
+ for suffix in ["",".bak",".tmp"]:
+  var path: String=ProjectSettings.globalize_path(geometry_store.path+suffix)
+  if FileAccess.file_exists(path):
+   DirAccess.remove_absolute(path)
+ check(geometry_store.save_profile(geometry_profile),"V10 geometry history profile save")
+ var geometry_loaded:=P.new()
+ check(geometry_store.load_profile(geometry_loaded) and geometry_loaded.history.size()==1 and geometry_loaded.history[0].geometry_version==10,"V10 geometry history disk roundtrip")
+ for suffix in ["",".bak",".tmp"]:
+  var path: String=ProjectSettings.globalize_path(geometry_store.path+suffix)
+  if FileAccess.file_exists(path):
+   DirAccess.remove_absolute(path)
  var p:=P.new()
  for i in range(60):
   History.append(p.history,record)
