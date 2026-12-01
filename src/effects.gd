@@ -47,7 +47,10 @@ static func add_curse(state: Run, id: String) -> bool:
 static func cleanse(state: Run,id: String,free: bool=false) -> bool:
  if not CURSES.has(id):
   return false
- return state.remove_curse(id,0 if free else price(state,50))
+ if not state.remove_curse(id,0 if free else price(state,50)):
+  return false
+ state.credits+=15*Catalog.count(state.cards,"purifier")
+ return true
 
 static func reload_speed(state: Run) -> float:
  return 1.0+0.25*int(state.cards.get("quick_hands",0))

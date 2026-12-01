@@ -32,7 +32,14 @@ const DATA={
  "glass_heart":["Glass heart","+50% critical damage / -20% healing",90,2,5],
  "fragility":["Fragility","+50% damage / -30% max HP",90,2,3],
  "dark_deal":["Dark deal","+25 luck / -20 armor capacity",75,2,5],
- "adrenaline":["Adrenaline","+30% damage below 35% HP",75,1,5]
+ "adrenaline":["Adrenaline","+30% damage below 35% HP",75,1,5],
+ "reserve":["Reserve","+1 grenade capacity and charge",80,2,3],
+ "recycler":["Recycler","+20 CR when declining a card group",55,1,3],
+ "purifier":["Purifier","+15 CR per removed curse",65,1,3],
+ "regeneration":["Regeneration","+1 HP per second outside combat after 5s",80,2,3],
+ "epicenter":["Epicenter","Burning kills spread fire to 2 visible enemies",100,2,5],
+ "scavenger":["Scavenger","+2 reserve ammunition per kill",50,0,10],
+ "replenish":["Replenishment","+1 grenade per combat room cleared, up to capacity",100,3,2]
 }
 const RARITIES=["Common","Uncommon","Rare","Epic","Legendary"]
 const WEIGHTS=[50.0,28.0,15.0,6.0,1.0]

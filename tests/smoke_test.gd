@@ -633,13 +633,108 @@ func run_test() -> void:
   await physics_frame
  if not check(pulse_target.hp==95 and scene.shots_hit==1 and scene.shots_fired==2,"Pulse wall occlusion"):
   return
+ # Physical free card selection through E; group closes atomically.
+ scene.build_world(true,42)
+ await go(scene,8,Vector3(-4.5,0.1,5.5))
+ scene.player.pitch=-0.16
+ scene.player.camera.rotation.x=-0.16
+ await physics_frame
+ await physics_frame
+ await capture("21-card-choice")
+ var choice_hit: Dictionary=scene.ray(2.5)
+ if not check(not choice_hit.is_empty() and choice_hit.collider.get_meta("stage",0)==-20,"Free card pedestal ray"):
+  return
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
+ if not check(scene.card_choice.resolved and scene.card_choice.selected==0 and not scene.claim_choice(1),"E chooses exactly one card"):
+  return
+ scene.run_state.cards={"fire_rounds":5,"cryo_rounds":5,"thermal_shock":1,"reserve":1,"regeneration":1,"second_wind":1}
+ scene.apply_effects()
+ if not check(scene.ability.grenade_capacity==3 and scene.ability.grenades==3,"Reserve integration"):
+  return
+ scene.hp=40
+ scene.regen_delay=0
+ scene.update_regeneration(1.0)
+ if not check(scene.hp>40,"Safe room regeneration"):
+  return
+ scene.toggle_build()
+ await process_frame
+ if not check(scene.paused and is_instance_valid(scene.build_overlay),"Build dossier opens"):
+  return
+ await capture("22-build-dossier")
+ var tab:=InputEventKey.new()
+ tab.physical_keycode=KEY_TAB
+ tab.keycode=KEY_TAB
+ tab.pressed=true
+ Input.parse_input_event(tab)
+ await process_frame
+ if not check(not scene.paused and scene.build_overlay==null,"Tab closes dossier"):
+  return
+ scene.toggle_build()
+ var escape:=InputEventKey.new()
+ escape.keycode=KEY_ESCAPE
+ escape.pressed=true
+ Input.parse_input_event(escape)
+ await process_frame
+ if not check(not scene.paused and scene.build_overlay==null,"Escape closes dossier"):
+  return
+ # Guaranteed elemental effects on a controlled live target and delayed projectile.
+ scene.build_world(true,42)
+ scene.run_state.cards={"fire_rounds":5,"cryo_rounds":5,"thermal_shock":1}
+ scene.apply_effects()
+ scene.player.position=Vector3(0,0.1,4)
+ scene.player.pitch=-0.08
+ scene.player.camera.rotation.x=-0.08
+ var elemental:=Enemy.new()
+ elemental.hp=400
+ elemental.target=scene.player
+ scene.world.add_child(elemental)
+ elemental.position=Vector3(0,0.1,-3)
+ elemental.set_physics_process(false)
+ await physics_frame
+ await physics_frame
+ scene.card_events.begin_shot()
+ if not check(scene.hit_with_cards(elemental,20) and elemental.burn_left>0 and elemental.slow_left>0 and elemental.hp==380,"Live hit applies fire and cryo"):
+  return
+ scene.card_events.begin_shot()
+ if not check(scene.hit_with_cards(elemental,20) and elemental.hp==355,"Thermal shock bonus"):
+  return
+ scene.weapon.equip("pulse")
+ scene.weapon.tick(1.0)
+ scene.weapon_view.equip("pulse")
+ elemental.burn_left=0
+ elemental.slow_left=0
+ Input.action_press("fire")
+ await physics_frame
+ await process_frame
+ Input.action_release("fire")
+ for i in range(40):
+  await physics_frame
+  if scene.shots_hit>0:
+   break
+ if not check(scene.shots_hit==1 and elemental.burn_left>0 and elemental.slow_left>0,"Pulse carries elemental effects"):
+  return
+ scene.run_state.cards["second_wind"]=1
+ scene.hp=1
+ scene.armor=0
+ scene.shield=0
+ scene.on_damage(100)
+ if not check(not scene.ended and scene.run_state.second_wind_used and scene.hp>0,"Second wind first lethal hit"):
+  return
+ scene.on_damage(10000)
+ await process_frame
+ if not check(scene.ended and scene.results_shown,"Second wind only once"):
+  return
  scene.show_menu()
  for suffix in ["",".bak",".tmp"]:
   var path: String=ProjectSettings.globalize_path(scene.store.path+suffix)
   if FileAccess.file_exists(path):
    DirAccess.remove_absolute(path)
  await process_frame
- print("Scene smoke passed: expedition, classes, controls, navigation, grenades and pulse projectile")
+ print("Scene smoke passed: expedition, classes, controls, navigation, grenades, pulse, card choice and elemental builds")
  quit()
 
 func go_hub_terminal(scene: Node) -> void:

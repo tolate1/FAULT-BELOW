@@ -4,6 +4,13 @@ var class_id: String="operator"
 var cooldown: float=0.0
 var active_left: float=0.0
 var grenades: int=2
+var grenade_capacity: int=2
+func set_grenade_capacity(value: int) -> void:
+ value=clampi(value,2,5)
+ grenades=clampi(grenades+maxi(0,value-grenade_capacity),0,value)
+ grenade_capacity=value
+func refill_grenades(amount: int) -> void:
+ grenades=mini(grenade_capacity,grenades+maxi(0,amount))
 func _init(id: String="operator") -> void:
  class_id=id if Classes.DATA.has(id) else "operator"
 func can_activate() -> bool:

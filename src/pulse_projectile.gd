@@ -7,6 +7,7 @@ var life: float=2.8
 var damage: int=85
 var owner_body: CharacterBody3D
 var spent: bool=false
+var hit_handler: Callable
 func _ready() -> void:
  var mesh:=MeshInstance3D.new()
  var shape:=SphereMesh.new()
@@ -38,7 +39,7 @@ func _physics_process(delta: float) -> void:
  if not hit.is_empty():
   var success: bool=false
   if hit.collider is Enemy:
-   success=hit.collider.hurt(damage)
+   success=bool(hit_handler.call(hit.collider,damage)) if hit_handler.is_valid() else hit.collider.hurt(damage)
   finish(success)
   return
  global_position=next

@@ -26,6 +26,11 @@ const Grenades=preload("res://src/grenade_catalog.gd")
 const Pulse=preload("res://src/pulse_projectile.gd")
 const Catalog=preload("res://src/card_catalog.gd")
 const CardEvents=preload("res://src/card_events.gd")
+const Choice=preload("res://src/card_choice.gd")
+var card_choice: Choice
+var choice_pedestals: Array[Pedestal]=[]
+var regen_delay: float=5.0
+var regen_clock: float=0.0
 var card_events: CardEvents=CardEvents.new()
 var build_overlay: Control
 var grenade_options: Array[String]=["frag"]
@@ -133,6 +138,10 @@ func clear_scene() -> void:
  stations.clear()
  gates.clear()
  pedestals.clear()
+ choice_pedestals.clear()
+ card_choice=null
+ regen_delay=5.0
+ regen_clock=0.0
  shop = null
  fortune = null
  wheel = null
@@ -182,7 +191,7 @@ func show_menu() -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="Card engine 0.1.9a  /  GRAYBOX"
+ version.text="Card choices 0.1.9b  /  GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  var info := Label.new()
@@ -310,6 +319,16 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false) ->
   wheel.update(fortune)
   station(layout.center(7)+Vector3(3,0.7,-3.0),"Cleanser",-5)
   station(layout.center(8)+Vector3(3,0.7,-3.0),"Supply cache",-6)
+  card_choice=Choice.new(run_state,seed_value+317)
+  var choice_center:=layout.center(8)
+  for i in range(3):
+   var stand:=Pedestal.new()
+   world.add_child(stand)
+   stand.position=choice_center+Vector3([-4.5,-2.0,2.0][i],0,3.5)
+   stand.set_meta("stage",-20-i)
+   stations.append(stand)
+   choice_pedestals.append(stand)
+  station(choice_center+Vector3(-3,0.7,-3),"Decline card group",-23)
   station(layout.center(4)+Vector3(3,0.7,-3.0),"Next sector" if sector<SECTORS else "Evacuation",-2)
   cleanse_index=0
   room_enemies={1:2,2:3,3:1}
@@ -472,7 +491,7 @@ func discover_room() -> void:
    foe.set_elite(Encounters.elite(sector,id,i,layout.seed_value))
   world.add_child(foe)
   foe.position=center+(Vector3(0,0.1,0) if foe.boss else offsets[i])
-  foe.defeated.connect(on_kill.bind(id))
+  foe.defeated.connect(on_kill.bind(id,foe))
   foe.strike.connect(on_damage)
 func update_gate(i: int) -> void:
  var gate: StaticBody3D = gates[i]
@@ -495,6 +514,9 @@ func launch_pulse(spread: float,damage: int) -> void:
  projectile.owner_body=player
  projectile.direction=aim_direction(spread)
  projectile.damage=damage
+ var context:=CardEvents.new(card_events.rng.randi())
+ context.begin_shot()
+ projectile.hit_handler=apply_card_hit.bind(context,run_state.cards.duplicate(),float(stats.technology))
  projectile.impact.connect(on_pulse_impact)
  world.add_child(projectile)
  projectile.global_position=player.camera.global_position
@@ -511,6 +533,7 @@ func missed_shot() -> void:
  var cost:=Effects.count(run_state,"boomerang")
  if cost>0:
   hp=maxi(0,hp-cost)
+  regen_delay=5.0
   resolve_lethal()
 func resolve_lethal() -> void:
  if hp>0 or ended:
@@ -523,17 +546,19 @@ func resolve_lethal() -> void:
  ended=true
  call_deferred("finish_run",false)
 func hit_with_cards(foe: Enemy,damage: int) -> bool:
- if foe.dead:
+ return apply_card_hit(foe,damage,card_events,run_state.cards,float(stats.technology))
+func apply_card_hit(foe: Enemy,damage: int,context: CardEvents,deck: Dictionary,technology: float) -> bool:
+ if foe.dead or ended:
   return false
- var result:=card_events.hit_effects(run_state.cards,foe.slow_left>0,damage,float(stats.technology))
+ var result:=context.hit_effects(deck,foe.slow_left>0,damage,technology)
  var origin:=foe.global_position+Vector3.UP*0.85
  if not foe.hurt(damage+int(result.thermal)):
   return false
  if not foe.dead:
   if result.fire:
-   foe.apply_status("burn",3.0*float(stats.technology),int(result.burn))
+   foe.apply_status("burn",3.0*technology,int(result.burn))
   if result.cold:
-   foe.apply_status("slow",2.5*float(stats.technology))
+   foe.apply_status("slow",2.5*technology)
  if result.chain:
   var targets: Array[Enemy]=[]
   for node in world.get_children():
@@ -546,18 +571,40 @@ func hit_with_cards(foe: Enemy,damage: int) -> bool:
    query.exclude=[foe.get_rid(),player.get_rid()]
    var hit:=player.get_world_3d().direct_space_state.intersect_ray(query)
    if not hit.is_empty() and hit.collider==node:
-    var boost:=1.0+0.25*Catalog.count(run_state.cards,"overload") if node.burn_left>0 else 1.0
+    var boost:=1.0+0.25*Catalog.count(deck,"overload") if node.burn_left>0 else 1.0
     node.hurt(roundi(int(result.chain_damage)*boost))
     hits+=1
     if hits>=2:
      break
  return true
-func on_kill(room_id: int) -> void:
+func spread_burning_death(foe: Enemy) -> void:
+ var copies:=Catalog.count(run_state.cards,"epicenter")
+ if copies<=0 or not is_instance_valid(foe) or foe.burn_left<=0:
+  return
+ var origin:=foe.global_position+Vector3.UP*0.85
+ var candidates: Array[Enemy]=[]
+ for node in world.get_children():
+  if node is Enemy and node!=foe and not node.dead and origin.distance_to(node.global_position+Vector3.UP*0.85)<4.0:
+   candidates.append(node)
+ candidates.sort_custom(func(a: Enemy,b: Enemy): return origin.distance_squared_to(a.global_position)<origin.distance_squared_to(b.global_position))
+ var hits:=0
+ for node in candidates:
+  var query:=PhysicsRayQueryParameters3D.create(origin,node.global_position+Vector3.UP*0.85)
+  query.exclude=[foe.get_rid(),player.get_rid()]
+  var hit:=player.get_world_3d().direct_space_state.intersect_ray(query)
+  if not hit.is_empty() and hit.collider==node:
+   node.apply_status("burn",2.5*float(stats.technology),maxi(1,roundi(4*copies*float(stats.technology))))
+   hits+=1
+   if hits>=2:
+    break
+func on_kill(room_id: int,foe: Enemy) -> void:
  if ended or not room_enemies.has(room_id) or int(room_enemies[room_id])<=0:
   return
  kills += 1
  run_state.credits += Effects.kill_credits(run_state,15)
  heal(Effects.kill_heal(run_state))
+ weapon.reserve+=2*Catalog.count(run_state.cards,"scavenger")
+ spread_burning_death(foe)
  ability.cooldown=maxf(0.0,ability.cooldown-Catalog.count(run_state.cards,"synchrony"))
  remaining -= 1
  room_enemies[room_id]=int(room_enemies[room_id])-1
@@ -566,6 +613,7 @@ func on_kill(room_id: int) -> void:
   run_state.credits+=30 if room_id!=3 else 100
   status="Room cleared — reward cache available"
   if room_id!=3:
+   ability.refill_grenades(Catalog.count(run_state.cards,"replenish"))
    spawn_cache.call_deferred(room_id,sector)
   if room_id!=3 and cleared.has(1) and cleared.has(2) and is_instance_valid(boss_gate):
    boss_gate.set_deferred("position",boss_gate.position+Vector3.UP*4.0)
@@ -607,6 +655,8 @@ func on_damage(amount: int) -> void:
  shield=int(result.shield)
  armor=int(result.armor)
  hp=maxi(0,hp-int(result.hp_loss))
+ regen_delay=5.0
+ regen_clock=0.0
  ability.cooldown=maxf(0.0,ability.cooldown-0.1*amount*Catalog.count(run_state.cards,"absorption"))
  resolve_lethal()
 func request_exit() -> bool:
@@ -674,7 +724,27 @@ func research(stage: int) -> void:
 func refresh_shop() -> void:
  for i in range(pedestals.size()):
   var offer: Dictionary = shop.offers[i]
-  pedestals[i].present(shop.describe(i),"empty" if offer.sold else offer.kind)
+  var tier:=int(Catalog.DATA[offer.id][3]) if offer.kind=="card" else -1
+  var title:=shop.describe(i)
+  if offer.kind=="card" and not offer.sold:
+   title="%s\n%s / %d CR"%[Catalog.DATA[offer.id][0],Catalog.RARITIES[tier],Effects.price(run_state,int(offer.price))]
+  pedestals[i].present(title,"empty" if offer.sold else offer.kind,tier)
+ refresh_choice()
+func refresh_choice() -> void:
+ if card_choice==null:
+  return
+ for i in range(choice_pedestals.size()):
+  var kind: String="empty" if card_choice.resolved else ("unknown" if card_choice.offers[i].hidden else "card")
+  choice_pedestals[i].present(card_choice.describe(i,true),kind,card_choice.tier(i))
+func claim_choice(index: int) -> bool:
+ if not in_run or ended or card_choice==null:
+  return false
+ var result:=card_choice.decline() if index==-1 else card_choice.claim(index)
+ if result.is_empty():
+  return false
+ status=str(result.text)
+ apply_effects()
+ return true
 func buy_offer(index: int) -> bool:
  if not in_run or ended or shop == null:
   return false
@@ -710,7 +780,19 @@ func apply_effects() -> void:
  weapon.cadence_multiplier=float(stats.cadence)
  weapon.reload_multiplier=float(stats.reload)
  weapon.set_capacity_multiplier(float(stats.magazine))
+ ability.set_grenade_capacity(2+Catalog.count(run_state.cards,"reserve"))
  refresh_shop()
+func update_regeneration(delta: float) -> void:
+ regen_delay=maxf(0.0,regen_delay-delta)
+ var copies:=Catalog.count(run_state.cards,"regeneration")
+ var room:=layout.room_at(player.global_position)
+ if copies<=0 or regen_delay>0 or hp>=max_hp or room<0 or (room_enemies.has(room) and not cleared.has(room)):
+  regen_clock=0.0
+  return
+ regen_clock+=delta
+ if regen_clock>=1.0:
+  regen_clock-=1.0
+  heal(copies)
 func heal(amount: int) -> void:
  if amount>0:
   hp=mini(max_hp,hp+roundi(amount*float(stats.get("healing",1.0))))
@@ -908,9 +990,7 @@ func _physics_process(delta: float) -> void:
  if in_run:
   elapsed += delta
   discover_room()
-  if Input.is_action_just_pressed("build"):
-   toggle_build()
-   return
+  update_regeneration(delta)
   if Input.is_action_just_pressed("map"):
    floor_map.expanded=not floor_map.expanded
   floor_map.current=current_room
@@ -1022,6 +1102,10 @@ func _physics_process(delta: float) -> void:
    prompt.text += "\nResearch complete"
   else:
    prompt.text += "\nE: %s — %d XP (%d/%d)" % [entries[index],Progression.COSTS[stage],index,entries.size()]
+ elif stage==-23:
+  prompt.text+="\nCard group closed" if card_choice.resolved else "\nE: Decline all cards%s"%(" / +%d CR"%(20*Catalog.count(run_state.cards,"recycler")) if Catalog.count(run_state.cards,"recycler")>0 else "")
+ elif stage<=-20 and stage>=-22:
+  prompt.text+="\n"+card_choice.describe(-20-stage)
  elif stage <= -10:
   prompt.text += "\nE: " + shop.describe(-10-stage)
  elif stage == -3:
@@ -1074,6 +1158,10 @@ func _physics_process(delta: float) -> void:
    call_deferred("build_world",true)
   elif stage == -2:
    request_exit()
+  elif stage==-23:
+   claim_choice(-1)
+  elif stage<=-20 and stage>=-22:
+   claim_choice(-20-stage)
   elif stage <= -10:
    buy_offer(-10-stage)
   elif stage == -3:
@@ -1198,7 +1286,15 @@ func set_paused(value: bool) -> void:
   world.process_mode=Node.PROCESS_MODE_INHERIT
   fire_blocked=true
   Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
-func _unhandled_input(event: InputEvent) -> void:
- if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE and is_instance_valid(player) and not ended:
+func _input(event: InputEvent) -> void:
+ if not event is InputEventKey or not event.pressed or event.echo or not is_instance_valid(player) or ended:
+  return
+ if event.is_action_pressed("build") and in_run:
   get_viewport().set_input_as_handled()
-  set_paused(not paused)
+  toggle_build()
+ elif event.keycode==KEY_ESCAPE:
+  get_viewport().set_input_as_handled()
+  if is_instance_valid(build_overlay):
+   toggle_build()
+  else:
+   set_paused(not paused)

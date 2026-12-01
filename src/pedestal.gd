@@ -36,11 +36,16 @@ func _ready() -> void:
  label.pixel_size = 0.006
  label.outline_size = 6
  add_child(label)
-func present(text: String, kind: String) -> void:
+const RARITY_COLORS=[Color(0.65,0.70,0.72),Color(0.35,0.75,0.48),Color(0.28,0.58,0.93),Color(0.66,0.36,0.88),Color(0.92,0.70,0.24)]
+func present(text: String, kind: String,tier: int=-1) -> void:
  label.text = text
  card.visible = kind != "empty"
  var material := StandardMaterial3D.new()
  material.albedo_color = Color(0.25,0.62,0.85) if kind == "weapon" else Color(0.78,0.66,0.31)
+ if kind=="unknown":
+  material.albedo_color=Color(0.45,0.32,0.44)
+ elif tier>=0 and tier<RARITY_COLORS.size():
+  material.albedo_color=RARITY_COLORS[tier]
  plate.material_override = material
 func _process(delta: float) -> void:
  time += delta
