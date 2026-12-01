@@ -2,6 +2,7 @@ extends Node
 const Player = preload("res://src/player.gd")
 const Progression = preload("res://src/progression.gd")
 const Store = preload("res://src/profile_store.gd")
+const Checkpoint=preload("res://src/checkpoint.gd")
 const Weapon = preload("res://src/weapon.gd")
 const Enemy = preload("res://src/enemy.gd")
 const Run = preload("res://src/run_state.gd")
@@ -229,7 +230,7 @@ func show_menu() -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="Event telemetry 0.2.0g  /  GRAYBOX"
+ version.text="Sector checkpoints 0.2.0h  /  GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  var info := Label.new()
@@ -237,7 +238,23 @@ func show_menu() -> void:
  if not can_save:
   info.text += "\n" + store.error
  panel.add_child(info)
- button(panel,"Enter hub",func(): build_world(false))
+ if not profile.checkpoint.is_empty():
+  var saved:=Label.new()
+  saved.text="Checkpoint: sector %d / %d | Seed %d\nResumes at sector entrance; later actions are lost."%[profile.checkpoint.sector,SECTORS,profile.checkpoint.seed]
+  panel.add_child(saved)
+  button(panel,"Continue expedition",resume_checkpoint)
+  var discard:=Button.new()
+  discard.text="Discard checkpoint..."
+  panel.add_child(discard)
+  discard.pressed.connect(func():
+   discard.disabled=true
+   button(panel,"Confirm discard (no XP)",func():
+    if discard_checkpoint():
+     show_menu.call_deferred()
+    else:
+     discard.text="SAVE FAILED"))
+ else:
+  button(panel,"Enter hub",func(): build_world(false))
  button(panel,"Challenges",show_challenges)
  button(panel,"Quit",func(): get_tree().quit())
 func claim_challenge(id: String) -> bool:
@@ -316,7 +333,63 @@ func station(pos: Vector3,title: String,stage: int) -> void:
  label.pixel_size = 0.0045
  body.add_child(label)
  stations.append(body)
-func build_world(run: bool, requested_seed: int = -1, continuing: bool=false) -> void:
+func discard_checkpoint() -> bool:
+ if in_run or not can_save:
+  return false
+ var old:=profile.checkpoint.duplicate(true)
+ profile.checkpoint={}
+ if not store.save_profile(profile):
+  profile.checkpoint=old
+  return false
+ return true
+func resume_checkpoint() -> void:
+ if in_run or not can_save or profile.checkpoint.is_empty() or not Checkpoint.valid(profile.checkpoint):
+  return
+ build_world(true,-1,false,profile.checkpoint.duplicate(true))
+func save_sector_checkpoint() -> bool:
+ if not in_run or ended or not can_save or visited.size()!=1 or remaining!=6 or current_room!=0:
+  return false
+ var old:=profile.checkpoint
+ profile.checkpoint=Checkpoint.capture(self)
+ if not store.save_profile(profile):
+  profile.checkpoint=old
+  return false
+ return true
+func restore_sector_checkpoint(d: Dictionary) -> void:
+ run_state=Checkpoint.decode_run(d)
+ sector=d.sector
+ completed_sectors=d.completed
+ run_seed=d.seed
+ elapsed=d.elapsed
+ kills=d.kills
+ shots_fired=d.shots
+ shots_hit=d.hits
+ ability=Ability.new(d["class"])
+ ability.cooldown=d.ability_cooldown
+ ability.grenade_capacity=2+Catalog.count(run_state.cards,"reserve")
+ ability.grenades=d.grenades
+ grenade_kind=d.grenade
+ grenade_options.assign(d.grenade_options)
+ stats=Stats.snapshot(ability.class_id,run_state,false)
+ max_hp=int(stats.max_hp)
+ max_armor=int(stats.max_armor)
+ hp=d.hp
+ armor=d.armor
+ shield=0
+ weapon=Weapon.new()
+ weapon.id=d.weapon
+ weapon.capacity_multiplier=float(stats.magazine)
+ weapon.magazine=d.magazine
+ weapon.reserve=d.reserve
+ weapon.cooldown=d.cooldown
+ weapon.reload_left=d.reload_left
+ weapon.clear_left=d.clear_left
+ weapon.equip_left=d.equip_left
+ weapon.jammed=d.jammed
+func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, restored: Dictionary={}) -> void:
+ var resuming:=run and not restored.is_empty()
+ if resuming and (continuing or not Checkpoint.valid(restored)):
+  return
  var keep := run and continuing and in_run and ended and run_state!=null and sector<SECTORS and completed_sectors==sector
  if continuing and not keep:
   return
@@ -375,7 +448,9 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false) ->
  world.add_child(player)
  player.position=Vector3(0,0.1,3)
  if run:
-  if not keep:
+  if resuming:
+   restore_sector_checkpoint(restored)
+  elif not keep:
    run_state=Run.new()
    run_state.allowed.assign(profile.unlocked)
    run_state.allowed_cards=profile.card_pool()
@@ -386,7 +461,8 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false) ->
   shot_rng.seed=seed_value
   card_events=CardEvents.new(seed_value+719)
   layout=Layout.new(seed_value,Catalog.count(run_state.cards,"shopaholic"),Catalog.count(run_state.cards,"gambler"))
-  run_state.events.publish("sector_generated",{"sector":sector,"seed":seed_value,"rooms":layout.rooms.size()})
+  if not resuming:
+   run_state.events.publish("sector_generated",{"sector":sector,"seed":seed_value,"rooms":layout.rooms.size()})
   build_floor()
   shop=Shop.new(run_state,seed_value,sector)
   var shop_center := layout.center(5)
@@ -470,6 +546,12 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false) ->
   current_room=0
   apply_effects()
   status="Sector %d / %d: %s" % [sector,SECTORS,SECTOR_NAMES[sector-1]]
+  if resuming:
+   status+=" | CHECKPOINT RESTORED"
+  elif save_sector_checkpoint():
+   status+=" | CHECKPOINT SAVED"
+  else:
+   status+=" | CHECKPOINT SAVE FAILED"
  else:
   box_at(Vector3(0,-0.25,0),Vector3(24,0.5,24),grey)
   box_at(Vector3(0,2,-12),Vector3(24,4,0.5),grey)
@@ -939,6 +1021,8 @@ func finish_run(won: bool) -> void:
  var saved_progress:=false
  if can_save:
   var old_counts:=profile.challenge_progress.duplicate(true)
+  var old_checkpoint:=profile.checkpoint
+  profile.checkpoint={}
   profile.merge_challenges(run_state.challenges.progress)
   profile.xp+=earned
   if store.save_profile(profile):
@@ -947,12 +1031,14 @@ func finish_run(won: bool) -> void:
   else:
    profile.xp-=earned
    profile.challenge_progress=old_counts
+   profile.checkpoint=old_checkpoint
  result.text="%s\nSectors: %d/%d | Kills: %d | Time: %.1f s\nSaved XP: +%d" % ["Expedition cleared" if won else "Expedition failed",completed_sectors,SECTORS,kills,elapsed,reward]
  if not saved_progress:
   result.text += "\nProfile write failed or disabled; XP/challenges not saved."
  result.text+="\nShots: %d | Hit shots: %d" % [shots_fired,shots_hit]
  panel.add_child(result)
- button(panel,"Return to hub",func(): build_world(false))
+ if saved_progress or profile.checkpoint.is_empty():
+  button(panel,"Return to hub",func(): build_world(false))
  button(panel,"Main menu",show_menu)
 func research(stage: int) -> void:
  if not can_save:
@@ -1892,6 +1978,16 @@ func set_paused(value: bool) -> void:
   panel.add_child(title)
   button(panel,"Resume",func(): set_paused(false))
   if in_run:
+   var exit_save:=Button.new()
+   exit_save.text="Exit to checkpoint..."
+   exit_save.disabled=not can_save or profile.checkpoint.is_empty()
+   panel.add_child(exit_save)
+   exit_save.pressed.connect(func():
+    exit_save.disabled=true
+    var note:=Label.new()
+    note.text="Resume from the saved sector entrance.\nAll subsequent actions will be lost."
+    panel.add_child(note)
+    button(panel,"Confirm exit to menu",show_menu))
    var confirm:=Button.new()
    confirm.text="Abandon expedition..."
    panel.add_child(confirm)

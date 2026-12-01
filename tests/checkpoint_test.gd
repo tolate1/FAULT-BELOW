@@ -1,0 +1,47 @@
+extends SceneTree
+const P=preload("res://src/progression.gd")
+const Store=preload("res://src/profile_store.gd")
+const CP=preload("res://src/checkpoint.gd")
+const C=preload("res://src/card_catalog.gd")
+var failures:=0
+func check(ok: bool,msg: String) -> void:
+ if not ok:
+  failures+=1
+  push_error(msg)
+func _initialize() -> void:
+ var p:=P.new()
+ p.unlocked.append("compact_smg")
+ var d: Dictionary={"version":1,"seed":42,"sector":2,"completed":1,"credits":321,"weapon":"compact_smg","allowed":["p9","compact_smg"],"allowed_cards":C.STARTER.duplicate(),"sold":{"1:0:0":true},"cards":{"damage":2},"curses":{"burden":1},"second_wind_used":false,"location_level":0,"starter_claimed":false,"portable_unlocked":false,"portable_charges":0,"challenges":{"damage":300},"event_serial":45,"class":"operator","ability_cooldown":8.0,"grenades":1,"grenade":"frag","grenade_options":["frag"],"hp":81,"armor":13,"magazine":7,"reserve":91,"cooldown":0.2,"reload_left":0.0,"clear_left":0.0,"equip_left":0.0,"jammed":false,"elapsed":120.5,"kills":6,"shots":20,"hits":12}
+ check(CP.valid(d),"Valid checkpoint")
+ for key in ["seed","sector","cards","weapon","hp","magazine","challenges","version"]:
+  var bad:=d.duplicate(true)
+  bad.erase(key)
+  check(not CP.valid(bad),"Reject missing "+key)
+ var invalid:=d.duplicate(true)
+ invalid.cards.damage=100
+ check(not CP.valid(invalid),"Reject invalid stacks")
+ p.checkpoint=d
+ var store:=Store.new()
+ store.path="user://checkpoint_test.cfg"
+ for suffix in ["",".bak",".tmp"]:
+  var path:=ProjectSettings.globalize_path(store.path+suffix)
+  if FileAccess.file_exists(path):
+   DirAccess.remove_absolute(path)
+ check(store.save_profile(p),"Atomic checkpoint save")
+ var loaded:=P.new()
+ check(store.load_profile(loaded) and loaded.checkpoint==d,"Checkpoint roundtrip")
+ var r:=CP.decode_run(loaded.checkpoint)
+ check(r.credits==321 and r.cards.damage==2 and r.events.serial==45 and r.challenges.progress.damage==300,"Restore run state")
+ p.checkpoint={}
+ p.xp=225
+ check(store.save_profile(p) and store.load_profile(loaded) and loaded.checkpoint.is_empty() and loaded.xp==225,"Completion clears checkpoint with XP")
+ var file:=FileAccess.open(store.path,FileAccess.WRITE)
+ file.store_string("invalid profile")
+ file.close()
+ check(store.load_profile(loaded) and loaded.xp==0 and loaded.checkpoint==d,"Backup restores coherent generation")
+ for suffix in ["",".bak",".tmp"]:
+  var path:=ProjectSettings.globalize_path(store.path+suffix)
+  if FileAccess.file_exists(path):
+   DirAccess.remove_absolute(path)
+ print("Checkpoint failures: ",failures)
+ quit(1 if failures else 0)

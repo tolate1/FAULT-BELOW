@@ -3,6 +3,7 @@ const Classes=preload("res://src/classes.gd")
 const Grenades=preload("res://src/grenade_catalog.gd")
 const Catalog=preload("res://src/card_catalog.gd")
 const Challenges=preload("res://src/challenges.gd")
+var checkpoint: Dictionary={}
 var challenge_progress: Dictionary={}
 var challenge_claims: Array[String]=[]
 func merge_challenges(counts: Dictionary) -> void:

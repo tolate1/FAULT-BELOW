@@ -122,6 +122,7 @@ func run_test() -> void:
  scene.profile.unlocked.assign(["p9","compact_smg"])
  scene.can_save=true
  await capture("01-menu")
+ scene.profile.checkpoint={}
  scene.build_world(false)
  await physics_frame
  await capture("02-hub")
@@ -266,6 +267,7 @@ func run_test() -> void:
  guard.resolve_attack()
  if not check(scene.hp==86,"Locked aim dodge"):
   return
+ scene.profile.checkpoint={}
  scene.build_world(false)
  if not check(scene.select_class("medic") and not scene.select_class("phantom"),"Class select / locked"):
   return
@@ -294,6 +296,7 @@ func run_test() -> void:
  if not check(scene.ability.grenades==1 and scene.has_live_grenade(),"G grenade"):
   return
  await capture("13-ability-hud")
+ scene.profile.checkpoint={}
  scene.build_world(false)
  if not check(scene.select_class("engineer"),"Engineer select"):
   return
@@ -356,6 +359,7 @@ func run_test() -> void:
  if not check(after_blast<70 and exposed.hp==after_blast and protected.hp==70,"Frag LOS and single explosion"):
   return
  await process_frame
+ scene.profile.checkpoint={}
  scene.build_world(false)
  if not check(scene.select_class("operator"),"Operator select"):
   return
@@ -368,6 +372,7 @@ func run_test() -> void:
  if not check(is_equal_approx(scene.weapon.cadence_multiplier,1.0) and scene.ability.cooldown>0,"Overdrive expiration"):
   return
  # Unlock all three advanced classes with a valid ordered research fixture.
+ scene.profile.checkpoint={}
  scene.build_world(false)
  scene.profile.xp=1500
  for i in range(2):
@@ -396,6 +401,7 @@ func run_test() -> void:
  await physics_frame
  if not check(not scene.activate_ability() and scene.ability.cooldown==0,"Dash wall blocked without cooldown"):
   return
+ scene.profile.checkpoint={}
  scene.build_world(false)
  if not check(scene.select_class("conductor"),"Conductor selection"):
   return
@@ -413,6 +419,7 @@ func run_test() -> void:
  var activated: bool=scene.activate_ability()
  if not check(activated and arc_target.hp==12,"Conductor actual damage: activated=%s HP=%d" % [activated,arc_target.hp]):
   return
+ scene.profile.checkpoint={}
  scene.build_world(false)
  if not check(scene.select_class("bastion"),"Bastion selection"):
   return
@@ -526,6 +533,7 @@ func run_test() -> void:
  if not check(elite.windup==0 and elite.stun_left==2.0,"Stun interrupts"):
   return
  # Test grenade research and all effect families in a controlled room.
+ scene.profile.checkpoint={}
  scene.build_world(false)
  scene.profile.xp=2000
  for i in range(7):
@@ -766,6 +774,7 @@ func run_test() -> void:
  if not check(scene.ended and scene.results_shown,"Second wind only once"):
   return
  # Physical card workshop and saved pool; actual E and animated gate.
+ scene.profile.checkpoint={}
  scene.build_world(false)
  scene.profile.xp=1000
  scene.profile.card_level=0
@@ -813,6 +822,7 @@ func run_test() -> void:
  if not check(scene.run_state.allowed_cards.size()==14 and "vampirism" in scene.run_state.allowed_cards and not "second_wind" in scene.run_state.allowed_cards and not scene.research_card(1),"Expedition pool snapshot"):
   return
  # Economy and location research, physical purchase, actual bonus cache and no double claims.
+ scene.profile.checkpoint={}
  scene.build_world(false)
  scene.profile.xp=1000
  scene.profile.economy_level=0
@@ -874,6 +884,7 @@ func run_test() -> void:
  if not check(scene.claim_cache(bonus) and scene.run_state.credits==old_balance+40 and not scene.claim_cache(bonus),"Bonus cache once"):
   return
  # Remaining location research and physical starter/cache integration.
+ scene.profile.checkpoint={}
  scene.build_world(false)
  scene.profile.xp=1000
  for i in range(3):
@@ -1344,6 +1355,46 @@ func run_test() -> void:
  scene.show_challenges()
  await process_frame
  await capture("43-challenges")
+ # Checkpoint from real transition, discard post-checkpoint actions, resume from persisted profile.
+ scene.profile.selected_class="operator"
+ scene.build_world(true,42)
+ scene.run_state.credits=500
+ scene.run_state.grant_card("damage")
+ scene.apply_effects()
+ if not await kill_rooms(scene):
+  return
+ if not await use_exit(scene):
+  return
+ var cp: Dictionary=scene.profile.checkpoint.duplicate(true)
+ if not check(cp.get("sector",0)==2 and cp.completed==1 and cp.cards.damage>=1,"Sector checkpoint written"):
+  return
+ var cp_stock: Array=scene.shop.offers.duplicate(true)
+ var cp_layout: Array=scene.layout.rooms.duplicate(true)
+ scene.run_state.credits+=999
+ scene.hp=1
+ scene.show_menu()
+ await process_frame
+ await capture("44-continue")
+ var cp_loaded=load("res://src/progression.gd").new()
+ if not check(scene.store.load_profile(cp_loaded) and cp_loaded.checkpoint==cp,"Read checkpoint from disk"):
+  return
+ scene.profile=cp_loaded
+ scene.resume_checkpoint()
+ await physics_frame
+ await process_frame
+ if not check(scene.sector==2 and scene.run_state.credits==cp.credits and scene.hp==cp.hp and scene.weapon.id==cp.weapon and scene.shop.offers==cp_stock and scene.layout.rooms==cp_layout and scene.run_state.challenges.progress==cp.challenges,"Deterministic sector restore"):
+  return
+ await capture("45-resumed-sector")
+ scene.finish_run(false)
+ await process_frame
+ var settled_xp: int=scene.profile.xp
+ if not check(scene.profile.checkpoint.is_empty(),"Result removes checkpoint"):
+  return
+ scene.finish_run(false)
+ scene.show_menu()
+ scene.resume_checkpoint()
+ if not check(not scene.in_run and scene.profile.xp==settled_xp,"Cannot continue settled run or duplicate XP"):
+  return
  scene.show_menu()
  for suffix in ["",".bak",".tmp"]:
   var path: String=ProjectSettings.globalize_path(scene.store.path+suffix)

@@ -3,6 +3,7 @@ const Progression = preload("res://src/progression.gd")
 const Classes=preload("res://src/classes.gd")
 const Catalog=preload("res://src/card_catalog.gd")
 const Challenges=preload("res://src/challenges.gd")
+const Checkpoint=preload("res://src/checkpoint.gd")
 const PATH := "user://profile.cfg"
 var path: String = PATH
 var error: String = ""
@@ -50,6 +51,25 @@ func decode(file: String, profile: Progression) -> bool:
  var claims: Variant=cfg.get_value("profile","challenge_claims",[])
  if not Challenges.valid_progress(counts) or not Challenges.valid_claims(claims,counts):
   return false
+ var checkpoint: Variant=cfg.get_value("profile","checkpoint",{})
+ if not Checkpoint.valid(checkpoint):
+  return false
+ if not checkpoint.is_empty():
+  if not Classes.available(checkpoint["class"],checked_classes) or checkpoint.location_level>location or checkpoint.portable_unlocked and grenade_level<3:
+   return false
+  var pool:=Progression.new()
+  pool.card_level=card_level
+  var unlocked_cards:=pool.card_pool()
+  for id in checkpoint.allowed_cards:
+   if not id in unlocked_cards:
+    return false
+  for id in checkpoint.allowed:
+   if not id in ids:
+    return false
+  for id in checkpoint.grenade_options:
+   if Checkpoint.Grenades.IDS.find(id)>=grenade_level:
+    return false
+ profile.checkpoint=checkpoint.duplicate(true)
  profile.challenge_progress=counts.duplicate(true)
  profile.challenge_claims.assign(claims)
  profile.economy_level=economy
@@ -82,6 +102,7 @@ func save_profile(profile: Progression) -> bool:
  cfg.set_value("profile","unlocked",profile.unlocked)
  cfg.set_value("profile","challenge_progress",profile.challenge_progress)
  cfg.set_value("profile","challenge_claims",profile.challenge_claims)
+ cfg.set_value("profile","checkpoint",profile.checkpoint)
  var temp := path + ".tmp"
  if cfg.save(temp) != OK:
   return false

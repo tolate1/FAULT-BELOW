@@ -1,0 +1,96 @@
+extends RefCounted
+const Run=preload("res://src/run_state.gd")
+const Catalog=preload("res://src/card_catalog.gd")
+const Effects=preload("res://src/effects.gd")
+const Weapon=preload("res://src/weapon.gd")
+const Classes=preload("res://src/classes.gd")
+const Grenades=preload("res://src/grenade_catalog.gd")
+const Stats=preload("res://src/combat_stats.gd")
+const Challenges=preload("res://src/challenges.gd")
+const VERSION=1
+static func integer(d: Dictionary,key: String,lo: int,hi: int) -> bool:
+ var v: Variant=d.get(key)
+ return typeof(v)==TYPE_INT and v>=lo and v<=hi
+static func number(d: Dictionary,key: String,lo: float,hi: float) -> bool:
+ var v: Variant=d.get(key)
+ return typeof(v) in [TYPE_INT,TYPE_FLOAT] and is_finite(float(v)) and v>=lo and v<=hi
+static func ids_valid(value: Variant,pool: Array) -> bool:
+ if not value is Array or value.is_empty() or value.size()>pool.size():
+  return false
+ var seen: Dictionary={}
+ for id in value:
+  if typeof(id)!=TYPE_STRING or not id in pool or seen.has(id):
+   return false
+  seen[id]=true
+ return true
+static func decode_run(d: Dictionary) -> Run:
+ var r:=Run.new()
+ r.credits=d.credits
+ r.weapon=d.weapon
+ r.allowed.assign(d.allowed)
+ r.allowed_cards=d.allowed_cards.duplicate()
+ r.sold=d.sold.duplicate(true)
+ r.cards=d.cards.duplicate(true)
+ r.curses=d.curses.duplicate(true)
+ r.second_wind_used=d.second_wind_used
+ r.location_level=d.location_level
+ r.starter_claimed=d.starter_claimed
+ r.portable_unlocked=d.portable_unlocked
+ r.portable_charges=d.portable_charges
+ r.challenges.progress=d.challenges.duplicate(true)
+ r.events.serial=d.event_serial
+ return r
+static func valid(d: Variant) -> bool:
+ if not d is Dictionary:
+  return false
+ if d.is_empty():
+  return true
+ if not integer(d,"version",VERSION,VERSION) or not integer(d,"seed",0,9223372036854475807) or not integer(d,"sector",1,3):
+  return false
+ if not integer(d,"completed",0,2) or d.completed!=d.sector-1:
+  return false
+ if not ids_valid(d.get("allowed"),Weapon.DATA.keys()) or not "p9" in d.allowed or not ids_valid(d.get("allowed_cards"),Catalog.DATA.keys()) or not ids_valid(d.get("grenade_options"),Grenades.IDS):
+  return false
+ if not d.get("weapon","") in d.allowed or not d.get("class","") in Classes.IDS or not d.get("grenade","") in d.grenade_options:
+  return false
+ for field in ["sold","cards","curses","challenges"]:
+  if not d.get(field) is Dictionary:
+   return false
+ for id in d.cards:
+  if not id in d.allowed_cards or typeof(d.cards[id])!=TYPE_INT or d.cards[id]<1 or d.cards[id]>int(Catalog.DATA[id][4]):
+   return false
+ for id in d.curses:
+  if not id in Effects.CURSE_IDS or typeof(d.curses[id])!=TYPE_INT or d.curses[id]<1 or d.curses[id]>20:
+   return false
+ if d.sold.size()>10000:
+  return false
+ for id in d.sold:
+  if typeof(id)!=TYPE_STRING or id.is_empty() or d.sold[id]!=true:
+   return false
+ for field in ["second_wind_used","starter_claimed","portable_unlocked","jammed"]:
+  if typeof(d.get(field))!=TYPE_BOOL:
+   return false
+ if not integer(d,"location_level",0,6) or not integer(d,"portable_charges",0,1) or (d.portable_charges>0 and not d.portable_unlocked):
+  return false
+ if not integer(d,"credits",0,100000000) or not integer(d,"reserve",0,100000000) or not integer(d,"kills",0,1000000) or not integer(d,"shots",0,100000000) or not integer(d,"hits",0,d.shots) or not integer(d,"event_serial",0,1000000000):
+  return false
+ if not number(d,"elapsed",0,10000000) or not Challenges.valid_progress(d.challenges):
+  return false
+ for field in ["cooldown","reload_left","clear_left","equip_left","ability_cooldown"]:
+  if not number(d,field,0,1000):
+   return false
+ var r:=decode_run(d)
+ var stats:=Stats.snapshot(d["class"],r,false)
+ var capacity:=maxi(1,roundi(float(Weapon.DATA[d.weapon][3])*float(stats.magazine)))
+ return integer(d,"hp",1,int(stats.max_hp)) and integer(d,"armor",0,int(stats.max_armor)) and integer(d,"magazine",0,capacity) and integer(d,"grenades",0,2+Catalog.count(r.cards,"reserve"))
+static func capture(scene: Node) -> Dictionary:
+ var r: Run=scene.run_state
+ var w: Weapon=scene.weapon
+ return {"version":VERSION,"seed":scene.run_seed,"sector":scene.sector,"completed":scene.completed_sectors,
+ "credits":r.credits,"weapon":r.weapon,"allowed":r.allowed.duplicate(),"allowed_cards":r.allowed_cards.duplicate(),
+ "sold":r.sold.duplicate(true),"cards":r.cards.duplicate(true),"curses":r.curses.duplicate(true),
+ "second_wind_used":r.second_wind_used,"location_level":r.location_level,"starter_claimed":r.starter_claimed,
+ "portable_unlocked":r.portable_unlocked,"portable_charges":r.portable_charges,"challenges":r.challenges.progress.duplicate(true),"event_serial":r.events.serial,
+ "class":scene.ability.class_id,"ability_cooldown":scene.ability.cooldown,"grenades":scene.ability.grenades,"grenade":scene.grenade_kind,"grenade_options":scene.grenade_options.duplicate(),
+ "hp":scene.hp,"armor":scene.armor,"magazine":w.magazine,"reserve":w.reserve,"cooldown":w.cooldown,"reload_left":w.reload_left,"clear_left":w.clear_left,"equip_left":w.equip_left,"jammed":w.jammed,
+ "elapsed":scene.elapsed,"kills":scene.kills,"shots":scene.shots_fired,"hits":scene.shots_hit}
