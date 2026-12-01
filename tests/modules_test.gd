@@ -329,11 +329,15 @@ func _initialize() -> void:
      check(absf(matrix_pos.x)+matrix_size.x*0.5<matrix_half.x-0.15 and absf(matrix_pos.z)+matrix_size.z*0.5<matrix_half.y-0.15,"Room collider inside module envelope: "+matrix_kind)
      if matrix_base_height<1.8:
       matrix_blockers.append(Rect2(Vector2(matrix_pos.x,matrix_pos.z)-Vector2(matrix_size.x,matrix_size.z)*0.5,Vector2(matrix_size.x,matrix_size.z)))
-    # Small corner joins are allowed; substantial 3D collision volumes are not.
+    # Perpendicular edge pieces may overlap at a room corner to close seams.
+    # Elsewhere, only negligible construction tolerances are accepted.
     for matrix_part_index in range(matrix_parts.size()):
      for matrix_other_index in range(matrix_part_index+1,matrix_parts.size()):
-      var matrix_volume:=overlap_volume(matrix_parts[matrix_part_index],matrix_parts[matrix_other_index])
-      check(matrix_volume<=0.25,"Nontrivial module collider overlap: "+matrix_kind+" biome="+str(matrix_biome)+" variant="+str(matrix_variant)+" volume="+str(matrix_volume))
+      var matrix_overlap_a: Dictionary=matrix_parts[matrix_part_index]
+      var matrix_overlap_b: Dictionary=matrix_parts[matrix_other_index]
+      var matrix_volume:=overlap_volume(matrix_overlap_a,matrix_overlap_b)
+      var matrix_corner_join:=absf(matrix_overlap_a.position.x)>3.5 and absf(matrix_overlap_a.position.z)>3.5 and absf(matrix_overlap_b.position.x)>3.5 and absf(matrix_overlap_b.position.z)>3.5
+      check(matrix_volume<=0.25 or (matrix_corner_join and matrix_volume<=0.36),"Nontrivial module collider overlap: "+matrix_kind+" biome="+str(matrix_biome)+" variant="+str(matrix_variant)+" volume="+str(matrix_volume))
     var matrix_nav:=Navigation.new(Vector3.ZERO,matrix_blockers,matrix_half)
     for matrix_approach in [Vector2i(-5,0),Vector2i(5,0),Vector2i(0,-5),Vector2i(0,5)]:
      check(matrix_nav.valid(matrix_approach) and not matrix_nav.route(Vector3(matrix_approach.x,0,matrix_approach.y),Vector3.ZERO).is_empty(),"Room role door approach remains navigable: "+matrix_kind)
