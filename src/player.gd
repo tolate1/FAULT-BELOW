@@ -14,6 +14,7 @@ var capsule: CapsuleShape3D
 var crouched: bool=false
 var aiming: bool=false
 var recoil_offset: float=0.0
+const STEP_HEIGHT:=0.26
 const STAND_HEIGHT:=1.8
 const CROUCH_HEIGHT:=1.1
 func _ready() -> void:
@@ -108,6 +109,33 @@ func tick_ladder(delta: float) -> bool:
   leave_ladder()
  return true
 
+# Step up only onto a real marked stair tread. A wall, jump obstacle,
+# airborne player or blocked overhead capsule must never trigger climbing.
+func try_step_up(horizontal: Vector3) -> bool:
+ if not is_on_floor() or velocity.y>0.0 or horizontal.length_squared()<0.000001:
+  return false
+ var impact:=KinematicCollision3D.new()
+ if not test_move(global_transform,horizontal,impact,0.001) or impact.get_normal().y>=0.707:
+  return false
+ var front:=global_position+horizontal+horizontal.normalized()*(capsule.radius+0.035)
+ var query:=PhysicsRayQueryParameters3D.create(front+Vector3.UP*(STEP_HEIGHT+0.06),front-Vector3.UP*0.05)
+ query.exclude=[get_rid()]
+ query.collision_mask=collision_mask
+ var hit:=get_world_3d().direct_space_state.intersect_ray(query)
+ if hit.is_empty() or not hit.collider is StaticBody3D or not hit.collider.has_meta("walk_step") or hit.normal.y<0.9:
+  return false
+ var rise: float=hit.position.y-global_position.y
+ if rise<=0.015 or rise>STEP_HEIGHT:
+  return false
+ var lift:=Vector3.UP*(rise+0.015)
+ if test_move(global_transform,lift,null,0.001):
+  return false
+ var elevated:=global_transform
+ elevated.origin+=lift
+ if test_move(elevated,horizontal,null,0.001):
+  return false
+ move_and_collide(lift)
+ return true
 func _physics_process(delta: float) -> void:
  if not active:
   return
@@ -135,4 +163,7 @@ func _physics_process(delta: float) -> void:
   velocity.y-=9.8*delta
  elif Input.is_action_just_pressed("jump") and not crouched:
   velocity.y=4.1*jump_multiplier
+ else:
+  try_step_up(Vector3(velocity.x,0,velocity.z)*delta)
+ floor_snap_length=STEP_HEIGHT+0.06
  move_and_slide()

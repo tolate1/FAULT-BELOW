@@ -19,10 +19,12 @@ var boss_encounter: BossEncounter
 var boss_version: int=2
 const Modules=preload("res://src/room_modules.gd")
 const Exploration=preload("res://src/exploration.gd")
-var geometry_version: int=6
+var geometry_version: int=7
 var secret_panel: StaticBody3D
 var secret_terminal: Node3D
 var exploration_ladder: Ladder
+var exploration_steps: Array[StaticBody3D]=[]
+var practice_steps: Array[StaticBody3D]=[]
 var exploration: Exploration
 var vault_gate: StaticBody3D
 var key_terminal: Node3D
@@ -251,6 +253,8 @@ func clear_scene() -> void:
  boss_encounter=null
  exploration=null
  exploration_ladder=null
+ exploration_steps.clear()
+ practice_steps.clear()
  secret_panel=null
  secret_terminal=null
  vault_gate=null
@@ -303,7 +307,7 @@ func show_menu() -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="Field systems 0.4.4b / GRAYBOX"
+ version.text="Stairways 0.4.5a / GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  var info := Label.new()
@@ -745,7 +749,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
  var event_count: int=int(restored.get("event_count",0)) if resuming else (layout.event_count if keep else 2)
  var catalog_version: int=int(restored.get("event_catalog",1)) if resuming else (event_catalog if keep else 2)
  var encounter_version: int=int(restored.get("boss_version",1)) if resuming else (boss_version if keep else 2)
- var chosen_geometry: int=int(restored.get("geometry_version",1)) if resuming else (geometry_version if keep else 6)
+ var chosen_geometry: int=int(restored.get("geometry_version",1)) if resuming else (geometry_version if keep else 7)
  var chosen_difficulty: String=restored.get("difficulty","standard") if resuming else (difficulty if keep else requested_difficulty)
  clear_scene()
  difficulty=chosen_difficulty
@@ -1051,8 +1055,19 @@ func build_practice_room() -> void:
  build_vertical_training()
  status="Practice only: no XP, discoveries or run progress"
 
+func stair_flight(start: Vector3,count: int,rise: float,tread: float,width: float,color: Color) -> Array[StaticBody3D]:
+ var steps: Array[StaticBody3D]=[]
+ for i in range(count):
+  var h:=float(i+1)*rise
+  var body:=box_at(start+Vector3(0,h*0.5,-(float(i)+0.5)*tread),Vector3(width,h,tread),color.lightened(0.06 if i%2==0 else 0.0))
+  body.set_meta("walk_step",true)
+  steps.append(body)
+ return steps
 func build_vertical_training() -> void:
  var steel:=Color(0.39,0.44,0.46)
+ practice_steps=stair_flight(Vector3(-6.8,0,8.5),5,0.2,0.55,2.6,steel)
+ box_at(Vector3(-6.8,0.5,4.85),Vector3(2.6,1.0,1.8),steel)
+ course_sign(Vector3(-6.8,2.5,7.2),"STAIRS / WALK WITHOUT JUMPING")
  # West lane, physically separated from target lanes.
  box_at(Vector3(-4.95,1.35,-10.5),Vector3(0.25,2.7,23),steel)
  box_at(Vector3(-6.8,1.2,-6.5),Vector3(2.8,2.4,3.0),steel)
@@ -1292,6 +1307,9 @@ func build_floor() -> void:
   world.add_child(lamp)
   lamp.position=center+Vector3.UP*(height-0.5)
   var obstacles: Array=[]
+  for prop in Modules.architecture(kind,layout.rooms[i].variant,sector,geometry_version):
+   var architecture_body:=box_at(center+prop.position,prop.size,prop.color)
+   architecture_body.set_meta("module_structure",i)
   if kind=="combat":
    for spec in Modules.cover(layout.rooms[i].variant,sector,geometry_version):
     var p: Vector3=spec.position
@@ -1898,6 +1916,11 @@ func build_exploration(id: int) -> void:
   world.add_child(exploration_ladder)
   course_sign(c+Vector3(-4.5,3.4,-4.1),"E: MOUNT / W S: CLIMB")
   station(c+Vector3(-4.5,2.5,-6.65),"Access key / maintenance deck",-900)
+ elif geometry_version>=7 and sector==1:
+  box_at(c+Vector3(-4.5,0.7,-6.1),Vector3(2.8,1.4,2),steel)
+  exploration_steps=stair_flight(c+Vector3(-4.5,0,-1.6),7,0.2,0.5,2.8,steel)
+  course_sign(c+Vector3(-4.5,3.0,-2.0),"STAIR ACCESS")
+  station(c+Vector3(-4.5,2.1,-6.5),"Access key / stair landing",-900)
  elif geometry_version>=3:
   box_at(c+Vector3(-4.5,0.7,-6.1),Vector3(2.8,1.4,2),steel)
   var ramp:=box_at(c+Vector3(-4.5,0.57,-3.45),Vector3(2.8,0.28,sqrt(12.85)),steel.lightened(0.12))
