@@ -1956,7 +1956,23 @@ func run_test() -> void:
  scene.build_world(true,42)
  var explore_id: int=scene.exploration.room
  var origin: Vector3=scene.layout.center(explore_id)
- if not check(scene.layout.rooms.size()==12 and scene.geometry_version==6 and scene.layout.module(explore_id).height>4.0,"Versioned exploration geometry"):
+ if not check(scene.layout.rooms.size()==12 and scene.geometry_version==7 and scene.layout.module(explore_id).height>4.0 and scene.exploration_steps.size()==7,"Versioned staircase exploration geometry"):
+  return
+ await physics_frame
+ await physics_frame
+ var structures: Array[StaticBody3D]=[]
+ for node in scene.world.get_children():
+  if node is StaticBody3D and node.get_meta("module_structure",-1)==0: structures.append(node)
+ if not check(structures.size()>=2,"Authored transit structures instantiated"):
+  return
+ var structure: StaticBody3D=structures[0]
+ var structural_ray:=PhysicsRayQueryParameters3D.create(structure.position+Vector3.UP*5.0,structure.position)
+ structural_ray.exclude=[scene.player.get_rid()]
+ var structural_hit: Dictionary=scene.player.get_world_3d().direct_space_state.intersect_ray(structural_ray)
+ # The start has a ceiling; inspect from within the envelope instead.
+ structural_ray.from=structure.position+Vector3.UP*(float(structure.get_child(1).shape.size.y)*0.5+0.12)
+ structural_hit=scene.player.get_world_3d().direct_space_state.intersect_ray(structural_ray)
+ if not check(not structural_hit.is_empty() and structural_hit.collider==structure,"Module structure is physical collision geometry"):
   return
  await go(scene,explore_id,Vector3(-4.5,0.1,-1.1))
  scene.player.pitch=0
@@ -1967,7 +1983,15 @@ func run_test() -> void:
  Input.action_release("forward")
  await physics_frame
  await process_frame
- if not check(scene.player.position.y>1.1 and scene.player.position.z<origin.z-4.6,"Walk up physical ramp: "+str(scene.player.position-origin)):
+ if not check(scene.player.position.y>1.1 and scene.player.position.z<origin.z-4.6,"Walk up physical stair flight without jumping: "+str(scene.player.position-origin)):
+  return
+ Input.action_press("back")
+ for frame in range(80):
+  await physics_frame
+  if scene.player.position.y<0.15 and scene.player.position.z>origin.z-1.6: break
+ Input.action_release("back")
+ for frame in range(12): await physics_frame
+ if not check(scene.player.is_on_floor() and scene.player.position.y<0.15 and scene.player.position.z>origin.z-1.6,"Stair descent returns to ground: "+str(scene.player.position-origin)):
   return
  if not check(scene.player.test_move(Transform3D(Basis.IDENTITY,origin+Vector3(4.5,0.06,-1.3)),Vector3(0,0,-3.3)),"Locked vault physically blocks access"):
   return
@@ -2066,6 +2090,16 @@ func run_test() -> void:
  scene.build_world(true,-1,false,secret_cp)
  if not check(scene.exploration.secret_open and scene.exploration.secret_claimed and scene.secret_panel.position.y>4.0 and scene.run_state.credits==secret_before+45 and not scene.exploration.claim_secret(),"Secret save restores open panel and consumed reward"):
   return
+ # V6 restores the identical room graph and secret state but no v7 stairs or kits.
+ var v6_checkpoint: Dictionary=secret_cp.duplicate(true)
+ v6_checkpoint.geometry_version=6
+ scene.show_menu()
+ scene.build_world(true,-1,false,v6_checkpoint)
+ if not check(scene.geometry_version==6 and scene.exploration_steps.is_empty() and scene.exploration.secret_claimed,"V6 ramp and secret state preserved"):
+  return
+ for node in scene.world.get_children():
+  if not check(not node.has_meta("module_structure"),"V6 does not instantiate v7 transit structures"):
+   return
  # Verify v2 checkpoints reconstruct the old physical platform and avoid new hazards.
  scene.build_world(true,42)
  var legacy_module_cp: Dictionary=scene.profile.checkpoint.duplicate(true)
@@ -2089,7 +2123,7 @@ func run_test() -> void:
  # New maintenance vault has a ladder rather than the legacy ramp.
  var maintenance_room: int=scene.exploration.room
  var maintenance_center: Vector3=scene.layout.center(maintenance_room)
- if not check(is_instance_valid(scene.exploration_ladder) and scene.geometry_version==6 and not scene.exploration.key_taken,"Maintenance vault uses versioned ladder"):
+ if not check(is_instance_valid(scene.exploration_ladder) and scene.geometry_version==7 and not scene.exploration.key_taken,"Maintenance vault uses versioned ladder"):
   return
  await go(scene,maintenance_room,Vector3(-4.5,0.10,-3.15))
  scene.player.pitch=0
@@ -2134,7 +2168,7 @@ func run_test() -> void:
  var maintenance_cp: Dictionary=scene.profile.checkpoint.duplicate(true)
  scene.show_menu()
  scene.build_world(true,-1,false,maintenance_cp)
- if not check(scene.geometry_version==6 and is_instance_valid(scene.exploration_ladder) and scene.exploration.key_taken and scene.vault_gate.position.y>4.0,"Maintenance vault restoration"):
+ if not check(scene.geometry_version==7 and is_instance_valid(scene.exploration_ladder) and scene.exploration.key_taken and scene.vault_gate.position.y>4.0,"Maintenance vault restoration"):
   return
  var circuit=scene.electrical_zones[0]
  var circuit_hp: int=scene.hp
@@ -2257,6 +2291,41 @@ func run_test() -> void:
  await physics_frame
  if not check(scene.course_step==0 and scene.course_best==best_time,"Course abort outside lane"):
   return
+ # Standalone training staircase: actual walking, bounded headroom and descent.
+ if not check(scene.practice_steps.size()==5,"Practice stair geometry"):
+  return
+ scene.player.position=Vector3(-6.8,0.10,9.3)
+ scene.player.velocity=Vector3.ZERO
+ scene.player.rotation.y=0.0
+ for frame in range(12): await physics_frame
+ Input.action_press("forward")
+ for frame in range(100):
+  await physics_frame
+  if scene.player.position.y>0.95 and scene.player.position.z<5.4: break
+ Input.action_release("forward")
+ for frame in range(8): await physics_frame
+ if not check(scene.player.is_on_floor() and absf(scene.player.position.y-1.0)<0.12,"Walk up training stairs without jump: "+str(scene.player.position)):
+  return
+ Input.action_press("back")
+ for frame in range(100):
+  await physics_frame
+  if scene.player.position.y<0.12 and scene.player.position.z>8.6: break
+ Input.action_release("back")
+ for frame in range(12): await physics_frame
+ if not check(scene.player.is_on_floor() and scene.player.position.y<0.12,"Walk down training stairs: "+str(scene.player.position)):
+  return
+ scene.player.position=Vector3(-6.8,0.10,9.3)
+ scene.player.velocity=Vector3.ZERO
+ var low_stair_ceiling: StaticBody3D=scene.box_at(Vector3(-6.8,1.94,8.05),Vector3(2.8,0.12,2.2),Color.GRAY)
+ for frame in range(12): await physics_frame
+ Input.action_press("forward")
+ for frame in range(32): await physics_frame
+ Input.action_release("forward")
+ if not check(scene.player.position.y<0.14 and scene.player.position.z>8.3,"Stair step refused under low ceiling: "+str(scene.player.position)):
+  return
+ low_stair_ceiling.queue_free()
+ await physics_frame
+ await process_frame
  # Vertical training: mount with E, climb with W, dismount onto deck, descend with S.
  if not check(not scene.player.attach_ladder(scene.practice_ladder),"Cannot mount ladder from a remote location"):
   return

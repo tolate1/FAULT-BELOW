@@ -90,5 +90,32 @@ func _initialize() -> void:
    loop.links.pop_back()
  check(loop_count>0,"Optional side-room loops generated")
  print("Side route seeds: ",loop_count,"/1000")
+ var kit_signatures: Dictionary={}
+ for b in range(1,4):
+  for v in range(3):
+   var kit:=Modules.architecture("start",v,b,7)
+   var half: Vector2=Modules.spec("start",v,b,7).half
+   check(kit.size()>=2 and kit==Modules.architecture("exit",v,b,7),"Authored transit module")
+   check(Modules.architecture("start",v,b,6).is_empty() and Modules.architecture("combat",v,b,7).is_empty(),"Old versions and combat unaffected")
+   var signature: Array=[]
+   for part in kit:
+    var p: Vector3=part.position
+    var size: Vector3=part.size
+    check(absf(p.x)-size.x*0.5>=2.6 and absf(p.z)-size.z*0.5>=2.6,"Structure preserves door axes")
+    check(absf(p.x)+size.x*0.5<half.x-0.2 and absf(p.z)+size.z*0.5<half.y-0.2 and is_equal_approx(p.y,size.y*0.5),"Structure fits envelope and floor")
+    signature.append([p,size])
+   kit_signatures[str(signature)]=true
+ check(kit_signatures.size()==9,"Nine distinct structural patterns, not material recolors")
+ for seed_value in range(1000):
+  var before:=Layout.new(seed_value,2,2,2,6,1+seed_value%3)
+  var after:=Layout.new(seed_value,2,2,2,7,1+seed_value%3)
+  if not after.valid() or after.geometry_version!=7 or before.rooms!=after.rooms or before.links!=after.links:
+   check(false,"Version seven retains topology and IDs "+str(seed_value))
+   break
+  for i in range(after.rooms.size()):
+   if before.module(i)!=after.module(i):
+    check(false,"Version seven retains envelope "+str(i))
+    break
+ print("Distinct transit structural kits: ",kit_signatures.size())
  print("Modules failures: ",failures)
  quit(1 if failures else 0)

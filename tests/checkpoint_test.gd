@@ -13,6 +13,11 @@ func _initialize() -> void:
  p.unlocked.append("compact_smg")
  var d: Dictionary={"version":1,"seed":42,"sector":2,"completed":1,"credits":321,"weapon":"compact_smg","allowed":["p9","compact_smg"],"allowed_cards":C.STARTER.duplicate(),"sold":{"1:0:0":true},"cards":{"damage":2},"curses":{"burden":1},"second_wind_used":false,"location_level":0,"starter_claimed":false,"portable_unlocked":false,"portable_charges":0,"challenges":{"damage":300},"event_serial":45,"class":"operator","ability_cooldown":8.0,"grenades":1,"grenade":"frag","grenade_options":["frag"],"hp":81,"armor":13,"magazine":7,"reserve":91,"cooldown":0.2,"reload_left":0.0,"clear_left":0.0,"equip_left":0.0,"jammed":false,"elapsed":120.5,"kills":6,"shots":20,"hits":12}
  check(CP.valid(d),"Valid checkpoint")
+ var latest_geometry:=d.duplicate(true)
+ latest_geometry.geometry_version=7
+ check(CP.valid(latest_geometry),"V7 geometry checkpoint")
+ latest_geometry.geometry_version=8
+ check(not CP.valid(latest_geometry),"Unknown future geometry rejected")
  for key in ["seed","sector","cards","weapon","hp","magazine","challenges","version"]:
   var bad:=d.duplicate(true)
   bad.erase(key)
