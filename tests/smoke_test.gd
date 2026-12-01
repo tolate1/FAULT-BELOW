@@ -1731,7 +1731,7 @@ func run_test() -> void:
  scene.build_world(true,42)
  var explore_id: int=scene.exploration.room
  var origin: Vector3=scene.layout.center(explore_id)
- if not check(scene.layout.rooms.size()==12 and scene.geometry_version==3 and scene.layout.module(explore_id).height>4.0,"Versioned exploration geometry"):
+ if not check(scene.layout.rooms.size()==12 and scene.geometry_version==4 and scene.layout.module(explore_id).height>4.0,"Versioned exploration geometry"):
   return
  await go(scene,explore_id,Vector3(-4.5,0.1,-1.1))
  scene.player.pitch=0
@@ -1801,6 +1801,56 @@ func run_test() -> void:
  scene.ended=true
  scene.build_world(true,-1,true)
  if not check(scene.electrical_zones.size()==2,"Two electrical zones in tunnel biome"):
+  return
+ # New maintenance vault has a ladder rather than the legacy ramp.
+ var maintenance_room: int=scene.exploration.room
+ var maintenance_center: Vector3=scene.layout.center(maintenance_room)
+ if not check(is_instance_valid(scene.exploration_ladder) and scene.geometry_version==4 and not scene.exploration.key_taken,"Maintenance vault uses versioned ladder"):
+  return
+ await go(scene,maintenance_room,Vector3(-4.5,0.10,-3.15))
+ scene.player.pitch=0
+ scene.player.camera.rotation.x=0
+ for frame in range(10): await physics_frame
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
+ if not check(scene.player.ladder==scene.exploration_ladder and not scene.safe_save_reason().is_empty(),"Mount maintenance ladder and prohibit climbing save"):
+  return
+ Input.action_press("forward")
+ for frame in range(65):
+  await physics_frame
+  if not is_instance_valid(scene.player.ladder): break
+ Input.action_release("forward")
+ for frame in range(12): await physics_frame
+ if not check(not is_instance_valid(scene.player.ladder) and absf(scene.player.position.y-1.8)<0.15,"Maintenance upper landing: "+str(scene.player.position-maintenance_center)):
+  return
+ # Walk beyond the mount area, then interact with the elevated terminal.
+ Input.action_press("forward")
+ for frame in range(6): await physics_frame
+ Input.action_release("forward")
+ scene.player.pitch=-0.3
+ scene.player.camera.rotation.x=-0.3
+ await physics_frame
+ var maintenance_key_hit: Dictionary=scene.ray(2.5)
+ if not check(not maintenance_key_hit.is_empty() and maintenance_key_hit.collider==scene.key_terminal and scene.player.nearby_ladder()==null,"Maintenance key reachable beyond ladder interaction"):
+  return
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
+ if not check(scene.exploration.key_taken and scene.vault_gate.position.y>4.0,"Maintenance key opens physical vault"):
+  return
+ await go(scene,maintenance_room,Vector3(0,0.1,3))
+ for frame in range(12): await physics_frame
+ if not check(scene.save_safe_checkpoint(),"Maintenance vault state checkpoint"):
+  return
+ var maintenance_cp: Dictionary=scene.profile.checkpoint.duplicate(true)
+ scene.show_menu()
+ scene.build_world(true,-1,false,maintenance_cp)
+ if not check(scene.geometry_version==4 and is_instance_valid(scene.exploration_ladder) and scene.exploration.key_taken and scene.vault_gate.position.y>4.0,"Maintenance vault restoration"):
   return
  var circuit=scene.electrical_zones[0]
  var circuit_hp: int=scene.hp
