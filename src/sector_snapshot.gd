@@ -179,7 +179,7 @@ static func valid(d: Variant,root: Dictionary,r: Run) -> bool:
  if not events is Dictionary or events.size()!=expected_events.size():
   return false
  for i in range(expected_events.size()):
-  if not WorldEvent.valid(events.get(expected_events[i]),r,WorldEvent.kind_for(root.seed,root.sector,i)):
+  if not WorldEvent.valid(events.get(expected_events[i]),r,WorldEvent.kind_for(root.seed,root.sector,i,int(root.get("event_catalog",1)))):
    return false
  if d.shops.size()!=expected_shops.size() or d.wheels.size()!=expected_wheels.size():
   return false

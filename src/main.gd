@@ -19,6 +19,9 @@ const Layout = preload("res://src/floor_layout.gd")
 const WorldEvent=preload("res://src/world_event.gd")
 var world_events: Dictionary={}
 var event_bodies: Dictionary={}
+var event_enemies: Dictionary={}
+var event_markers: Dictionary={}
+var event_catalog: int=2
 const FloorMap = preload("res://src/floor_map.gd")
 const Cache=preload("res://src/reward_cache.gd")
 const Loot=preload("res://src/cache_loot.gd")
@@ -201,6 +204,8 @@ func clear_scene() -> void:
  navigation_rooms.clear()
  world_events.clear()
  event_bodies.clear()
+ event_enemies.clear()
+ event_markers.clear()
  caches.clear()
  current_room=-1
  supply_used=false
@@ -600,7 +605,9 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   return
  var previous_run: Run=run_state if keep else null
  var event_count: int=int(restored.get("event_count",0)) if resuming else (layout.event_count if keep else 2)
+ var catalog_version: int=int(restored.get("event_catalog",1)) if resuming else (event_catalog if keep else 2)
  clear_scene()
+ event_catalog=catalog_version
  in_run=run
  ended=false
  results_shown=false
@@ -1211,6 +1218,9 @@ func request_exit() -> bool:
  if wheel_pending() or has_live_grenade() or has_live_pulse():
   status="Wait for pending roulette or projectile"
   return false
+ for id in world_events:
+  if world_events[id].state=="active":
+   apply_world_event(id,world_events[id].resolve(run_state,false))
  if completed_sectors>=sector:
   return false
  completed_sectors=sector
@@ -1394,20 +1404,74 @@ func refresh_stock(model: Shop,stands: Array) -> void:
   var kind: String="empty" if offer.sold else (("card" if revealed else "unknown") if offer.kind=="mystery" else offer.kind)
   stands[i].present(title,kind,tier)
 func build_event_room(id: int,seed_value: int,index: int) -> void:
- var event:=WorldEvent.new(WorldEvent.kind_for(run_seed,sector,index),run_state,seed_value+id*233)
+ var event:=WorldEvent.new(WorldEvent.kind_for(run_seed,sector,index,event_catalog),run_state,seed_value+id*233)
  world_events[id]=event
  station(layout.center(id)+Vector3(3,0.7,-3),WorldEvent.NAMES[WorldEvent.IDS.find(event.kind)],-800-id)
  var body: Node3D=stations.back()
  body.set_meta("event_room",id)
  event_bodies[id]=body
  # Keep all doorway axes free; different terminal-side equipment per event.
- var colors=[Color(0.55,0.35,0.2),Color(0.35,0.55,0.65),Color(0.6,0.55,0.3),Color(0.5,0.35,0.65),Color(0.36,0.48,0.4),Color(0.7,0.28,0.23)]
+ var colors=[Color(0.55,0.35,0.2),Color(0.35,0.55,0.65),Color(0.6,0.55,0.3),Color(0.5,0.35,0.65),Color(0.36,0.48,0.4),Color(0.7,0.28,0.23),Color(0.35,0.52,0.52),Color(0.62,0.35,0.23),Color(0.42,0.28,0.65),Color(0.54,0.49,0.28),Color(0.34,0.4,0.4)]
  var mesh: MeshInstance3D=body.get_child(0)
  var mat: StandardMaterial3D=mesh.material_override
  mat.albedo_color=colors[WorldEvent.IDS.find(event.kind)]
  for i in range(2 if event.kind in ["reactor","power"] else 1):
   box_at(layout.center(id)+Vector3(-4.8,0.75+i*0.9,-4.8),Vector3(1.3,1.3,1.3),mat.albedo_color.darkened(0.3))
+ if event.kind in ["anomaly_path","time_trial"]:
+  var positions: Array[Vector3]=[Vector3(-3,0,-3),Vector3(-3,0,3),Vector3(3,0,3)] if event.kind=="anomaly_path" else [Vector3(-3,0,3)]
+  event_markers[id]=[]
+  for i in range(positions.size()):
+   var marker:=MeshInstance3D.new()
+   var shape:=BoxMesh.new()
+   shape.size=Vector3(1.3,0.025,1.3)
+   marker.mesh=shape
+   var marker_mat:=StandardMaterial3D.new()
+   marker_mat.albedo_color=Color(0.46,0.66,0.72)
+   marker.material_override=marker_mat
+   world.add_child(marker)
+   marker.position=layout.center(id)+positions[i]+Vector3.UP*0.02
+   event_markers[id].append(marker)
+   var sign:=Label3D.new()
+   sign.text=WorldEvent.CHANNELS[i] if event.kind=="anomaly_path" else "TURN"
+   sign.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+   sign.font_size=28
+   sign.pixel_size=0.004
+   marker.add_child(sign)
+   sign.position.y=0.4
  refresh_event(id)
+func spawn_event_enemies(id: int) -> void:
+ var event: WorldEvent=world_events[id]
+ var foes: Array[Enemy]=[]
+ var center:=layout.center(id)
+ for i in range(2 if event.kind=="defense" else 1):
+  var foe:=Enemy.new()
+  foe.target=player
+  foe.confined=true
+  foe.room_center=center
+  foe.configure(("runner" if i==0 else "guard") if event.kind=="defense" else "brute",sector)
+  if event.kind=="hunt":
+   foe.set_elite(["armored","shielded","frenzied"][event.target])
+  world.add_child(foe)
+  foe.position=center+(Vector3(-3,0.1,3) if i==0 else Vector3(3,0.1,3))
+  foe.damaged.connect(on_enemy_damage)
+  foe.strike.connect(on_damage)
+  foe.defeated.connect(event_enemy_killed.bind(id,foe))
+  foes.append(foe)
+  run_state.events.publish("enemy_seen",{"enemy":foe.archetype,"boss":false})
+ event_enemies[id]=foes
+func event_enemy_killed(id: int,foe: Enemy) -> void:
+ if ended or not world_events.has(id) or world_events[id].state!="active": return
+ kills+=1
+ heal(Effects.kill_heal(run_state))
+ weapon.reserve+=2*Catalog.count(run_state.cards,"scavenger")
+ spread_burning_death(foe)
+ ability.cooldown=maxf(0.0,ability.cooldown-Catalog.count(run_state.cards,"synchrony"))
+func clean_event_enemies(id: int) -> void:
+ for foe in event_enemies.get(id,[]):
+  if is_instance_valid(foe) and not foe.is_queued_for_deletion():
+   foe.dead=true
+   foe.queue_free()
+ event_enemies.erase(id)
 func refresh_event(id: int) -> void:
  var event: WorldEvent=world_events[id]
  var body: Node3D=event_bodies[id]
@@ -1419,7 +1483,11 @@ func apply_world_event(id: int,result: Dictionary) -> void:
  if result.is_empty(): return
  refresh_event(id)
  status=WorldEvent.NAMES[WorldEvent.IDS.find(world_events[id].kind)]+": "+str(result.state)
- if result.state=="active": return
+ if result.state=="active":
+  if world_events[id].kind in ["defense","hunt"]:
+   spawn_event_enemies(id)
+  return
+ clean_event_enemies(id)
  weapon.reserve+=int(result.ammo)
  heal(int(result.heal))
  apply_effects()
@@ -1430,8 +1498,24 @@ func update_world_events(delta: float) -> void:
  for id in world_events:
   var event: WorldEvent=world_events[id]
   if event.state=="active":
-   var near: bool=layout.room_at(player.global_position)==id and player.global_position.distance_to(event_bodies[id].global_position)<=2.5
-   apply_world_event(id,event.tick(run_state,delta,near))
+   var inside: bool=layout.room_at(player.global_position)==id
+   var near: bool=inside and player.global_position.distance_to(event_bodies[id].global_position)<=2.5
+   var marker: int=-1
+   var markers: Array=event_markers.get(id,[])
+   for i in range(markers.size()):
+    var pad: Vector3=markers[i].global_position
+    if Vector2(pad.x-player.global_position.x,pad.z-player.global_position.z).length()<=0.7 and player.is_on_floor():
+     marker=i
+   var alive:=0
+   var pressure:=0
+   for foe in event_enemies.get(id,[]):
+    if is_instance_valid(foe) and not foe.dead:
+     alive+=1
+     if foe.global_position.distance_to(event_bodies[id].global_position)<3.0:
+      pressure+=1
+   apply_world_event(id,event.tick(run_state,delta,near,inside,marker,alive,pressure))
+   if event.state=="active":
+    status=event.describe(run_state)
 func event_interaction(item: Node3D,stage: int) -> bool:
  if not item.has_meta("event_room"): return false
  var id: int=item.get_meta("event_room")
@@ -1605,7 +1689,7 @@ func update_regeneration(delta: float) -> void:
  regen_delay=maxf(0.0,regen_delay-delta)
  var copies:=Catalog.count(run_state.cards,"regeneration")
  var room:=layout.room_at(player.global_position)
- if copies<=0 or regen_delay>0 or hp>=max_hp or room<0 or (room_enemies.has(room) and not cleared.has(room)):
+ if copies<=0 or regen_delay>0 or hp>=max_hp or room<0 or (room_enemies.has(room) and not cleared.has(room)) or (world_events.has(room) and world_events[room].state=="active" and world_events[room].kind in ["defense","hunt"]):
   regen_clock=0.0
   return
  regen_clock+=delta

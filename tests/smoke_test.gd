@@ -1531,6 +1531,67 @@ func run_test() -> void:
  await process_frame
  if not check(scene.archive_entries("enemies").size()==10,"Bestiary entries"):
   return
+ # New optional combat event: input activation and real enemies, no mandatory counters.
+ scene.build_world(true,6)
+ var defense_id: int=scene.world_events.keys()[0]
+ var hunt_id: int=scene.world_events.keys()[1]
+ var defense_model=scene.world_events[defense_id]
+ if not check(defense_model.kind=="defense" and scene.world_events[hunt_id].kind=="hunt","Combat event generation"):
+  return
+ await go(scene,defense_id,Vector3(3,0.1,-1.2))
+ scene.player.pitch=-0.25
+ scene.player.camera.rotation.x=-0.25
+ await physics_frame
+ await physics_frame
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
+ if not check(defense_model.state=="active" and scene.event_enemies[defense_id].size()==2 and scene.remaining==6 and not scene.save_safe_checkpoint(),"Defense spawns two actual opponents and blocks save"):
+  return
+ var event_balance: int=scene.run_state.credits
+ for foe in scene.event_enemies[defense_id]:
+  foe.hurt(10000)
+ await physics_frame
+ await physics_frame
+ if not check(defense_model.state=="success" and scene.run_state.credits==event_balance+100 and scene.remaining==6 and not scene.event_enemies.has(defense_id),"Defense clears without mandatory counter mutation"):
+  return
+ await go(scene,hunt_id,Vector3(3,0.1,-1.2))
+ scene.player.pitch=-0.25
+ scene.player.camera.rotation.x=-0.25
+ await physics_frame
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
+ if not check(scene.world_events[hunt_id].state=="active" and scene.event_enemies[hunt_id].size()==1,"Hunt actual elite"):
+  return
+ await go(scene,0)
+ if not check(scene.world_events[hunt_id].state=="failed" and not scene.event_enemies.has(hunt_id) and scene.remaining==6,"Hunt abandonment cleans enemies without blocking route"):
+  return
+ scene.build_world(true,8)
+ var path_id: int=scene.world_events.keys()[0]
+ await go(scene,path_id,Vector3(3,0.1,-1.2))
+ scene.player.pitch=-0.25
+ scene.player.camera.rotation.x=-0.25
+ await physics_frame
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
+ var path_model=scene.world_events[path_id]
+ if not check(path_model.state=="active" and scene.event_markers[path_id].size()==3,"Anomaly route spawned"):
+  return
+ for marker_id in path_model.route():
+  var marker_pos: Vector3=scene.event_markers[path_id][marker_id].position-scene.layout.center(path_id)+Vector3.UP*0.04
+  await go(scene,path_id,marker_pos)
+  for frame in range(4):
+   await physics_frame
+ if not check(path_model.state=="success" and scene.remaining==6,"Ordered pads actual collision-space positions"):
+  return
  scene.show_menu()
  for suffix in ["",".bak",".tmp"]:
   var path: String=ProjectSettings.globalize_path(scene.store.path+suffix)

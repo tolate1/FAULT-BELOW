@@ -16,7 +16,7 @@ static func valid_record(d: Variant) -> bool:
   return false
  if typeof(d.get("won"))!=TYPE_BOOL or d.won!=(d.reason=="evacuated") or d.won!=(d.sectors==3) or d.sectors>d.sector or not integer(d,"xp",0,225) or d.xp!=25*d.sectors+(150 if d.won else 0):
   return false
- if typeof(d.get("time")) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(float(d.time)) or d.time<0 or d.time>10000000 or not d.get("generator") in [1,2]:
+ if typeof(d.get("time")) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(float(d.time)) or d.time<0 or d.time>10000000 or not d.get("generator") in [1,2,3]:
   return false
  if not d.get("cards") is Dictionary or not d.get("curses") is Dictionary or not Metrics.valid(d.get("metrics")):
   return false
@@ -35,7 +35,7 @@ static func valid(records: Variant) -> bool:
    return false
  return true
 static func capture(scene: Node,won: bool,reason: String,earned: int) -> Dictionary:
- return {"seed":scene.run_seed,"generator":2 if scene.layout.event_count>0 else 1,"sector":scene.sector,"sectors":scene.completed_sectors,"won":won,"reason":reason,"time":scene.elapsed,"class":scene.ability.class_id,"weapon":scene.weapon.id,"kills":scene.kills,"shots":scene.shots_fired,"hits":scene.shots_hit,"xp":earned,"cards":scene.run_state.cards.duplicate(true),"curses":scene.run_state.curses.duplicate(true),"metrics":scene.run_state.metrics.snapshot()}
+ return {"seed":scene.run_seed,"generator":scene.event_catalog+1 if scene.layout.event_count>0 else 1,"sector":scene.sector,"sectors":scene.completed_sectors,"won":won,"reason":reason,"time":scene.elapsed,"class":scene.ability.class_id,"weapon":scene.weapon.id,"kills":scene.kills,"shots":scene.shots_fired,"hits":scene.shots_hit,"xp":earned,"cards":scene.run_state.cards.duplicate(true),"curses":scene.run_state.curses.duplicate(true),"metrics":scene.run_state.metrics.snapshot()}
 static func append(records: Array,record: Dictionary) -> void:
  records.push_front(record.duplicate(true))
  if records.size()>LIMIT:
