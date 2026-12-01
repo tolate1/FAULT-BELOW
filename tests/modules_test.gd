@@ -8,6 +8,16 @@ func check(ok: bool,msg: String) -> void:
  if not ok:
   failures+=1
   push_error(msg)
+func overlap_volume(a: Dictionary,b: Dictionary) -> float:
+ var pa: Vector3=a.position
+ var pb: Vector3=b.position
+ var sa: Vector3=a.size
+ var sb: Vector3=b.size
+ var dx:=maxf(0.0,minf(pa.x+sa.x*0.5,pb.x+sb.x*0.5)-maxf(pa.x-sa.x*0.5,pb.x-sb.x*0.5))
+ var dy:=maxf(0.0,minf(pa.y+sa.y*0.5,pb.y+sb.y*0.5)-maxf(pa.y-sa.y*0.5,pb.y-sb.y*0.5))
+ var dz:=maxf(0.0,minf(pa.z+sa.z*0.5,pb.z+sb.z*0.5)-maxf(pa.z-sa.z*0.5,pb.z-sb.z*0.5))
+ return dx*dy*dz
+
 func _initialize() -> void:
  var ids: Dictionary={}
  for b in range(1,4):
@@ -253,5 +263,82 @@ func _initialize() -> void:
    check(false,"Version ten preserves graph "+str(seed_value))
    break
  print("Vertical traversal configurations: ",vertical_signatures.size())
+ # Full role/biome/variant collision matrix: all runtime room kinds, including
+ # non-arena structures, explore ducts, cover and vertical routes.
+ var room_kinds=["start","exit","combat","boss","shop","wheel","cleanser","supply","event","explore"]
+ var matrix_configs:=0
+ for biome in range(1,4):
+  for variant in range(3):
+   for kind in room_kinds:
+    var envelope:=Modules.spec(kind,variant,biome,10)
+    var half: Vector2=envelope.half
+    var parts: Array[Dictionary]=[]
+    for part in Modules.architecture(kind,variant,biome,10):
+     parts.append({"position":part.position,"size":part.size})
+    if kind=="combat":
+     for prop in Modules.cover(variant,biome,10):
+      parts.append({"position":prop.position,"size":prop.size})
+    if kind=="boss":
+     var boss_cover: Array[Vector3]=[]
+     match biome:
+      1: boss_cover.assign([Vector3(-3.1,0.9,-4.8),Vector3(3.1,0.9,4.8)])
+      2: boss_cover.assign([Vector3(-4.8,0.7,-2.8),Vector3(4.8,0.7,2.8),Vector3(-2.8,0.7,4.8)])
+      3: boss_cover.assign([Vector3(-2.8,1.3,-4.9),Vector3(2.8,1.3,4.9)])
+     for cover_pos in boss_cover:
+      var footprint:=Vector2(1.0,1.0) if biome==3 else Vector2(1.25,1.2)
+      parts.append({"position":cover_pos,"size":Vector3(footprint.x,cover_pos.y*2.0,footprint.y)})
+    if kind in ["combat","boss"]:
+     var route: Dictionary=Modules.vertical_route(variant,biome)
+     var route_x: float=route.x
+     var route_start_z: float=route.start_z
+     var route_direction: float=route.direction
+     for stair_index in range(6):
+      var stair_height:=float(stair_index+1)*0.18
+      var stair_z: float=route_start_z+route_direction*(float(stair_index)+0.5)*0.58
+      parts.append({"position":Vector3(route_x,stair_height*0.5,stair_z),"size":Vector3(1.3,stair_height,0.58)})
+     var landing_z: float=route_start_z+route_direction*(6.0*0.58+0.9-0.03)
+     parts.append({"position":Vector3(route_x,0.99,landing_z),"size":Vector3(1.3,0.18,1.8)})
+    if kind=="explore":
+     var duct:=Modules.vent(10)
+     var dx: float=duct.x
+     var dz: float=duct.z
+     var dw: float=duct.width
+     var dh: float=duct.height
+     var dl: float=duct.length
+     parts.append({"position":Vector3(dx,dh+0.12,dz),"size":Vector3(dw+0.3,0.24,dl)})
+     for side in [-1,1]:
+      parts.append({"position":Vector3(dx+float(side)*(dw*0.5+0.075),dh*0.5,dz),"size":Vector3(0.15,dh,dl)})
+     var left:=dx-dw*0.5-0.15
+     var right:=dx+dw*0.5+0.15
+     parts.append({"position":Vector3((duct.start_x+left)*0.5,duct.partition_height*0.5,dz),"size":Vector3(left-duct.start_x,duct.partition_height,0.30)})
+     parts.append({"position":Vector3((duct.end_x+right)*0.5,duct.partition_height*0.5,dz),"size":Vector3(duct.end_x-right,duct.partition_height,0.30)})
+     parts.append({"position":Vector3(dx,(dh+duct.partition_height)*0.5,dz),"size":Vector3(dw+0.3,duct.partition_height-dh,0.30)})
+     # The sealed reserve has a physical shell and a key-gated entrance.
+     parts.append({"position":Vector3(3,1.45,-4.65),"size":Vector3(0.3,2.9,3.7)})
+     parts.append({"position":Vector3(6,1.45,-4.65),"size":Vector3(0.3,2.9,3.7)})
+     parts.append({"position":Vector3(4.5,1.45,-6.5),"size":Vector3(3.3,2.9,0.3)})
+     parts.append({"position":Vector3(4.5,3.0,-4.65),"size":Vector3(3.3,0.2,3.7)})
+     parts.append({"position":Vector3(4.5,1.45,-2.8),"size":Vector3(3.0,2.9,0.25)})
+    var blockers: Array=[]
+    for part in parts:
+     var pos: Vector3=part.position
+     var size: Vector3=part.size
+     var base_height:=pos.y-size.y*0.5
+     check(size.x>0.0 and size.y>0.0 and size.z>0.0,"Positive room collider dimensions")
+     check(base_height>=-0.02 and pos.y+size.y*0.5<envelope.height-0.15,"Room collider floor/ceiling clearance: "+kind)
+     check(absf(pos.x)+size.x*0.5<half.x-0.15 and absf(pos.z)+size.z*0.5<half.y-0.15,"Room collider inside module envelope: "+kind)
+     if base_height<1.8:
+      blockers.append(Rect2(Vector2(pos.x,pos.z)-Vector2(size.x,size.z)*0.5,Vector2(size.x,size.z)))
+    # Small corner joins are allowed; substantial 3D collision volumes are not.
+    for part_index in range(parts.size()):
+     for other_index in range(part_index+1,parts.size()):
+      var volume:=overlap_volume(parts[part_index],parts[other_index])
+      check(volume<=0.25,"Nontrivial module collider overlap: "+kind+" biome="+str(biome)+" variant="+str(variant)+" volume="+str(volume))
+    var nav:=Navigation.new(Vector3.ZERO,blockers,half)
+    for approach in [Vector2i(-5,0),Vector2i(5,0),Vector2i(0,-5),Vector2i(0,5)]:
+     check(nav.valid(approach) and not nav.route(Vector3(approach.x,0,approach.y),Vector3.ZERO).is_empty(),"Room role door approach remains navigable: "+kind)
+    matrix_configs+=1
+ check(matrix_configs==90,"90 room-role/biome/variant physical matrix configurations")
+ print("Room physics matrix: ",matrix_configs," configurations")
  print("Modules failures: ",failures)
  quit(1 if failures else 0)
