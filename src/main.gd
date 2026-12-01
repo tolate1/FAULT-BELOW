@@ -888,7 +888,22 @@ func confirm_service(stage: int,id: String) -> bool:
 func add_service(id: String,pos: Vector3) -> void:
  var index:=Services.IDS.find(id)
  station(pos,Services.NAMES[index],-30-index)
- service_bodies[id]=stations.back()
+ var body: Node3D=stations.back()
+ service_bodies[id]=body
+ var mesh: MeshInstance3D=body.get_child(0)
+ var mat: StandardMaterial3D=mesh.material_override
+ var colors={"analyze":Color(0.31,0.44,0.63),"recycle":Color(0.54,0.43,0.23),"duplicate":Color(0.43,0.34,0.56),"transform":Color(0.54,0.32,0.46),"medical":Color(0.25,0.54,0.44),"armory":Color(0.32,0.49,0.60),"altar":Color(0.57,0.29,0.27),"ammo":Color(0.54,0.48,0.30),"armor":Color(0.38,0.46,0.53),"grenades":Color(0.48,0.43,0.32)}
+ mat.albedo_color=colors[id]
+ var sign: Label3D=body.get_child(body.get_child_count()-1)
+ sign.font_size=28
+ sign.pixel_size=0.0028
+ sign.outline_size=4
+func update_service_labels() -> void:
+ for body in service_bodies.values():
+  var sign: Label3D=body.get_child(body.get_child_count()-1)
+  var distance: float=player.camera.global_position.distance_to(sign.global_position)
+  sign.pixel_size=clampf(distance*0.0012,0.0011,0.0038)
+  sign.visible=distance<9.5
 func use_service(id: String) -> bool:
  if not in_run or ended or services==null:
   return false
@@ -913,6 +928,10 @@ func use_service(id: String) -> bool:
  if is_instance_valid(body):
   var sign: Label3D=body.get_child(body.get_child_count()-1)
   sign.text=Services.NAMES[Services.IDS.find(id)]+" / USED"
+  var mesh: MeshInstance3D=body.get_child(0)
+  var mat: StandardMaterial3D=mesh.material_override
+  mat.albedo_color=Color(0.24,0.28,0.29)
+  sign.modulate=Color(0.70,0.75,0.76)
  status=str(result.text)
  return true
 func refresh_shop() -> void:
@@ -1202,6 +1221,7 @@ func _physics_process(delta: float) -> void:
  if in_run:
   elapsed += delta
   discover_room()
+  update_service_labels()
   update_regeneration(delta)
   if Input.is_action_just_pressed("map"):
    floor_map.expanded=not floor_map.expanded

@@ -1020,6 +1020,15 @@ func run_test() -> void:
  if not check(not scene.card_choice.offers[2].hidden and scene.card_choice.describe(2).contains("Curse:"),"Analyzer E reveals curse"):
   return
  await capture("29-analyzer")
+ await go(scene,8,Vector3(2,0.1,5.3))
+ scene.player.pitch=-0.16
+ scene.player.camera.rotation.x=-0.16
+ await physics_frame
+ await physics_frame
+ var revealed_hit: Dictionary=scene.ray(2.5)
+ if not check(not revealed_hit.is_empty() and revealed_hit.collider.get_meta("stage",0)==-22 and scene.prompt.text.contains("Curse:"),"Revealed risk visible at pedestal"):
+  return
+ await capture("30-revealed-risk")
  scene.show_menu()
  for suffix in ["",".bak",".tmp"]:
   var path: String=ProjectSettings.globalize_path(scene.store.path+suffix)
