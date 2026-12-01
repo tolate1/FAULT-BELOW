@@ -2128,8 +2128,8 @@ func run_test() -> void:
     var collider: CollisionShape3D=node.get_child(1)
     var top: float=collider.shape.size.y*0.5
     var kit_ray:=PhysicsRayQueryParameters3D.create(node.position+Vector3.UP*(top+0.08),node.position)
-    var kit_hit: Dictionary=scene.player.get_world_3d().direct_space_state.intersect_ray(kit_ray)
-    if not check(not kit_hit.is_empty() and kit_hit.collider==node,"Side kit collider exists"):
+    var side_structure_hit: Dictionary=scene.player.get_world_3d().direct_space_state.intersect_ray(kit_ray)
+    if not check(not side_structure_hit.is_empty() and side_structure_hit.collider==node,"Side kit collider exists"):
      return
  for room_id in range(scene.layout.rooms.size()):
   var room_kind: String=scene.layout.rooms[room_id].kind
