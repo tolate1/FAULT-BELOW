@@ -46,4 +46,4 @@ Biomes now have different physical combat cover, open-air forest combat/explorat
 
 Geometry v6 adds a deterministic optional loop between adjacent pre-boss side rooms. Existing rooms and mandatory gates are unchanged; v1–5 remain supported. Full CI PASS (46666310007), including real traversal.
 
-Field support: portable scanner and medical beacon share the J slot with the turret, with research at grenade unlock counts 3/5/6. Device stock rotates by shop namespace and reroll revision; kind persists across saves; previous turret saves remain compatible. CI 46668846714 PASS; profile validation follow-up 46669066171 PENDING.
+Field support: portable scanner and medical beacon share the J slot with the turret, with research at grenade unlock counts 3/5/6. Device stock rotates by shop namespace and reroll revision; kind persists across saves; previous turret saves remain compatible. CI 46668846714 PASS; profile validation follow-up 46669066171 PASS.
