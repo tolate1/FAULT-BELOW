@@ -2024,22 +2024,22 @@ func run_test() -> void:
    if not check(found_landing,"Seed %d room %d landing exists in physics space"%[sweep_seed,room_id]):
     return
    swept_rooms+=1
-  if not check(scene.layout.connected(0,1) and scene.layout.connected(1,2) and scene.layout.connected(2,3) and scene.layout.connected(3,4),"Seed %d main objective chain remains connected"%sweep_seed):
+  if not check(scene.layout.connected(0,1) and scene.layout.connected(1,2) and scene.layout.connected(2,3) and scene.layout.connected(3,4),"Seed %d main objective chain remains connected"%[sweep_seed]):
    return
-  if not check(scene.layout.room_at(scene.key_terminal.position)==scene.exploration.room and scene.layout.room_at(scene.vault_terminal.position)==scene.exploration.room and is_instance_valid(scene.boss_gate) and is_instance_valid(scene.exit_gate),"Seed %d key, vault and boss/exit objectives are inside reachable rooms"%sweep_seed):
+  if not check(scene.layout.room_at(scene.key_terminal.position)==scene.exploration.room and scene.layout.room_at(scene.vault_terminal.position)==scene.exploration.room and is_instance_valid(scene.boss_gate) and is_instance_valid(scene.exit_gate),"Seed %d key, vault and boss/exit objectives are inside reachable rooms"%[sweep_seed]):
    return
   if not corridor_checks(scene,false):
    return
   if not check(scene.safe_save_reason().is_empty(),"Seed %d start-room checkpoint is safe: %s"%[sweep_seed,scene.safe_save_reason()]):
    return
-  if not check(scene.save_safe_checkpoint(),"Seed %d geometry-v10 checkpoint saves"%sweep_seed):
+  if not check(scene.save_safe_checkpoint(),"Seed %d geometry-v10 checkpoint saves"%[sweep_seed]):
    return
   var sweep_checkpoint: Dictionary=scene.profile.checkpoint.duplicate(true)
   scene.show_menu()
   scene.build_world(true,-1,false,sweep_checkpoint)
   await physics_frame
   await physics_frame
-  if not check(scene.run_seed==sweep_seed and scene.geometry_version==10 and scene.layout.valid(),"Seed %d checkpoint restores the same geometry and objective graph"%sweep_seed):
+  if not check(scene.run_seed==sweep_seed and scene.geometry_version==10 and scene.layout.valid(),"Seed %d checkpoint restores the same geometry and objective graph"%[sweep_seed]):
    return
  print("Physical arena seed sweep passed: 8 seeds, ",swept_rooms," room instances, corridors, objectives and safe saves")
  # New expedition preparation, manual seed and difficulty persistence.
