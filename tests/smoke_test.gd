@@ -30,7 +30,7 @@ func corridor_checks(scene: Node,gate_open: bool) -> bool:
   var start := a+direction*5.0+Vector3.UP*0.06
   var end := b-direction*5.0+Vector3.UP*0.06
   var collision: bool=scene.player.test_move(Transform3D(Basis.IDENTITY,start),end-start,null,0.001)
-  var expected := edge==Vector2i(2,3) and not gate_open
+  var expected: bool = edge==Vector2i(2,3) and not gate_open
   if not check(collision==expected,"Corridor collision mismatch: "+str(edge)):
    return false
   for i in range(11):
@@ -76,6 +76,9 @@ func kill_rooms(scene: Node) -> bool:
 func use_exit(scene: Node) -> bool:
  await go(scene,4,Vector3(3,0.1,-1.1))
  var sector: int=scene.sector
+ scene.player.pitch=-0.25
+ scene.player.camera.rotation.x=-0.25
+ await physics_frame
  var target: Dictionary=scene.ray(2.5)
  if not check(not target.is_empty() and target.collider.get_meta("stage",0)==-2,"Exit raycast"):
   return false
