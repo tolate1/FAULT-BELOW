@@ -683,7 +683,7 @@ func activate_ability() -> bool:
    player.move_and_collide(dash)
   "conductor":
    for foe in targets:
-    foe.hurt(roundi(50.0*float(stats.technology)))
+    foe.hurt(roundi(50.0*float(stats.technology)+0.0000001))
   "bastion":
    shield=roundi(60.0*float(stats.technology))
  apply_effects()

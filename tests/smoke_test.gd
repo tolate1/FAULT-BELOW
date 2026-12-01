@@ -403,7 +403,8 @@ func run_test() -> void:
  arc_target.set_physics_process(false)
  await physics_frame
  await physics_frame
- if not check(scene.activate_ability() and arc_target.hp==12,"Conductor actual damage"):
+ var activated: bool=scene.activate_ability()
+ if not check(activated and arc_target.hp==12,"Conductor actual damage: activated=%s HP=%d" % [activated,arc_target.hp]):
   return
  scene.build_world(false)
  if not check(scene.select_class("bastion"),"Bastion selection"):
