@@ -1,4 +1,4 @@
-# FAULT BELOW — 0.4.5c Arena Structures
+# FAULT BELOW — 0.4.5d Vertical Arena Routes
 Godot 4.3+, F5. Graybox. T/E at hub character terminal: browse, select or research. Six classes; three require XP and blueprint prerequisites. WASD/mouse/Shift/Space/Ctrl/E; LMB fire, RMB aim, R reload / clear jam, Q ability, G grenade / H cycle unlocked type, T curse selection, M map, Tab build dossier, Esc pause/resume and confirmed abandonment. 10 enemy archetypes, 5 elite modifiers, room-local navigation, eight grenade types, 16 weapon configurations. Five physical card workshops with sequential XP research; starter pool of 10 cards. Card catalog: 43 positive/risk cards and 12 curses; rarity/luck, elemental procs, physical choose-one-of-three free offer in supply room, unknown risk and decline. 3 sectors, shops, wheel, cleanse, caches; selected class persists. [Roadmap](docs/ROADMAP.md) • [GDD](docs/GDD.md) • [QA](docs/QA.md) • [Devlog](docs/devlog/2026-12-01-locations.md).
 
 
@@ -55,3 +55,5 @@ Geometry v7 adds physical stairs to the research exploration vault and nine tran
 Geometry v8 adds 18 structural kits for trade/event rooms, event room navigation and an optional crouch-only service duct in exploration rooms. Earlier geometry versions remain available. CI 46680348601 PASS.
 
 Geometry v9 adds 18 arena structural kits for combat and boss rooms; 45 structural kits total, not fully accepted modules. Legacy geometry remains available. CI 46683688405 PENDING.
+
+Geometry v10 adds six-step stair flights and raised landings to combat and boss rooms; actual traversal still awaits input-driven acceptance. CI 46684892494 PENDING; v9 CI 46683837514 PASS.
