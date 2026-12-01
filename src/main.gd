@@ -23,6 +23,7 @@ const WeaponView=preload("res://src/weapon_view.gd")
 const Navigation=preload("res://src/room_navigation.gd")
 const Encounters=preload("res://src/encounters.gd")
 const Grenades=preload("res://src/grenade_catalog.gd")
+const Pulse=preload("res://src/pulse_projectile.gd")
 var grenade_options: Array[String]=["frag"]
 var navigation_rooms: Dictionary={}
 var grenade_kind: String="frag"
@@ -176,7 +177,7 @@ func show_menu() -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="Combat devices 0.1.8b  /  GRAYBOX"
+ version.text="Weapon core 0.1.8c  /  GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  var info := Label.new()
@@ -471,15 +472,30 @@ func update_gate(i: int) -> void:
  var gate: StaticBody3D = gates[i]
  # Lift the door; the same collision follows the visible geometry.
  gate.position.y = 4.5 if profile.available(i) else 1.5
+func aim_direction(spread: float) -> Vector3:
+ var cam: Camera3D=player.camera
+ var direction: Vector3=-cam.global_transform.basis.z
+ if spread>0:
+  direction=(direction+cam.global_transform.basis.x*shot_rng.randf_range(-spread,spread)+cam.global_transform.basis.y*shot_rng.randf_range(-spread,spread)).normalized()
+ return direction
 func ray(distance: float, spread: float = 0.0) -> Dictionary:
- var cam: Camera3D = player.camera
- var origin := cam.global_position
- var direction := -cam.global_transform.basis.z
- if spread > 0.0:
-  direction = (direction + cam.global_transform.basis.x*shot_rng.randf_range(-spread,spread) + cam.global_transform.basis.y*shot_rng.randf_range(-spread,spread)).normalized()
+ var origin:=player.camera.global_position
+ var direction:=aim_direction(spread)
  var query := PhysicsRayQueryParameters3D.create(origin,origin+direction*distance)
  query.exclude = [player.get_rid()]
  return player.get_world_3d().direct_space_state.intersect_ray(query)
+func launch_pulse(spread: float,damage: int) -> void:
+ var projectile:=Pulse.new()
+ projectile.owner_body=player
+ projectile.direction=aim_direction(spread)
+ projectile.damage=damage
+ projectile.impact.connect(on_pulse_impact)
+ world.add_child(projectile)
+ projectile.global_position=player.camera.global_position
+func on_pulse_impact(success: bool) -> void:
+ if in_run and not ended and success:
+  shots_hit+=1
+  hit_timer=0.15
 func on_kill(room_id: int) -> void:
  if ended or not room_enemies.has(room_id) or int(room_enemies[room_id])<=0:
   return
@@ -849,12 +865,17 @@ func _physics_process(delta: float) -> void:
   if fire_blocked and not Input.is_action_pressed("fire"):
    fire_blocked=false
   if Input.is_action_just_pressed("reload"):
-   if not weapon.reload() and weapon.magazine<weapon.capacity() and weapon.reserve<=0:
+   if weapon.reload():
+    if weapon.jammed:
+     status="Clearing jam"
+   elif weapon.magazine<weapon.capacity() and weapon.reserve<=0 and not weapon.jammed:
     status="No reserve ammunition"
   var spec: Array = weapon.spec()
   var wants_fire := Input.is_action_pressed("fire") if bool(spec[6]) else Input.is_action_just_pressed("fire")
   if fire_blocked:
    wants_fire=false
+  if wants_fire and weapon.can_fire() and Effects.jam_chance(run_state)>0 and weapon.try_jam(Effects.jam_chance(run_state),shot_rng.randf()):
+   status="Weapon jammed — R to clear"
   if wants_fire and weapon.magazine<=0 and weapon.reload_left<=0 and dry_timer<=0:
    status="Empty — R to reload" if weapon.reserve>0 else "Out of ammunition"
    dry_timer=0.45
@@ -863,18 +884,23 @@ func _physics_process(delta: float) -> void:
    var hit_shot:=false
    for pellet in range(int(spec[7])):
     var movement_factor:=1.0+minf(0.6,Vector2(player.velocity.x,player.velocity.z).length()*0.06)
-    var hit := ray(80.0,float(spec[8])*float(stats.spread)*movement_factor*(0.55 if player.aiming else 1.0))
-    if not hit.is_empty() and hit.collider is Enemy:
-     var critical: bool=float(stats.critical_chance)>0 and shot_rng.randf()<float(stats.critical_chance)
-     var damage:=roundi(float(spec[1])*float(stats.damage)*(float(stats.critical_multiplier) if critical else 1.0))
-     if hit.collider.hurt(damage):
-      hit_timer = 0.15
-      hit_shot=true
+    var spread:=float(spec[8])*float(stats.spread)*movement_factor*(0.55 if player.aiming else 1.0)
+    if weapon.id=="pulse":
+     var crit: bool=float(stats.critical_chance)>0 and shot_rng.randf()<float(stats.critical_chance)
+     launch_pulse(spread,roundi(float(spec[1])*float(stats.damage)*(float(stats.critical_multiplier) if crit else 1.0)))
+    else:
+     var hit:=ray(80.0,spread)
+     if not hit.is_empty() and hit.collider is Enemy:
+      var critical: bool=float(stats.critical_chance)>0 and shot_rng.randf()<float(stats.critical_chance)
+      var damage:=roundi(float(spec[1])*float(stats.damage)*(float(stats.critical_multiplier) if critical else 1.0))
+      if hit.collider.hurt(damage):
+       hit_timer=0.15
+       hit_shot=true
    if hit_shot:
     shots_hit+=1
    player.add_recoil(0.018 if bool(spec[6]) else 0.035)
    weapon_view.shot(0.025 if bool(spec[6]) else 0.045)
-  weapon_view.update(delta,player.aiming,weapon.reload_left>0)
+  weapon_view.update(delta,player.aiming,weapon.reload_left>0 or weapon.clear_left>0 or weapon.equip_left>0)
   heading.text="SECTOR %d/%d   |   CR %d   |   Threats %d\n%s\nLuck %+d | Curses %d | Tech x%.2f" % [sector,SECTORS,run_state.credits,remaining,"Find exit" if cleared.has(3) else ("Defeat guardian" if cleared.has(1) and cleared.has(2) else "Clear two combat rooms"),shop.luck(),Effects.total_curses(run_state),float(stats.technology)]
   ability_hud.snapshot=stats
   ability_hud.health=hp
@@ -887,7 +913,11 @@ func _physics_process(delta: float) -> void:
   ability_hud.charges=ability.grenades
   ability_hud.grenade_name=str(Grenades.spec(grenade_kind)[0])
   ability_hud.gun_name=str(spec[0])
-  ability_hud.ammo="%d / %d%s" % [weapon.magazine,weapon.reserve,"  R" if weapon.reload_left>0 else ""]
+  ability_hud.ammo="%d / %d  %s" % [weapon.magazine,weapon.reserve,weapon.ammo_type()]
+  if weapon.jammed or weapon.clear_left>0:
+   ability_hud.gun_name+=" / "+weapon.state_name()
+  elif weapon.reload_left>0:
+   ability_hud.gun_name+=" / RELOAD"
   ability_hud.queue_redraw()
   feedback_left=maxf(0,feedback_left-delta)
   feedback_label.visible=feedback_left>0

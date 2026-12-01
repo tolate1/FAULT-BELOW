@@ -580,13 +580,59 @@ func run_test() -> void:
  await physics_frame
  if not check(scene.grenade_kind=="flash","H cycles grenade"):
   return
+ # Pulse through actual game fire input. A stationary target in open LOS.
+ scene.build_world(true,42)
+ await physics_frame
+ await physics_frame
+ scene.player.position=Vector3(0,0.1,4)
+ scene.player.pitch=-0.08
+ scene.player.camera.rotation.x=-0.08
+ var pulse_target:=Enemy.new()
+ pulse_target.hp=180
+ pulse_target.target=scene.player
+ scene.world.add_child(pulse_target)
+ pulse_target.position=Vector3(0,0.1,-3)
+ pulse_target.set_physics_process(false)
+ scene.weapon.equip("pulse")
+ scene.weapon.tick(1.0)
+ scene.weapon_view.equip("pulse")
+ await physics_frame
+ await physics_frame
+ Input.action_press("fire")
+ await physics_frame
+ await process_frame
+ Input.action_release("fire")
+ if not check(pulse_target.hp==180 and scene.shots_fired==1 and scene.shots_hit==0,"Pulse does not hit instantly"):
+  return
+ for i in range(40):
+  await physics_frame
+  if scene.shots_hit>0:
+   break
+ if not check(pulse_target.hp==95 and scene.shots_hit==1 and scene.weapon.magazine==7,"Pulse actual impact"):
+  return
+ await capture("20-pulse")
+ # A wall prevents a second pulse from reaching the same target.
+ scene.box_at(Vector3(0,1.5,0),Vector3(3,3,0.25),Color.GRAY)
+ scene.weapon.tick(2.0)
+ scene.player.recoil_offset=0
+ scene.player.camera.rotation.x=-0.08
+ await physics_frame
+ await physics_frame
+ Input.action_press("fire")
+ await physics_frame
+ await process_frame
+ Input.action_release("fire")
+ for i in range(40):
+  await physics_frame
+ if not check(pulse_target.hp==95 and scene.shots_hit==1 and scene.shots_fired==2,"Pulse wall occlusion"):
+  return
  scene.show_menu()
  for suffix in ["",".bak",".tmp"]:
   var path: String=ProjectSettings.globalize_path(scene.store.path+suffix)
   if FileAccess.file_exists(path):
    DirAccess.remove_absolute(path)
  await process_frame
- print("Scene smoke passed: expedition, classes, controls, navigation, elites and eight grenade types")
+ print("Scene smoke passed: expedition, classes, controls, navigation, grenades and pulse projectile")
  quit()
 
 func go_hub_terminal(scene: Node) -> void:

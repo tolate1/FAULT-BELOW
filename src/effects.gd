@@ -5,9 +5,10 @@ const CURSES = {
  "mirror": ["Broken mirror","-50 luck"],
  "burden": ["Burden","-15% movement speed"],
  "inflation": ["Inflation","+30% prices"],
- "weakness": ["Weakness","-20% weapon damage"]
+ "weakness": ["Weakness","-20% weapon damage"],
+ "rust": ["Rust","8% chance of weapon jam per copy"]
 }
-const CURSE_IDS = ["lock","mirror","burden","inflation","weakness"]
+const CURSE_IDS = ["lock","mirror","burden","inflation","weakness","rust"]
 static func count(state: Run, id: String) -> int:
  return int(state.curses.get(id,0))
 static func total_curses(state: Run) -> int:
@@ -45,3 +46,6 @@ static func kill_heal(state: Run) -> int:
  return 3*int(state.cards.get("vampirism",0))
 static func kill_credits(state: Run,base: int) -> int:
  return roundi(base*(1.0+0.20*int(state.cards.get("investor",0))))
+
+static func jam_chance(state: Run) -> float:
+ return clampf(0.08*count(state,"rust"),0.0,0.8)

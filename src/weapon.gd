@@ -27,6 +27,32 @@ var reload_left: float = 0.0
 var cadence_multiplier: float = 1.0
 var reload_multiplier: float=1.0
 var capacity_multiplier: float=1.0
+var jammed: bool=false
+var clear_left: float=0.0
+var equip_left: float=0.0
+const AMMO_TYPES={
+ "p9":"LIGHT","compact_smg":"LIGHT","heavy_pistol":"HEAVY","stable_smg":"LIGHT","rapid_smg":"LIGHT",
+ "basic_shotgun":"SHELL","pump_shotgun":"SHELL","auto_shotgun":"SHELL",
+ "light_carbine":"RIFLE","light_rifle":"RIFLE","assault_rifle":"RIFLE",
+ "machinegun":"RIFLE","heavy_machinegun":"HEAVY","dmr":"RIFLE","sniper":"HEAVY","pulse":"CELL"
+}
+func ammo_type() -> String:
+ return AMMO_TYPES[id]
+func state_name() -> String:
+ if clear_left>0: return "CLEARING"
+ if jammed: return "JAMMED"
+ if equip_left>0: return "EQUIPPING"
+ if reload_left>0: return "RELOADING"
+ if magazine<=0: return "EMPTY"
+ if cooldown>0: return "RECOVERY"
+ return "READY"
+func can_fire() -> bool:
+ return not jammed and clear_left<=0 and equip_left<=0 and cooldown<=0 and reload_left<=0 and magazine>0
+func try_jam(probability: float,roll: float) -> bool:
+ if not can_fire() or probability<=0 or roll>=clampf(probability,0,0.8):
+  return false
+ jammed=true
+ return true
 func spec() -> Array:
  return DATA[id]
 func capacity() -> int:
@@ -43,11 +69,20 @@ func equip(next: String) -> bool:
  magazine = capacity()
  reserve = int(spec()[4])
  reload_left = 0.0
+ cooldown=maxf(cooldown,clear_left)
+ clear_left=0.0
+ jammed=false
+ equip_left=0.35
  # Weapon replacement never shortens an existing fire lock.
  cooldown = maxf(cooldown,0.35)
  return true
 func tick(delta: float) -> void:
  cooldown = maxf(0.0,cooldown-delta)
+ equip_left=maxf(0.0,equip_left-delta)
+ if clear_left>0:
+  clear_left=maxf(0.0,clear_left-delta)
+  if clear_left==0:
+   jammed=false
  if reload_left > 0.0:
   reload_left = maxf(0.0,reload_left-delta)
   if reload_left == 0.0:
@@ -55,12 +90,19 @@ func tick(delta: float) -> void:
    magazine += amount
    reserve -= amount
 func reload() -> bool:
+ if jammed:
+  if clear_left>0 or equip_left>0:
+   return false
+  clear_left=0.9/maxf(0.1,reload_multiplier)
+  return true
+ if equip_left>0:
+  return false
  if magazine >= capacity() or reserve <= 0 or reload_left > 0.0:
   return false
  reload_left = float(spec()[5])/maxf(0.1,reload_multiplier)
  return true
 func fire() -> bool:
- if cooldown > 0.0 or reload_left > 0.0 or magazine <= 0:
+ if not can_fire():
   return false
  magazine -= 1
  cooldown = 60.0 / float(spec()[2]) / maxf(0.1,cadence_multiplier)
