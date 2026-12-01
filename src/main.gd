@@ -1356,6 +1356,7 @@ func build_floor() -> void:
     obstacles.append(Rect2(Vector2(1.5,stair_z)-Vector2(0.65,0.29),Vector2(1.3,0.58)))
    var stair_landing:=box_at(center+Vector3(1.5,0.99,-0.65),Vector3(1.3,0.18,1.8),wall_color)
    stair_landing.set_meta("arena_vertical",i)
+   stair_landing.set_meta("arena_landing",true)
    stair_landing.set_meta("module_structure",i)
    stair_landing.set_meta("walk_step",true)
    obstacles.append(Rect2(Vector2(1.5,-0.65)-Vector2(0.65,0.9),Vector2(1.3,1.8)))

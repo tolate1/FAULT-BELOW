@@ -1849,12 +1849,16 @@ func run_test() -> void:
   await physics_frame
   var arena_kit_counts: Dictionary={}
   var vertical_steps: Dictionary={}
+  var vertical_landings: Dictionary={}
   for node in scene.world.get_children():
+   if node is StaticBody3D and node.has_meta("arena_vertical"):
+    var vertical_room_id: int=node.get_meta("arena_vertical")
+    vertical_steps[vertical_room_id]=int(vertical_steps.get(vertical_room_id,0))+1
+    if node.get_meta("arena_landing",false):
+     vertical_landings[vertical_room_id]=int(vertical_landings.get(vertical_room_id,0))+1
    if node is StaticBody3D and node.get_meta("module_structure",-1) in [1,2,3]:
     var arena_room_id: int=node.get_meta("module_structure")
     arena_kit_counts[arena_room_id]=int(arena_kit_counts.get(arena_room_id,0))+1
-    if node.has_meta("arena_vertical"):
-     vertical_steps[arena_room_id]=int(vertical_steps.get(arena_room_id,0))+1
     # Gantry beams can overlap the top of a support: a first-hit ray
     # cannot identify the intended body in that case. Probe its interior
     # against the actual physics space and require its specific collider.
@@ -1872,7 +1876,7 @@ func run_test() -> void:
   for arena_room_id in [1,2,3]:
    if not check(int(arena_kit_counts.get(arena_room_id,0))>=3 and scene.navigation_rooms.has(arena_room_id),"Arena module instantiated and navigable"):
     return
-   if not check(int(vertical_steps.get(arena_room_id,0))==7,"Six physical stair treads and landing in arena %d"%arena_room_id):
+   if not check(int(vertical_steps.get(arena_room_id,0))==7 and int(vertical_landings.get(arena_room_id,0))==1,"Six physical stair treads and one landing in arena %d (pieces=%d landings=%d)"%[arena_room_id,int(vertical_steps.get(arena_room_id,0)),int(vertical_landings.get(arena_room_id,0))]):
     return
   if not corridor_checks(scene,false):
    return
@@ -1932,16 +1936,21 @@ func run_test() -> void:
    var climbed: Vector3=scene.player.global_position-stair_origin
    if not check(scene.player.is_on_floor() and climbed.y>0.95 and climbed.z>-0.45,"Arena stair climb without jumping, sector %d room %d: %s"%[sector_index,stair_room_id,str(climbed)]):
     return
+   var previous_descent_y: float=scene.player.global_position.y
+   var descent_drops:=0
    Input.action_press("forward")
    for frame in range(100):
     await physics_frame
     var descent_local: Vector3=scene.player.global_position-stair_origin
+    if scene.player.is_on_floor() and previous_descent_y-scene.player.global_position.y>0.10:
+     descent_drops+=1
+    previous_descent_y=scene.player.global_position.y
     if descent_local.y<0.15 and descent_local.z<-5.05:
      break
    Input.action_release("forward")
    for frame in range(12): await physics_frame
    var descended: Vector3=scene.player.global_position-stair_origin
-   if not check(scene.player.is_on_floor() and descended.y<0.15 and descended.z<-5.05,"Arena stair descent to floor, sector %d room %d: %s"%[sector_index,stair_room_id,str(descended)]):
+   if not check(scene.player.is_on_floor() and descended.y<0.15 and descended.z<-5.05 and descent_drops>=4,"Arena stair descent follows multiple physical treads, sector %d room %d drops=%d: %s"%[sector_index,stair_room_id,descent_drops,str(descended)]):
     return
   await process_frame
   await physics_frame
