@@ -290,7 +290,7 @@ func show_menu() -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="Biome geometry 0.4.1b / GRAYBOX"
+ version.text="Movement training 0.4.2b / GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  var info := Label.new()
