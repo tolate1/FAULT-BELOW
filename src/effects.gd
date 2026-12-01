@@ -38,3 +38,10 @@ static func cleanse(state: Run,id: String,free: bool=false) -> bool:
  if not CURSES.has(id):
   return false
  return state.remove_curse(id,0 if free else price(state,50))
+
+static func reload_speed(state: Run) -> float:
+ return 1.0+0.25*int(state.cards.get("quick_hands",0))
+static func kill_heal(state: Run) -> int:
+ return 3*int(state.cards.get("vampirism",0))
+static func kill_credits(state: Run,base: int) -> int:
+ return roundi(base*(1.0+0.20*int(state.cards.get("investor",0))))

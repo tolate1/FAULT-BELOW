@@ -12,6 +12,10 @@ const Fortune = preload("res://src/fortune.gd")
 const Wheel = preload("res://src/wheel.gd")
 const Layout = preload("res://src/floor_layout.gd")
 const FloorMap = preload("res://src/floor_map.gd")
+const Cache=preload("res://src/reward_cache.gd")
+var caches: Dictionary={}
+var shots_fired: int=0
+var shots_hit: int=0
 const SECTORS := 3
 const SECTOR_NAMES = ["Research complex","Maintenance tunnels","Dead zone"]
 var sector: int=0
@@ -94,6 +98,7 @@ func clear_scene() -> void:
  visited.clear()
  cleared.clear()
  room_enemies.clear()
+ caches.clear()
  current_room=-1
  supply_used=false
 func make_ui() -> VBoxContainer:
@@ -116,7 +121,7 @@ func show_menu() -> void:
  Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
  var panel := make_ui()
  var title := Label.new()
- title.text = "FAULT BELOW | Expedition 0.1.5"
+ title.text = "FAULT BELOW | Combat expansion 0.1.6"
  title.add_theme_font_size_override("font_size",32)
  panel.add_child(title)
  var info := Label.new()
@@ -176,6 +181,8 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false) ->
   run_seed=(randi() if requested_seed<0 else requested_seed) if run else 0
   elapsed=0.0
   kills=0
+  shots_fired=0
+  shots_hit=0
   hp=100
   armor=25
   weapon=Weapon.new()
@@ -362,8 +369,10 @@ func discover_room() -> void:
   if foe.boss:
    foe.hp=360+120*(sector-1)
    foe.boss_name=["WARDEN","OVERSEER","NULL GUARD"][sector-1]
+   foe.boss_style=sector
   else:
-   foe.hp=70+15*(sector-1)
+   var types: Array=["infected","runner"] if id==1 else ["guard","infected","brute"]
+   foe.configure(types[i],sector)
   world.add_child(foe)
   foe.position=center+(Vector3(0,0.1,0) if foe.boss else offsets[i])
   foe.defeated.connect(on_kill.bind(id))
@@ -385,19 +394,46 @@ func on_kill(room_id: int) -> void:
  if ended or not room_enemies.has(room_id) or int(room_enemies[room_id])<=0:
   return
  kills += 1
- run_state.credits += 15
+ run_state.credits += Effects.kill_credits(run_state,15)
+ hp=mini(100,hp+Effects.kill_heal(run_state))
  remaining -= 1
  room_enemies[room_id]=int(room_enemies[room_id])-1
  if room_enemies[room_id]==0:
   cleared[room_id]=true
   run_state.credits+=30 if room_id!=3 else 100
-  status="Room cleared"
+  status="Room cleared — reward cache available"
+  if room_id!=3:
+   spawn_cache.call_deferred(room_id,sector)
   if room_id!=3 and cleared.has(1) and cleared.has(2) and is_instance_valid(boss_gate):
    boss_gate.set_deferred("position",boss_gate.position+Vector3.UP*4.0)
   if room_id==3:
    status="Guardian defeated. Find sector exit."
  if remaining==0:
   status="Sector cleared. Find exit."
+func spawn_cache(room_id: int,expected_sector: int) -> void:
+ if not in_run or ended or sector!=expected_sector or caches.has(room_id):
+  return
+ var cache:=Cache.new()
+ cache.room_id=room_id
+ var rng:=RandomNumberGenerator.new()
+ rng.seed=layout.seed_value+room_id*9109
+ cache.reward=["ammo","credits","card"][rng.randi_range(0,2)]
+ world.add_child(cache)
+ cache.position=layout.center(room_id)+Vector3(3,0,3)
+ cache.set_meta("stage",-7)
+ caches[room_id]=cache
+ stations.append(cache)
+func claim_cache(cache: Cache) -> bool:
+ if not in_run or ended or not is_instance_valid(cache) or not cleared.has(cache.room_id):
+  return false
+ var result:=cache.claim(run_state)
+ if result.is_empty():
+  return false
+ hp=mini(100,hp+int(result.heal))
+ weapon.reserve+=int(result.ammo)
+ status=str(result.text)
+ apply_effects()
+ return true
 func on_damage(amount: int) -> void:
  if ended:
   return
@@ -446,6 +482,7 @@ func finish_run(won: bool) -> void:
  result.text="%s\nSectors: %d/%d | Kills: %d | Time: %.1f s\nSaved XP: +%d" % ["Expedition cleared" if won else "Expedition failed",completed_sectors,SECTORS,kills,elapsed,reward]
  if earned>0 and reward==0:
   result.text += "\nProfile write failed or disabled; XP not saved."
+ result.text+="\nShots: %d | Hit shots: %d" % [shots_fired,shots_hit]
  panel.add_child(result)
  button(panel,"Return to hub",func(): build_world(false))
  button(panel,"Main menu",show_menu)
@@ -479,6 +516,7 @@ func buy_offer(index: int) -> bool:
  if weapon.id != run_state.weapon:
   weapon.equip(run_state.weapon)
  weapon.cadence_multiplier = shop.cadence_multiplier()
+ weapon.reload_multiplier=Effects.reload_speed(run_state)
  status = "Purchased"
  refresh_shop()
  return true
@@ -492,6 +530,7 @@ func start_spin() -> bool:
 func apply_effects() -> void:
  player.speed_multiplier=Effects.speed(run_state)
  weapon.cadence_multiplier=shop.cadence_multiplier()
+ weapon.reload_multiplier=Effects.reload_speed(run_state)
  refresh_shop()
 func advance_wheel(delta: float) -> void:
  if fortune.pending<0:
@@ -538,11 +577,16 @@ func _physics_process(delta: float) -> void:
   var spec: Array = weapon.spec()
   var wants_fire := Input.is_action_pressed("fire") if bool(spec[6]) else Input.is_action_just_pressed("fire")
   if wants_fire and weapon.fire():
+   shots_fired+=1
+   var hit_shot:=false
    for pellet in range(int(spec[7])):
     var hit := ray(80.0,float(spec[8]))
     if not hit.is_empty() and hit.collider is Enemy:
      if hit.collider.hurt(roundi(float(spec[1])*shop.damage_multiplier())):
       hit_timer = 0.15
+      hit_shot=true
+   if hit_shot:
+    shots_hit+=1
   heading.text = "HP %d | Armor %d | %s %d / %d | CR %d | Enemies %d\nCards: %d damage / %d cadence / Luck %+d" % [hp,armor,spec[0],weapon.magazine,weapon.reserve,run_state.credits,remaining,int(run_state.cards.get("damage",0)),int(run_state.cards.get("cadence",0)),shop.luck()]
   heading.text += " | Curses %d | Damage x%.2f" % [Effects.total_curses(run_state),Effects.damage(run_state)]
   if weapon.reload_left > 0:
@@ -590,6 +634,8 @@ func _physics_process(delta: float) -> void:
    prompt.text += "\nQ: cycle | E: remove %s — %d CR\n%s" % [Effects.CURSES[id][0],Effects.price(run_state,50),Effects.CURSES[id][1]]
    if id!="lock" and Effects.count(run_state,"lock")>0:
     prompt.text += "\nRemove Lock first"
+ elif stage == -7:
+  prompt.text += "\nReward cache empty" if item.claimed else "\nE: Open reward cache"
  elif stage == -6:
   prompt.text += "\nSupply cache empty" if supply_used else "\nE: take 30 HP and 36 reserve ammo"
  elif stage == -1:
@@ -614,6 +660,8 @@ func _physics_process(delta: float) -> void:
     status="Spin unavailable"
   elif stage == -5:
    cleanse_selected()
+  elif stage == -7:
+   claim_cache(item as Cache)
   elif stage == -6:
    if not supply_used:
     supply_used=true

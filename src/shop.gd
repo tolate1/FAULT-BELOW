@@ -5,7 +5,10 @@ const Effects = preload("res://src/effects.gd")
 const CARDS = {
  "damage": ["Calibration", "+15% weapon damage", 45],
  "cadence": ["Accelerator", "+15% fire rate", 45],
- "fortune": ["Lucky find", "+25 luck", 55]
+ "fortune": ["Lucky find", "+25 luck", 55],
+ "quick_hands": ["Quick hands","+25% reload speed",45],
+ "vampirism": ["Vampirism","+3 HP per kill",55],
+ "investor": ["Investor","+20% kill credits",45]
 }
 var run: Run
 var rng := RandomNumberGenerator.new()
@@ -21,7 +24,8 @@ func card_pick() -> String:
  var chance := clampf(0.2+luck()*0.002,0.05,0.8)
  if rng.randf() < chance:
   return "fortune"
- return "damage" if rng.randf() < 0.5 else "cadence"
+ var common := ["damage","cadence","quick_hands","vampirism","investor"]
+ return common[rng.randi_range(0,common.size()-1)]
 func luck() -> int:
  return Effects.luck(run)
 func damage_multiplier() -> float:

@@ -25,6 +25,7 @@ var reserve: int = 72
 var cooldown: float = 0.0
 var reload_left: float = 0.0
 var cadence_multiplier: float = 1.0
+var reload_multiplier: float=1.0
 func spec() -> Array:
  return DATA[id]
 func capacity() -> int:
@@ -50,7 +51,7 @@ func tick(delta: float) -> void:
 func reload() -> bool:
  if magazine >= capacity() or reserve <= 0 or reload_left > 0.0:
   return false
- reload_left = float(spec()[5])
+ reload_left = float(spec()[5])/maxf(0.1,reload_multiplier)
  return true
 func fire() -> bool:
  if cooldown > 0.0 or reload_left > 0.0 or magazine <= 0:

@@ -1,6 +1,7 @@
 extends SceneTree
 const Enemy=preload("res://src/enemy.gd")
 const Effects=preload("res://src/effects.gd")
+const Cache=preload("res://src/reward_cache.gd")
 func _initialize() -> void:
  call_deferred("run_test")
 func capture(name: String) -> void:
@@ -52,6 +53,12 @@ func kill_rooms(scene: Node) -> bool:
   if not check(n==(2 if id==1 else 3) and scene.cleared.has(id),"Combat room reward"):
    return false
   await process_frame
+  await physics_frame
+  if not check(scene.caches.has(id),"Reward cache spawned"):
+   return false
+  var cache: Cache=scene.caches[id]
+  if not check(scene.claim_cache(cache) and not scene.claim_cache(cache),"One-time cache reward"):
+   return false
  await physics_frame
  if not check(scene.boss_gate.position.y>4.0,"Boss gate failed"):
   return false
@@ -187,7 +194,68 @@ func run_test() -> void:
   var path: String=ProjectSettings.globalize_path(scene.store.path+suffix)
   if FileAccess.file_exists(path):
    DirAccess.remove_absolute(path)
+ scene.build_world(true,42)
+ await go(scene,1)
+ var victim: Enemy
+ for node in scene.world.get_children():
+  if node is Enemy:
+   node.set_physics_process(false)
+   if victim==null:
+    victim=node
+ if not check(is_instance_valid(victim),"Input target"):
+  return
+ scene.player.position=scene.layout.center(1)+Vector3(0,0.1,4)
+ scene.player.rotation.y=0
+ scene.player.camera.rotation.x=-0.1
+ scene.player.pitch=-0.1
+ victim.position=scene.layout.center(1)+Vector3(0,0.1,0)
+ await physics_frame
+ await physics_frame
+ var before_hp:=victim.hp
+ Input.action_press("fire")
+ await physics_frame
+ await process_frame
+ Input.action_release("fire")
+ await physics_frame
+ if not check(victim.hp==before_hp-24 and scene.weapon.magazine==11 and scene.shots_fired==1 and scene.shots_hit==1,"Actual input fire ray"):
+  return
+ Input.action_press("reload")
+ await physics_frame
+ await process_frame
+ Input.action_release("reload")
+ await physics_frame
+ if not check(scene.weapon.reload_left>0,"Input reload"):
+  return
+ await capture("11-combat-input")
+ # Ranged AI real attack resolution, controlled isolated placement.
+ scene.build_world(true,42)
+ await physics_frame
+ var guard:=Enemy.new()
+ guard.configure("guard",1)
+ guard.target=scene.player
+ scene.world.add_child(guard)
+ guard.position=Vector3(0,0.1,-3)
+ guard.set_physics_process(false)
+ await physics_frame
+ await physics_frame
+ scene.hp=100
+ scene.armor=0
+ guard.begin_attack("shot",0.5)
+ guard.resolve_attack()
+ # Connect signal before actual attack for the next two checks.
+ guard.strike.connect(scene.on_damage)
+ guard.begin_attack("shot",0.5)
+ guard.resolve_attack()
+ if not check(scene.hp==86,"Ranged hit"):
+  return
+ guard.begin_attack("shot",0.5)
+ scene.player.position.x=2.5
+ await physics_frame
+ await physics_frame
+ guard.resolve_attack()
+ if not check(scene.hp==86,"Locked aim dodge"):
+  return
  scene.show_menu()
  await process_frame
- print("Scene smoke passed: 3 sectors, collision sweeps, input traversal and exits, 225 XP once")
+ print("Scene smoke passed: three sectors, caches, input fire/reload and ranged dodge")
  quit()
