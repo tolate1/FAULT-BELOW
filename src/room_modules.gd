@@ -44,7 +44,7 @@ static func cover(variant: int,biome: int,version: int) -> Array[Dictionary]:
   var shape:=Vector3(1.5,1.3,1.5)
   var color:=Color(0.28,0.32,0.34)
   var form: String="box"
-  if version>=2:
+  if version>=3:
    match biome:
     1:
      shape=Vector3(2.0,1.15,1.15) if (i+variant)%2==0 else Vector3(1.1,1.75,1.65)

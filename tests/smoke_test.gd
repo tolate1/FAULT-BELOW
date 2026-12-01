@@ -1731,7 +1731,7 @@ func run_test() -> void:
  scene.build_world(true,42)
  var explore_id: int=scene.exploration.room
  var origin: Vector3=scene.layout.center(explore_id)
- if not check(scene.layout.rooms.size()==12 and scene.geometry_version==2 and scene.layout.module(explore_id).height>4.0,"Versioned exploration geometry"):
+ if not check(scene.layout.rooms.size()==12 and scene.geometry_version==3 and scene.layout.module(explore_id).height>4.0,"Versioned exploration geometry"):
   return
  await go(scene,explore_id,Vector3(-4.5,0.1,-1.1))
  scene.player.pitch=0
@@ -1786,6 +1786,14 @@ func run_test() -> void:
  scene.profile=vault_profile
  scene.resume_checkpoint()
  if not check(scene.exploration.key_taken and scene.exploration.claimed and scene.vault_gate.position.y>4.0 and not scene.exploration.claim() and scene.run_state.credits==vault_balance+70,"Vault reload without duplicate loot"):
+  return
+ # Verify v2 checkpoints reconstruct the old physical platform and avoid new hazards.
+ scene.build_world(true,42)
+ var legacy_module_cp: Dictionary=scene.profile.checkpoint.duplicate(true)
+ legacy_module_cp.geometry_version=2
+ scene.show_menu()
+ scene.build_world(true,-1,false,legacy_module_cp)
+ if not check(scene.geometry_version==2 and is_equal_approx(scene.key_terminal.position.z-scene.layout.center(scene.exploration.room).z,-4.8),"V2 key geometry preserved"):
   return
  # Biome mechanics: live electrical warning/damage and forest enemy sight distance.
  scene.build_world(true,42)

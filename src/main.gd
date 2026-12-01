@@ -15,7 +15,7 @@ var boss_encounter: BossEncounter
 var boss_version: int=2
 const Modules=preload("res://src/room_modules.gd")
 const Exploration=preload("res://src/exploration.gd")
-var geometry_version: int=2
+var geometry_version: int=3
 var exploration: Exploration
 var vault_gate: StaticBody3D
 var key_terminal: Node3D
@@ -272,7 +272,7 @@ func show_menu() -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="Modular sectors 0.4.1a / GRAYBOX"
+ version.text="Biome geometry 0.4.1b / GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  var info := Label.new()
@@ -706,7 +706,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
  var event_count: int=int(restored.get("event_count",0)) if resuming else (layout.event_count if keep else 2)
  var catalog_version: int=int(restored.get("event_catalog",1)) if resuming else (event_catalog if keep else 2)
  var encounter_version: int=int(restored.get("boss_version",1)) if resuming else (boss_version if keep else 2)
- var chosen_geometry: int=int(restored.get("geometry_version",1)) if resuming else (geometry_version if keep else 2)
+ var chosen_geometry: int=int(restored.get("geometry_version",1)) if resuming else (geometry_version if keep else 3)
  var chosen_difficulty: String=restored.get("difficulty","standard") if resuming else (difficulty if keep else requested_difficulty)
  clear_scene()
  difficulty=chosen_difficulty
@@ -755,7 +755,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
  e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
  e.ambient_light_color = Color(0.85,0.9,0.85)
  e.ambient_light_energy = 0.7
- if run and geometry_version>=2 and sector==3:
+ if run and geometry_version>=3 and sector==3:
   e.background_color=Color(0.20,0.25,0.22)
   e.ambient_light_color=Color(0.72,0.82,0.72)
   e.fog_enabled=true
@@ -1032,7 +1032,7 @@ func build_floor() -> void:
   if geometry_version>=2: color=color.lerp(Modules.COLORS[sector-1],0.65)
   var wall_color: Color=Modules.WALLS[sector-1] if geometry_version>=2 else Color(0.29,0.34,0.34)
   box_at(center+Vector3(0,-0.25,0),Vector3(half.x*2+0.4,0.5,half.y*2+0.4),color)
-  var outdoors: bool=geometry_version>=2 and sector==3 and kind in ["combat","boss","explore","event"]
+  var outdoors: bool=geometry_version>=3 and sector==3 and kind in ["combat","boss","explore","event"]
   if not outdoors:
    box_at(center+Vector3.UP*(height+0.15),Vector3(half.x*2+0.4,0.3,half.y*2+0.4),wall_color)
   var lamp := OmniLight3D.new()
@@ -1052,13 +1052,13 @@ func build_floor() -> void:
      tree_trunk(center+p,size,spec.color)
     else:
      box_at(center+p,size,spec.color)
-   if geometry_version>=2 and sector==2:
+   if geometry_version>=3 and sector==2:
     var zone:=ElectricalZone.new()
     world.add_child(zone)
     zone.position=center+Vector3(-4.5,0.035,2.1)
     zone.strike.connect(func(amount: int): on_damage(amount,"electrical"))
     electrical_zones.append(zone)
-  if geometry_version>=2 and sector==2 and kind in ["combat","event","explore"]:
+  if geometry_version>=3 and sector==2 and kind in ["combat","event","explore"]:
    # Overhead conduit does not obstruct doors or the player capsule.
    box_at(center+Vector3(0,height-0.65,0),Vector3(half.x*2-0.6,0.4,0.8),Color(0.26,0.29,0.29))
   if kind=="boss" and boss_version>=2:
@@ -1129,7 +1129,7 @@ func discover_room() -> void:
   else:
    var types: Array=Encounters.roster(sector,id,difficulty)
    foe.configure(types[i],sector)
-   if geometry_version>=2 and sector==3: foe.vision_range=9.5
+   if geometry_version>=3 and sector==3: foe.vision_range=9.5
    foe.set_elite(Encounters.elite(sector,id,i,layout.seed_value,difficulty))
   world.add_child(foe)
   foe.position=center+(Vector3(0,0.1,0) if foe.boss else offsets[i])
@@ -1640,10 +1640,16 @@ func build_exploration(id: int) -> void:
  var c:=layout.center(id)
  var steel: Color=Modules.WALLS[sector-1]
  # Side mezzanine: real walkable ramp and elevated platform, away from door axes.
- box_at(c+Vector3(-4.5,0.7,-6.1),Vector3(2.8,1.4,2),steel)
- var ramp:=box_at(c+Vector3(-4.5,0.57,-3.45),Vector3(2.8,0.28,sqrt(12.85)),steel.lightened(0.12))
- ramp.rotation.x=atan2(1.4,3.3)
- station(c+Vector3(-4.5,2.1,-6.5),"Access key / upper platform",-900)
+ if geometry_version>=3:
+  box_at(c+Vector3(-4.5,0.7,-6.1),Vector3(2.8,1.4,2),steel)
+  var ramp:=box_at(c+Vector3(-4.5,0.57,-3.45),Vector3(2.8,0.28,sqrt(12.85)),steel.lightened(0.12))
+  ramp.rotation.x=atan2(1.4,3.3)
+  station(c+Vector3(-4.5,2.1,-6.5),"Access key / upper platform",-900)
+ else:
+  box_at(c+Vector3(-4.5,0.7,-4),Vector3(2.8,1.4,3),steel)
+  var ramp:=box_at(c+Vector3(-4.5,0.55,-0.5),Vector3(2.8,0.28,sqrt(17.96)),steel.lightened(0.12))
+  ramp.rotation.x=atan2(1.4,4.0)
+  station(c+Vector3(-4.5,2.1,-4.8),"Access key / upper platform",-900)
  key_terminal=stations.back()
  key_terminal.set_meta("exploration","key")
  # Enclosed optional vault. Its only entry is the controlled door.
