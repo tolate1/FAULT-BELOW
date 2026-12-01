@@ -1170,13 +1170,13 @@ func run_test() -> void:
  scene.profile.card_level=33
  scene.build_world(true,42)
  scene.run_state.credits=10000
- if not check(scene.run_state.grant_card("gambler") and scene.run_state.grant_card("shopaholic") and scene.layout.rooms.size()==9,"No mid-sector geometry mutation"):
+ if not check(scene.run_state.grant_card("gambler") and scene.run_state.grant_card("shopaholic") and scene.layout.rooms.size()==11,"No mid-sector geometry mutation"):
   return
  if not await kill_rooms(scene):
   return
  if not await use_exit(scene):
   return
- if not check(scene.layout.rooms.size()==11 and scene.bonus_shops.size()==1 and scene.bonus_fortunes.size()==1,"Next sector rule rooms"):
+ if not check(scene.layout.rooms.size()==13 and scene.bonus_shops.size()==1 and scene.bonus_fortunes.size()==1,"Next sector rule rooms"):
   return
  if not corridor_checks(scene,false):
   return
@@ -1408,6 +1408,24 @@ func run_test() -> void:
  scene.profile.selected_class="operator"
  scene.build_world(true,42)
  scene.run_state.credits=5000
+ var event_room_id: int=scene.world_events.keys()[0]
+ await go(scene,event_room_id,Vector3(3,0.1,-1.2))
+ scene.player.pitch=-0.25
+ scene.player.camera.rotation.x=-0.25
+ await physics_frame
+ await physics_frame
+ var event_hit: Dictionary=scene.ray(2.5)
+ if not check(not event_hit.is_empty() and event_hit.collider.get_meta("event_room",-1)==event_room_id,"Event terminal ray"):
+  return
+ var event_model=scene.world_events[event_room_id]
+ event_model.selection=event_model.choices(scene.run_state).size()-1
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
+ if not check(event_model.state=="declined","Optional event declined via E"):
+  return
  await go(scene,1)
  if not check(not scene.save_safe_checkpoint(),"Active combat cannot save"):
   return
@@ -1462,6 +1480,8 @@ func run_test() -> void:
   return
  scene.profile=safe_loaded
  scene.resume_checkpoint()
+ if not check(scene.world_events[event_room_id].state=="declined" and scene.world_events[event_room_id].interact(scene.run_state).is_empty(),"Event state restored once"):
+  return
  if not check(scene.current_room==6 and scene.cleared.has(1) and scene.remaining==4 and scene.run_state.credits==safe_balance and scene.fortune.pending==safe_pending and scene.shop.rng.state==safe_rng,"Restore safe room, paid wheel and RNG"):
   return
  if not check(scene.shop.revision==safe_cp.world.shops[5].revision and scene.shop.offers[2].sold and not scene.buy_offer(2) and scene.services.used.has("ammo") and not scene.use_service("ammo") and scene.card_choice.resolved and not scene.claim_choice(-1) and scene.caches[1].claimed and not scene.claim_cache(scene.caches[1]),"No repeat transactions after restore"):

@@ -33,7 +33,7 @@ static func valid(d: Variant) -> bool:
   var n: Variant=d.totals.get(field)
   if typeof(n)!=TYPE_INT or n<0 or n>1000000000:
    return false
- if d.totals.bosses>d.totals.cleared or d.totals.cleared>d.totals.visited or d.totals.bosses>3 or d.totals.cleared>9 or d.totals.visited>39:
+ if d.totals.bosses>d.totals.cleared or d.totals.cleared>d.totals.visited or d.totals.bosses>3 or d.totals.cleared>9 or d.totals.visited>45:
   return false
  for id in d.weapon_shots:
   if not Weapon.DATA.has(id) or typeof(d.weapon_shots[id])!=TYPE_INT or d.weapon_shots[id]<1 or d.weapon_shots[id]>100000000:

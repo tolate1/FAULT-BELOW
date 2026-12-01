@@ -56,6 +56,8 @@ static func valid(d: Variant) -> bool:
   return true
  if not integer(d,"version",VERSION,SAFE_VERSION) or not integer(d,"seed",0,9223372036854475807) or not integer(d,"sector",1,3):
   return false
+ if d.has("event_count") and (not integer(d,"event_count",0,2) or not d.event_count in [0,2]):
+  return false
  if not integer(d,"completed",0,2) or d.completed!=d.sector-1:
   return false
  if not ids_valid(d.get("allowed"),Weapon.DATA.keys()) or not "p9" in d.allowed or not ids_valid(d.get("allowed_cards"),Catalog.DATA.keys()) or not ids_valid(d.get("grenade_options"),Grenades.IDS):
@@ -101,7 +103,7 @@ static func valid(d: Variant) -> bool:
 static func capture(scene: Node) -> Dictionary:
  var r: Run=scene.run_state
  var w: Weapon=scene.weapon
- return {"version":VERSION,"seed":scene.run_seed,"sector":scene.sector,"completed":scene.completed_sectors,
+ return {"version":VERSION,"seed":scene.run_seed,"sector":scene.sector,"completed":scene.completed_sectors,"event_count":scene.layout.event_count,
  "credits":r.credits,"weapon":r.weapon,"allowed":r.allowed.duplicate(),"allowed_cards":r.allowed_cards.duplicate(),
  "sold":r.sold.duplicate(true),"cards":r.cards.duplicate(true),"curses":r.curses.duplicate(true),
  "second_wind_used":r.second_wind_used,"location_level":r.location_level,"starter_claimed":r.starter_claimed,

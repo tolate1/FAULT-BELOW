@@ -16,6 +16,9 @@ const Effects = preload("res://src/effects.gd")
 const Fortune = preload("res://src/fortune.gd")
 const Wheel = preload("res://src/wheel.gd")
 const Layout = preload("res://src/floor_layout.gd")
+const WorldEvent=preload("res://src/world_event.gd")
+var world_events: Dictionary={}
+var event_bodies: Dictionary={}
 const FloorMap = preload("res://src/floor_map.gd")
 const Cache=preload("res://src/reward_cache.gd")
 const Loot=preload("res://src/cache_loot.gd")
@@ -196,6 +199,8 @@ func clear_scene() -> void:
  cleared.clear()
  room_enemies.clear()
  navigation_rooms.clear()
+ world_events.clear()
+ event_bodies.clear()
  caches.clear()
  current_room=-1
  supply_used=false
@@ -518,6 +523,8 @@ func safe_save_reason() -> String:
    return "Finish active combat first"
   if cleared.has(id) and not caches.has(id):
    return "Wait for reward generation"
+ for event in world_events.values():
+  if event.state=="active": return "Finish active room event first"
  if ability.active_left>0 or shield>0 or has_live_grenade() or has_live_pulse():
   return "Wait for active ability or projectile"
  for node in world.get_children():
@@ -592,6 +599,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
  if continuing and not keep:
   return
  var previous_run: Run=run_state if keep else null
+ var event_count: int=int(restored.get("event_count",0)) if resuming else (layout.event_count if keep else 2)
  clear_scene()
  in_run=run
  ended=false
@@ -660,7 +668,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   shot_rng.seed=seed_value
   card_events=CardEvents.new(seed_value+719)
   var world_save: Dictionary=restored.get("world",{}) if resuming else {}
-  layout=Layout.new(seed_value,int(world_save.get("extra_shops",Catalog.count(run_state.cards,"shopaholic"))),int(world_save.get("extra_wheels",Catalog.count(run_state.cards,"gambler"))))
+  layout=Layout.new(seed_value,int(world_save.get("extra_shops",Catalog.count(run_state.cards,"shopaholic"))),int(world_save.get("extra_wheels",Catalog.count(run_state.cards,"gambler"))),event_count)
   if not resuming:
    run_state.events.publish("sector_generated",{"sector":sector,"seed":seed_value,"rooms":layout.rooms.size()})
   build_floor()
@@ -690,7 +698,10 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   wheel.rebuild(fortune)
   wheel.update(fortune)
   for id in range(9,layout.rooms.size()):
-   build_bonus_room(id,seed_value)
+   if layout.rooms[id].kind=="event":
+    build_event_room(id,seed_value,world_events.size())
+   else:
+    build_bonus_room(id,seed_value)
   station(layout.center(7)+Vector3(3,0.7,-3.0),"Cleanser",-5)
   station(layout.center(8)+Vector3(3,0.7,-3.0),"Supply cache",-6)
   if run_state.location_level>=4:
@@ -1382,6 +1393,70 @@ func refresh_stock(model: Shop,stands: Array) -> void:
     title="%s / REVEALED\n%d CR"%[Catalog.DATA[offer.id][0],Effects.price(run_state,int(offer.price))]
   var kind: String="empty" if offer.sold else (("card" if revealed else "unknown") if offer.kind=="mystery" else offer.kind)
   stands[i].present(title,kind,tier)
+func build_event_room(id: int,seed_value: int,index: int) -> void:
+ var event:=WorldEvent.new(WorldEvent.kind_for(run_seed,sector,index),run_state,seed_value+id*233)
+ world_events[id]=event
+ station(layout.center(id)+Vector3(3,0.7,-3),WorldEvent.NAMES[WorldEvent.IDS.find(event.kind)],-800-id)
+ var body: Node3D=stations.back()
+ body.set_meta("event_room",id)
+ event_bodies[id]=body
+ # Keep all doorway axes free; different terminal-side equipment per event.
+ var colors=[Color(0.55,0.35,0.2),Color(0.35,0.55,0.65),Color(0.6,0.55,0.3),Color(0.5,0.35,0.65),Color(0.36,0.48,0.4),Color(0.7,0.28,0.23)]
+ var mesh: MeshInstance3D=body.get_child(0)
+ var mat: StandardMaterial3D=mesh.material_override
+ mat.albedo_color=colors[WorldEvent.IDS.find(event.kind)]
+ for i in range(2 if event.kind in ["reactor","power"] else 1):
+  box_at(layout.center(id)+Vector3(-4.8,0.75+i*0.9,-4.8),Vector3(1.3,1.3,1.3),mat.albedo_color.darkened(0.3))
+ refresh_event(id)
+func refresh_event(id: int) -> void:
+ var event: WorldEvent=world_events[id]
+ var body: Node3D=event_bodies[id]
+ var label: Label3D=body.get_child(body.get_child_count()-1)
+ label.text=WorldEvent.NAMES[WorldEvent.IDS.find(event.kind)]+" / "+event.state.to_upper()
+ label.font_size=28
+ label.pixel_size=0.003
+func apply_world_event(id: int,result: Dictionary) -> void:
+ if result.is_empty(): return
+ refresh_event(id)
+ status=WorldEvent.NAMES[WorldEvent.IDS.find(world_events[id].kind)]+": "+str(result.state)
+ if result.state=="active": return
+ weapon.reserve+=int(result.ammo)
+ heal(int(result.heal))
+ apply_effects()
+ run_state.events.publish("world_event",{"room":id,"kind":world_events[id].kind,"state":result.state})
+ if int(result.damage)>0:
+  on_damage(int(result.damage),"anomaly")
+func update_world_events(delta: float) -> void:
+ for id in world_events:
+  var event: WorldEvent=world_events[id]
+  if event.state=="active":
+   var near: bool=layout.room_at(player.global_position)==id and player.global_position.distance_to(event_bodies[id].global_position)<=2.5
+   apply_world_event(id,event.tick(run_state,delta,near))
+func event_interaction(item: Node3D,stage: int) -> bool:
+ if not item.has_meta("event_room"): return false
+ var id: int=item.get_meta("event_room")
+ var event: WorldEvent=world_events[id]
+ if Input.is_action_just_pressed("cycle"):
+  event.cycle(run_state)
+  clear_confirmation()
+ var terms:=event.describe(run_state)
+ prompt.text+="\n"+terms
+ if event.risky():
+  prompt.text+="\nE again: confirm" if confirmation_item==item and confirmation_left>0 else "\nRequires confirmation"
+ if Input.is_action_just_pressed("interact"):
+  if event.risky() and not (confirmation_item==item and confirmation_left>0 and confirmation_terms==terms):
+   confirmation_item=item
+   confirmation_stage=stage
+   confirmation_terms=terms
+   confirmation_left=4.0
+  else:
+   clear_confirmation()
+   var result:=event.interact(run_state)
+   if result.is_empty():
+    status="Event unavailable"
+   else:
+    apply_world_event(id,result)
+ return true
 func build_bonus_room(id: int,seed_value: int) -> void:
  var center:=layout.center(id)
  if layout.rooms[id].kind=="shop":
@@ -1820,6 +1895,8 @@ func _physics_process(delta: float) -> void:
  if in_run:
   elapsed += delta
   discover_room()
+  update_world_events(delta)
+  if ended: return
   update_service_labels()
   update_regeneration(delta)
   if Input.is_action_just_pressed("map"):
@@ -1936,6 +2013,8 @@ func _physics_process(delta: float) -> void:
  var stage: int = item.get_meta("stage")
  if confirmation_stage!=stage or (is_instance_valid(confirmation_item) and confirmation_item!=item):
   clear_confirmation()
+ if event_interaction(item,stage):
+  return
  if bonus_interaction(item,stage):
   return
  if stage==107:
