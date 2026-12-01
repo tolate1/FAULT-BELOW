@@ -1,6 +1,7 @@
 extends RefCounted
 const Run = preload("res://src/run_state.gd")
 const Weapon = preload("res://src/weapon.gd")
+const Effects = preload("res://src/effects.gd")
 const CARDS = {
  "damage": ["Calibration", "+15% weapon damage", 45],
  "cadence": ["Accelerator", "+15% fire rate", 45],
@@ -20,9 +21,9 @@ func card_pick() -> String:
   return "fortune"
  return "damage" if rng.randf() < 0.5 else "cadence"
 func luck() -> int:
- return int(run.cards.get("fortune",0))*25
+ return Effects.luck(run)
 func damage_multiplier() -> float:
- return 1.0+0.15*int(run.cards.get("damage",0))
+ return Effects.damage(run)
 func cadence_multiplier() -> float:
  return 1.0+0.15*int(run.cards.get("cadence",0))
 func generate() -> void:
@@ -43,7 +44,7 @@ func generate() -> void:
   var id := card_pick()
   offers.append({"kind":"card","id":id,"price":int(CARDS[id][2]),"sold":false})
 func reroll_cost() -> int:
- return 20+15*revision
+ return Effects.price(run,20+15*revision)
 func reroll() -> bool:
  if run.credits < reroll_cost():
   return false
@@ -55,7 +56,7 @@ func buy(index: int, expected_revision: int) -> bool:
  if expected_revision != revision or index < 0 or index >= offers.size():
   return false
  var offer: Dictionary = offers[index]
- var price: int = offer.price
+ var price: int = Effects.price(run,int(offer.price))
  if offer.sold or offer.kind == "empty" or run.credits < price:
   return false
  if offer.kind == "weapon":
@@ -78,5 +79,5 @@ func describe(index: int) -> String:
   return "No new blueprint\nResearch in hub"
  if o.kind == "weapon":
   var s: Array = Weapon.DATA[o.id]
-  return "%s\n%d damage x%d | %d RPM\n%d CR" % [s[0],s[1],s[7],s[2],o.price]
- return "%s\n%s\n%d CR" % [CARDS[o.id][0],CARDS[o.id][1],o.price]
+  return "%s\n%d damage x%d | %d RPM\n%d CR" % [s[0],s[1],s[7],s[2],Effects.price(run,int(o.price))]
+ return "%s\n%s\n%d CR" % [CARDS[o.id][0],CARDS[o.id][1],Effects.price(run,int(o.price))]

@@ -7,6 +7,12 @@ const Enemy = preload("res://src/enemy.gd")
 const Run = preload("res://src/run_state.gd")
 const Shop = preload("res://src/shop.gd")
 const Pedestal = preload("res://src/pedestal.gd")
+const Effects = preload("res://src/effects.gd")
+const Fortune = preload("res://src/fortune.gd")
+const Wheel = preload("res://src/wheel.gd")
+var fortune: Fortune
+var wheel: Wheel
+var cleanse_index: int = 0
 var run_state: Run
 var shop: Shop
 var pedestals: Array[Pedestal] = []
@@ -34,7 +40,7 @@ var hit_timer: float = 0.0
 var gates: Dictionary = {}
 func _ready() -> void:
  can_save = store.load_profile(profile)
- for pair in [["left",KEY_A],["right",KEY_D],["forward",KEY_W],["back",KEY_S],["sprint",KEY_SHIFT],["jump",KEY_SPACE],["interact",KEY_E],["reload",KEY_R]]:
+ for pair in [["left",KEY_A],["right",KEY_D],["forward",KEY_W],["back",KEY_S],["sprint",KEY_SHIFT],["jump",KEY_SPACE],["interact",KEY_E],["reload",KEY_R],["cycle",KEY_Q]]:
   var action: String = pair[0]
   if not InputMap.has_action(action):
    InputMap.add_action(action)
@@ -63,6 +69,8 @@ func clear_scene() -> void:
  gates.clear()
  pedestals.clear()
  shop = null
+ fortune = null
+ wheel = null
  run_state = null
 func make_ui() -> VBoxContainer:
  ui = CanvasLayer.new()
@@ -84,7 +92,7 @@ func show_menu() -> void:
  Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
  var panel := make_ui()
  var title := Label.new()
- title.text = "FAULT BELOW | Physical shop 0.1.2"
+ title.text = "FAULT BELOW | Fortune 0.1.3"
  title.add_theme_font_size_override("font_size",32)
  panel.add_child(title)
  var info := Label.new()
@@ -174,6 +182,17 @@ func build_world(run: bool) -> void:
    pedestals.append(pedestal)
   station(Vector3(7.5,0.7,9),"Reroll",-3)
   refresh_shop()
+  fortune=Fortune.new(run_state,seed_value+103)
+  wheel=Wheel.new()
+  world.add_child(wheel)
+  wheel.position=Vector3(-10,0,3)
+  wheel.rotation.y=PI/2.0
+  wheel.set_meta("stage",-4)
+  stations.append(wheel)
+  wheel.rebuild(fortune)
+  wheel.update(fortune)
+  station(Vector3(10,0.7,3),"Cleanser",-5)
+  cleanse_index=0
   for pos in [Vector3(-5,0.1,-5),Vector3(0,0.1,-8),Vector3(5,0.1,-5)]:
    var foe := Enemy.new()
    foe.target = player
@@ -292,6 +311,41 @@ func buy_offer(index: int) -> bool:
  status = "Purchased"
  refresh_shop()
  return true
+func start_spin() -> bool:
+ if ended or fortune==null or not fortune.start():
+  return false
+ wheel.start_animation(fortune)
+ wheel.update(fortune)
+ status="Wheel spinning..."
+ return true
+func apply_effects() -> void:
+ player.speed_multiplier=Effects.speed(run_state)
+ weapon.cadence_multiplier=shop.cadence_multiplier()
+ refresh_shop()
+func advance_wheel(delta: float) -> void:
+ if fortune.pending<0:
+  return
+ var result := fortune.tick(delta)
+ if not result.is_empty():
+  wheel.finish_animation()
+  hp=mini(100,hp+int(result.heal))
+  status=str(result.text)
+  apply_effects()
+ wheel.update(fortune)
+func selected_curse() -> String:
+ var choices := Effects.curse_choices(run_state)
+ if choices.is_empty():
+  return ""
+ cleanse_index=posmod(cleanse_index,choices.size())
+ return choices[cleanse_index]
+func cleanse_selected() -> bool:
+ var id := selected_curse()
+ if id.is_empty() or not Effects.cleanse(run_state,id):
+  status="No curse, insufficient CR, or locked by Lock"
+  return false
+ status="Removed "+str(Effects.CURSES[id][0])
+ apply_effects()
+ return true
 func _physics_process(delta: float) -> void:
  if not is_instance_valid(player) or not player.active or ended:
   return
@@ -300,6 +354,7 @@ func _physics_process(delta: float) -> void:
  crosshair.modulate = Color(1,0.5,0.3) if hit_timer > 0.0 else Color.WHITE
  if in_run:
   elapsed += delta
+  advance_wheel(delta)
   weapon.tick(delta)
   if Input.is_action_just_pressed("reload"):
    weapon.reload()
@@ -311,7 +366,8 @@ func _physics_process(delta: float) -> void:
     if not hit.is_empty() and hit.collider is Enemy:
      if hit.collider.hurt(roundi(float(spec[1])*shop.damage_multiplier())):
       hit_timer = 0.15
-  heading.text = "HP %d | Armor %d | %s %d / %d | CR %d | Enemies %d\nCards: %d damage / %d cadence / Luck +%d" % [hp,armor,spec[0],weapon.magazine,weapon.reserve,run_state.credits,remaining,int(run_state.cards.get("damage",0)),int(run_state.cards.get("cadence",0)),shop.luck()]
+  heading.text = "HP %d | Armor %d | %s %d / %d | CR %d | Enemies %d\nCards: %d damage / %d cadence / Luck %+d" % [hp,armor,spec[0],weapon.magazine,weapon.reserve,run_state.credits,remaining,int(run_state.cards.get("damage",0)),int(run_state.cards.get("cadence",0)),shop.luck()]
+  heading.text += " | Curses %d | Damage x%.2f" % [Effects.total_curses(run_state),Effects.damage(run_state)]
   if weapon.reload_left > 0:
    heading.text += " | Reloading"
  else:
@@ -333,6 +389,29 @@ func _physics_process(delta: float) -> void:
   prompt.text += "\nE: " + shop.describe(-10-stage)
  elif stage == -3:
   prompt.text += "\nE: Reroll — %d CR" % shop.reroll_cost()
+ elif stage == -4:
+  if fortune.pending>=0:
+   prompt.text += "\nSpinning..."
+  elif fortune.spins>=Fortune.MAX_SPINS:
+   prompt.text += "\nNo spins remaining"
+  else:
+   prompt.text += "\nE: Spin — %d CR" % fortune.cost()
+   if fortune.hidden:
+    prompt.text += " | Hidden sectors"
+   else:
+    fortune.refresh()
+    for i in range(Fortune.NAMES.size()):
+     prompt.text += "\n%s: %.1f%%" % [Fortune.NAMES[i],fortune.weights[i]/fortune.total_weight()*100.0]
+ elif stage == -5:
+  if Input.is_action_just_pressed("cycle"):
+   cleanse_index+=1
+  var id := selected_curse()
+  if id.is_empty():
+   prompt.text += "\nNo curses"
+  else:
+   prompt.text += "\nQ: cycle | E: remove %s — %d CR\n%s" % [Effects.CURSES[id][0],Effects.price(run_state,50),Effects.CURSES[id][1]]
+   if id!="lock" and Effects.count(run_state,"lock")>0:
+    prompt.text += "\nRemove Lock first"
  elif stage == -1:
   prompt.text += "\nE: Start test expedition"
  else:
@@ -351,6 +430,11 @@ func _physics_process(delta: float) -> void:
     status = "Shop refreshed"
    else:
     status = "Insufficient credits"
+  elif stage == -4:
+   if not start_spin():
+    status="Spin unavailable"
+  elif stage == -5:
+   cleanse_selected()
   elif stage >= 0:
    research(stage)
 func _unhandled_input(event: InputEvent) -> void:

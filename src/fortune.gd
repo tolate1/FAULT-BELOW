@@ -1,0 +1,95 @@
+extends RefCounted
+const Run = preload("res://src/run_state.gd")
+const Effects = preload("res://src/effects.gd")
+const NAMES = ["Rare card","Curse","80 CR","25 HP","Empty","200 CR","Cleanse","Card"]
+const WEIGHTS = [12.0,18.0,20.0,15.0,20.0,2.0,5.0,8.0]
+const SENSITIVITY = [1.0,-0.65,0.0,0.0,-0.65,1.5,0.5,0.0]
+const DURATION := 3.5
+const MAX_SPINS := 5
+var state: Run
+var rng := RandomNumberGenerator.new()
+var hidden: bool = false
+var spins: int = 0
+var pending: int = -1
+var pending_id: String = ""
+var remaining: float = 0.0
+var weights: Array[float] = []
+var last: String = "Ready"
+func _init(run: Run, seed_value: int) -> void:
+ state = run
+ rng.seed = seed_value
+ hidden = rng.randf()<0.35
+ refresh()
+func refresh() -> void:
+ weights.clear()
+ for i in range(WEIGHTS.size()):
+  weights.append(WEIGHTS[i]*maxf(0.1,1.0+SENSITIVITY[i]*Effects.luck(state)/100.0))
+func total_weight() -> float:
+ var total := 0.0
+ for w in weights:
+  total += w
+ return total
+func center_angle(index: int) -> float:
+ var prior := 0.0
+ for i in range(index):
+  prior += weights[i]
+ return TAU*(prior+weights[index]*0.5)/total_weight()
+func cost() -> int:
+ return Effects.price(state,40+20*spins)
+func start() -> bool:
+ if pending>=0 or spins>=MAX_SPINS or state.credits<cost():
+  return false
+ refresh()
+ state.credits-=cost()
+ spins+=1
+ var draw := rng.randf()*total_weight()
+ pending=weights.size()-1
+ for i in range(weights.size()):
+  draw-=weights[i]
+  if draw<0:
+   pending=i
+   break
+ pending_id=""
+ if pending==1:
+  pending_id=Effects.CURSE_IDS[rng.randi_range(0,Effects.CURSE_IDS.size()-1)]
+ elif pending==7:
+  pending_id=["damage","cadence"][rng.randi_range(0,1)]
+ elif pending==6:
+  var choices := Effects.curse_choices(state)
+  if not choices.is_empty():
+   pending_id=choices[0] # lock always first
+ remaining=DURATION
+ last="Spinning..."
+ return true
+func tick(delta: float) -> Dictionary:
+ if pending<0:
+  return {}
+ remaining=maxf(0.0,remaining-maxf(0.0,delta))
+ if remaining>0:
+  return {}
+ var result := pending
+ var id := pending_id
+ pending=-1
+ pending_id=""
+ var heal := 0
+ last=NAMES[result]
+ match result:
+  0:
+   state.cards["red_deck"]=int(state.cards.get("red_deck",0))+1
+   last="Red deck: +12% damage per curse"
+  1:
+   Effects.add_curse(state,id)
+   last="Curse: "+str(Effects.CURSES[id][0])
+  2: state.credits+=80
+  3: heal=25
+  5: state.credits+=200
+  6:
+   if id.is_empty() or not Effects.cleanse(state,id,true):
+    state.credits+=25
+    last="No eligible curse: +25 CR"
+   else:
+    last="Cleansed "+str(Effects.CURSES[id][0])
+  7:
+   state.cards[id]=int(state.cards.get(id,0))+1
+   last="Card: "+id
+ return {"index":result,"heal":heal,"text":last}

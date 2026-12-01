@@ -35,6 +35,23 @@ func run_test() -> void:
  scene.player.rotation.y = PI
  await process_frame
  await capture("04-shop")
+ scene.player.rotation.y=PI/2.0
+ await process_frame
+ await capture("05-wheel")
+ scene.run_state.credits=300
+ if not scene.start_spin() or scene.start_spin():
+  push_error("Wheel integration failed")
+  quit(1)
+  return
+ scene.advance_wheel(4.0)
+ if scene.fortune.pending!=-1:
+  push_error("Wheel did not settle")
+  quit(1)
+  return
+ scene.player.rotation.y=-PI/2.0
+ await process_frame
+ await capture("06-cleanser")
+ scene.hp=100
  scene.on_damage(12)
  if scene.armor != 17 or scene.hp != 96:
   push_error("Damage resolution failed")
