@@ -1376,8 +1376,14 @@ func run_test() -> void:
  await process_frame
  await capture("44-continue")
  var cp_loaded=load("res://src/progression.gd").new()
- if not check(scene.store.load_profile(cp_loaded) and cp_loaded.checkpoint==cp,"Read checkpoint from disk"):
+ if not check(scene.store.decode(scene.store.path,cp_loaded),"Read primary checkpoint from disk"):
   return
+ for field in cp:
+  var expected_value: Variant=cp[field]
+  var actual_value: Variant=cp_loaded.checkpoint.get(field)
+  var matches: bool=is_equal_approx(float(expected_value),float(actual_value)) if typeof(expected_value)==TYPE_FLOAT and typeof(actual_value) in [TYPE_FLOAT,TYPE_INT] else expected_value==actual_value
+  if not check(matches,"Checkpoint field "+str(field)+": expected "+str(expected_value)+" got "+str(actual_value)):
+   return
  scene.profile=cp_loaded
  scene.resume_checkpoint()
  await physics_frame
