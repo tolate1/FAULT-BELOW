@@ -265,78 +265,78 @@ func _initialize() -> void:
  print("Vertical traversal configurations: ",vertical_signatures.size())
  # Full role/biome/variant collision matrix: all runtime room kinds, including
  # non-arena structures, explore ducts, cover and vertical routes.
- var room_kinds=["start","exit","combat","boss","shop","wheel","cleanser","supply","event","explore"]
+ var matrix_room_kinds=["start","exit","combat","boss","shop","wheel","cleanser","supply","event","explore"]
  var matrix_configs:=0
- for biome in range(1,4):
-  for variant in range(3):
-   for kind in room_kinds:
-    var envelope:=Modules.spec(kind,variant,biome,10)
-    var half: Vector2=envelope.half
-    var parts: Array[Dictionary]=[]
-    for part in Modules.architecture(kind,variant,biome,10):
-     parts.append({"position":part.position,"size":part.size})
-    if kind=="combat":
-     for prop in Modules.cover(variant,biome,10):
-      parts.append({"position":prop.position,"size":prop.size})
-    if kind=="boss":
-     var boss_cover: Array[Vector3]=[]
-     match biome:
-      1: boss_cover.assign([Vector3(-3.1,0.9,-4.8),Vector3(3.1,0.9,4.8)])
-      2: boss_cover.assign([Vector3(-4.8,0.7,-2.8),Vector3(4.8,0.7,2.8),Vector3(-2.8,0.7,4.8)])
-      3: boss_cover.assign([Vector3(-2.8,1.3,-4.9),Vector3(2.8,1.3,4.9)])
-     for cover_pos in boss_cover:
-      var footprint:=Vector2(1.0,1.0) if biome==3 else Vector2(1.25,1.2)
-      parts.append({"position":cover_pos,"size":Vector3(footprint.x,cover_pos.y*2.0,footprint.y)})
-    if kind in ["combat","boss"]:
-     var route: Dictionary=Modules.vertical_route(variant,biome)
-     var route_x: float=route.x
-     var route_start_z: float=route.start_z
-     var route_direction: float=route.direction
-     for stair_index in range(6):
-      var stair_height:=float(stair_index+1)*0.18
-      var stair_z: float=route_start_z+route_direction*(float(stair_index)+0.5)*0.58
-      parts.append({"position":Vector3(route_x,stair_height*0.5,stair_z),"size":Vector3(1.3,stair_height,0.58)})
-     var landing_z: float=route_start_z+route_direction*(6.0*0.58+0.9-0.03)
-     parts.append({"position":Vector3(route_x,0.99,landing_z),"size":Vector3(1.3,0.18,1.8)})
-    if kind=="explore":
-     var duct:=Modules.vent(10)
-     var dx: float=duct.x
-     var dz: float=duct.z
-     var dw: float=duct.width
-     var dh: float=duct.height
-     var dl: float=duct.length
-     parts.append({"position":Vector3(dx,dh+0.12,dz),"size":Vector3(dw+0.3,0.24,dl)})
-     for side in [-1,1]:
-      parts.append({"position":Vector3(dx+float(side)*(dw*0.5+0.075),dh*0.5,dz),"size":Vector3(0.15,dh,dl)})
-     var left:=dx-dw*0.5-0.15
-     var right:=dx+dw*0.5+0.15
-     parts.append({"position":Vector3((duct.start_x+left)*0.5,duct.partition_height*0.5,dz),"size":Vector3(left-duct.start_x,duct.partition_height,0.30)})
-     parts.append({"position":Vector3((duct.end_x+right)*0.5,duct.partition_height*0.5,dz),"size":Vector3(duct.end_x-right,duct.partition_height,0.30)})
-     parts.append({"position":Vector3(dx,(dh+duct.partition_height)*0.5,dz),"size":Vector3(dw+0.3,duct.partition_height-dh,0.30)})
+ for matrix_biome in range(1,4):
+  for matrix_variant in range(3):
+   for matrix_kind in matrix_room_kinds:
+    var matrix_envelope:=Modules.spec(matrix_kind,matrix_variant,matrix_biome,10)
+    var matrix_half: Vector2=matrix_envelope.half
+    var matrix_parts: Array[Dictionary]=[]
+    for matrix_arch_part in Modules.architecture(matrix_kind,matrix_variant,matrix_biome,10):
+     matrix_parts.append({"position":matrix_arch_part.position,"size":matrix_arch_part.size})
+    if matrix_kind=="combat":
+     for matrix_cover_part in Modules.cover(matrix_variant,matrix_biome,10):
+      matrix_parts.append({"position":matrix_cover_part.position,"size":matrix_cover_part.size})
+    if matrix_kind=="boss":
+     var matrix_boss_cover: Array[Vector3]=[]
+     match matrix_biome:
+      1: matrix_boss_cover.assign([Vector3(-3.1,0.9,-4.8),Vector3(3.1,0.9,4.8)])
+      2: matrix_boss_cover.assign([Vector3(-4.8,0.7,-2.8),Vector3(4.8,0.7,2.8),Vector3(-2.8,0.7,4.8)])
+      3: matrix_boss_cover.assign([Vector3(-2.8,1.3,-4.9),Vector3(2.8,1.3,4.9)])
+     for matrix_cover_pos in matrix_boss_cover:
+      var matrix_footprint:=Vector2(1.0,1.0) if matrix_biome==3 else Vector2(1.25,1.2)
+      matrix_parts.append({"position":matrix_cover_pos,"size":Vector3(matrix_footprint.x,matrix_cover_pos.y*2.0,matrix_footprint.y)})
+    if matrix_kind in ["combat","boss"]:
+     var matrix_route: Dictionary=Modules.vertical_route(matrix_variant,matrix_biome)
+     var matrix_route_x: float=matrix_route.x
+     var matrix_route_start_z: float=matrix_route.start_z
+     var matrix_route_direction: float=matrix_route.direction
+     for matrix_stair_index in range(6):
+      var matrix_stair_height:=float(matrix_stair_index+1)*0.18
+      var matrix_stair_z: float=matrix_route_start_z+matrix_route_direction*(float(matrix_stair_index)+0.5)*0.58
+      matrix_parts.append({"position":Vector3(matrix_route_x,matrix_stair_height*0.5,matrix_stair_z),"size":Vector3(1.3,matrix_stair_height,0.58)})
+     var matrix_landing_z: float=matrix_route_start_z+matrix_route_direction*(6.0*0.58+0.9-0.03)
+     matrix_parts.append({"position":Vector3(matrix_route_x,0.99,matrix_landing_z),"size":Vector3(1.3,0.18,1.8)})
+    if matrix_kind=="explore":
+     var matrix_duct:=Modules.vent(10)
+     var matrix_dx: float=matrix_duct.x
+     var matrix_dz: float=matrix_duct.z
+     var matrix_dw: float=matrix_duct.width
+     var matrix_dh: float=matrix_duct.height
+     var matrix_dl: float=matrix_duct.length
+     matrix_parts.append({"position":Vector3(matrix_dx,matrix_dh+0.12,matrix_dz),"size":Vector3(matrix_dw+0.3,0.24,matrix_dl)})
+     for matrix_side in [-1,1]:
+      matrix_parts.append({"position":Vector3(matrix_dx+float(matrix_side)*(matrix_dw*0.5+0.075),matrix_dh*0.5,matrix_dz),"size":Vector3(0.15,matrix_dh,matrix_dl)})
+     var matrix_left:=matrix_dx-matrix_dw*0.5-0.15
+     var matrix_right:=matrix_dx+matrix_dw*0.5+0.15
+     matrix_parts.append({"position":Vector3((matrix_duct.start_x+matrix_left)*0.5,matrix_duct.partition_height*0.5,matrix_dz),"size":Vector3(matrix_left-matrix_duct.start_x,matrix_duct.partition_height,0.30)})
+     matrix_parts.append({"position":Vector3((matrix_duct.end_x+matrix_right)*0.5,matrix_duct.partition_height*0.5,matrix_dz),"size":Vector3(matrix_duct.end_x-matrix_right,matrix_duct.partition_height,0.30)})
+     matrix_parts.append({"position":Vector3(matrix_dx,(matrix_dh+matrix_duct.partition_height)*0.5,matrix_dz),"size":Vector3(matrix_dw+0.3,matrix_duct.partition_height-matrix_dh,0.30)})
      # The sealed reserve has a physical shell and a key-gated entrance.
-     parts.append({"position":Vector3(3,1.45,-4.65),"size":Vector3(0.3,2.9,3.7)})
-     parts.append({"position":Vector3(6,1.45,-4.65),"size":Vector3(0.3,2.9,3.7)})
-     parts.append({"position":Vector3(4.5,1.45,-6.5),"size":Vector3(3.3,2.9,0.3)})
-     parts.append({"position":Vector3(4.5,3.0,-4.65),"size":Vector3(3.3,0.2,3.7)})
-     parts.append({"position":Vector3(4.5,1.45,-2.8),"size":Vector3(3.0,2.9,0.25)})
-    var blockers: Array=[]
-    for part in parts:
-     var pos: Vector3=part.position
-     var size: Vector3=part.size
-     var base_height:=pos.y-size.y*0.5
-     check(size.x>0.0 and size.y>0.0 and size.z>0.0,"Positive room collider dimensions")
-     check(base_height>=-0.02 and pos.y+size.y*0.5<envelope.height-0.15,"Room collider floor/ceiling clearance: "+kind)
-     check(absf(pos.x)+size.x*0.5<half.x-0.15 and absf(pos.z)+size.z*0.5<half.y-0.15,"Room collider inside module envelope: "+kind)
-     if base_height<1.8:
-      blockers.append(Rect2(Vector2(pos.x,pos.z)-Vector2(size.x,size.z)*0.5,Vector2(size.x,size.z)))
+     matrix_parts.append({"position":Vector3(3,1.45,-4.65),"size":Vector3(0.3,2.9,3.7)})
+     matrix_parts.append({"position":Vector3(6,1.45,-4.65),"size":Vector3(0.3,2.9,3.7)})
+     matrix_parts.append({"position":Vector3(4.5,1.45,-6.5),"size":Vector3(3.3,2.9,0.3)})
+     matrix_parts.append({"position":Vector3(4.5,3.0,-4.65),"size":Vector3(3.3,0.2,3.7)})
+     matrix_parts.append({"position":Vector3(4.5,1.45,-2.8),"size":Vector3(3.0,2.9,0.25)})
+    var matrix_blockers: Array=[]
+    for matrix_part in matrix_parts:
+     var matrix_pos: Vector3=matrix_part.position
+     var matrix_size: Vector3=matrix_part.size
+     var matrix_base_height:=matrix_pos.y-matrix_size.y*0.5
+     check(matrix_size.x>0.0 and matrix_size.y>0.0 and matrix_size.z>0.0,"Positive room collider dimensions")
+     check(matrix_base_height>=-0.02 and matrix_pos.y+matrix_size.y*0.5<matrix_envelope.height-0.15,"Room collider floor/ceiling clearance: "+matrix_kind)
+     check(absf(matrix_pos.x)+matrix_size.x*0.5<matrix_half.x-0.15 and absf(matrix_pos.z)+matrix_size.z*0.5<matrix_half.y-0.15,"Room collider inside module envelope: "+matrix_kind)
+     if matrix_base_height<1.8:
+      matrix_blockers.append(Rect2(Vector2(matrix_pos.x,matrix_pos.z)-Vector2(matrix_size.x,matrix_size.z)*0.5,Vector2(matrix_size.x,matrix_size.z)))
     # Small corner joins are allowed; substantial 3D collision volumes are not.
-    for part_index in range(parts.size()):
-     for other_index in range(part_index+1,parts.size()):
-      var volume:=overlap_volume(parts[part_index],parts[other_index])
-      check(volume<=0.25,"Nontrivial module collider overlap: "+kind+" biome="+str(biome)+" variant="+str(variant)+" volume="+str(volume))
-    var nav:=Navigation.new(Vector3.ZERO,blockers,half)
-    for approach in [Vector2i(-5,0),Vector2i(5,0),Vector2i(0,-5),Vector2i(0,5)]:
-     check(nav.valid(approach) and not nav.route(Vector3(approach.x,0,approach.y),Vector3.ZERO).is_empty(),"Room role door approach remains navigable: "+kind)
+    for matrix_part_index in range(matrix_parts.size()):
+     for matrix_other_index in range(matrix_part_index+1,matrix_parts.size()):
+      var matrix_volume:=overlap_volume(matrix_parts[matrix_part_index],matrix_parts[matrix_other_index])
+      check(matrix_volume<=0.25,"Nontrivial module collider overlap: "+matrix_kind+" biome="+str(matrix_biome)+" variant="+str(matrix_variant)+" volume="+str(matrix_volume))
+    var matrix_nav:=Navigation.new(Vector3.ZERO,matrix_blockers,matrix_half)
+    for matrix_approach in [Vector2i(-5,0),Vector2i(5,0),Vector2i(0,-5),Vector2i(0,5)]:
+     check(matrix_nav.valid(matrix_approach) and not matrix_nav.route(Vector3(matrix_approach.x,0,matrix_approach.y),Vector3.ZERO).is_empty(),"Room role door approach remains navigable: "+matrix_kind)
     matrix_configs+=1
  check(matrix_configs==90,"90 room-role/biome/variant physical matrix configurations")
  print("Room physics matrix: ",matrix_configs," configurations")
