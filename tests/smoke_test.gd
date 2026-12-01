@@ -82,10 +82,14 @@ func kill_rooms(scene: Node) -> bool:
    boss_count+=1
    if not await defeat_guardian(scene,node):
     return false
+ await process_frame
  await physics_frame
- if not check(boss_count==1 and scene.cleared.has(3) and scene.remaining==0 and scene.exit_gate.position.y>4.0,"Boss completion and physical exit opens"):
+ await process_frame
+ if not check(boss_count==1 and scene.cleared.has(3) and scene.remaining==0,"Boss completion: count=%d cleared=%s remaining=%d"%[boss_count,str(scene.cleared),scene.remaining]):
   return false
- return await corridor_checks(scene,true)
+ if not check(is_instance_valid(scene.exit_gate) and scene.exit_gate.position.y>4.0,"Physical exit opens after deferred update: "+str(scene.exit_gate.position)):
+  return false
+ return corridor_checks(scene,true)
 func defeat_guardian(scene: Node,foe: Enemy) -> bool:
  foe.set_physics_process(false)
  foe.hurt(100000)
