@@ -1923,6 +1923,62 @@ func run_test() -> void:
  await physics_frame
  if not check(scene.course_step==0 and scene.course_best==best_time,"Course abort outside lane"):
   return
+ # Vertical training: mount with E, climb with W, dismount onto deck, descend with S.
+ if not check(not scene.player.attach_ladder(scene.practice_ladder),"Cannot mount ladder from a remote location"):
+  return
+ scene.player.position=scene.practice_ladder.to_global(Vector3(0,0.10,0.9))
+ scene.player.velocity=Vector3.ZERO
+ for frame in range(10): await physics_frame
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
+ if not check(scene.player.ladder==scene.practice_ladder,"Ladder mounts through E"):
+  return
+ Input.action_press("forward")
+ for frame in range(85):
+  await physics_frame
+  if not is_instance_valid(scene.player.ladder): break
+ Input.action_release("forward")
+ for frame in range(12): await physics_frame
+ if not check(not is_instance_valid(scene.player.ladder) and scene.player.is_on_floor() and absf(scene.player.position.y-scene.practice_ladder.height)<0.15 and scene.practice_ladder.to_local(scene.player.position).z<0,"Climb exits on elevated deck: "+str(scene.player.position)):
+  return
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
+ if not check(scene.player.ladder==scene.practice_ladder,"Top ladder mounting"):
+  return
+ Input.action_press("back")
+ for frame in range(85):
+  await physics_frame
+  if not is_instance_valid(scene.player.ladder): break
+ Input.action_release("back")
+ for frame in range(12): await physics_frame
+ if not check(not is_instance_valid(scene.player.ladder) and scene.player.position.y<0.15 and scene.player.is_on_floor(),"Ladder descent returns to ground"):
+  return
+ # Shuttle: position above the deck once, then let the actual physics body carry the player.
+ var shuttle=scene.practice_platform
+ scene.player.position=shuttle.position+Vector3.UP*0.42
+ scene.player.velocity=Vector3.ZERO
+ for frame in range(15): await physics_frame
+ var riding_from: Vector3=scene.player.position
+ var shuttle_from: Vector3=shuttle.position
+ var relative_from: Vector3=riding_from-shuttle_from
+ if not check(scene.player.is_on_floor() and relative_from.y>0.1 and relative_from.y<0.3,"Player stands on physical shuttle: "+str(relative_from)):
+  return
+ for frame in range(65): await physics_frame
+ var relative_after: Vector3=scene.player.position-shuttle.position
+ if not check(scene.player.is_on_floor() and riding_from.distance_to(scene.player.position)>0.4 and relative_from.distance_to(relative_after)<0.55,"Moving platform carries player: "+str(relative_after)):
+  return
+ scene.set_paused(true)
+ var paused_platform: Vector3=shuttle.position
+ for frame in range(15): await physics_frame
+ if not check(shuttle.position.is_equal_approx(paused_platform),"Platform motion stops on pause"):
+  return
+ scene.set_paused(false)
  scene.player.position=Vector3(0,-13,0)
  scene.player.velocity=Vector3(0,-20,0)
  if not check(scene.handle_out_of_bounds() and scene.player.position.y>0 and scene.player.velocity==Vector3.ZERO and scene.course_best==best_time,"Practice fall recovers without losing best time"):
