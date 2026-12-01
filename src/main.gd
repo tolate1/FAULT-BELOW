@@ -2459,9 +2459,29 @@ func cleanse_selected() -> bool:
  status="Removed "+str(Effects.CURSES[id][0])
  apply_effects()
  return true
+func handle_out_of_bounds() -> bool:
+ if not is_instance_valid(player) or ended or player.global_position.y>=-12.0:
+  return false
+ if in_run:
+  # No free teleport past room gates or recovery of an inaccessible run.
+  hp=0
+  ended=true
+  call_deferred("finish_run",false,"fall")
+ else:
+  player.global_position=Vector3(0,0.12,3)
+  player.velocity=Vector3.ZERO
+  player.recoil_offset=0.0
+  player.camera.rotation.x=player.pitch
+  if practice_mode and course_step in [1,2,3,4]:
+   course_step=0
+   course_time=0.0
+  status="Returned to safe spawn"
+ return true
+
 func _physics_process(delta: float) -> void:
  if paused or not is_instance_valid(player) or not player.active or ended:
   return
+ if handle_out_of_bounds(): return
  confirmation_left=maxf(0.0,confirmation_left-delta)
  if confirmation_left<=0:
   clear_confirmation()
