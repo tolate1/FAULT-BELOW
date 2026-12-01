@@ -7,6 +7,7 @@ const STAGES = [
 ]
 const COSTS = [50, 90, 140, 220]
 var xp: int = 0
+var selected_class: String="operator"
 var unlocked: Array[String] = ["p9"]
 func level(stage: int) -> int:
  if stage < 0 or stage >= STAGES.size():

@@ -1,5 +1,6 @@
 extends RefCounted
 const Progression = preload("res://src/progression.gd")
+const Classes=preload("res://src/classes.gd")
 const PATH := "user://profile.cfg"
 var path: String = PATH
 var error: String = ""
@@ -20,6 +21,10 @@ func decode(file: String, profile: Progression) -> bool:
  for i in range(ids.size()):
   if ids[i] != ordered[i]:
    return false
+ var chosen: Variant=cfg.get_value("profile","selected_class","operator")
+ if typeof(chosen)!=TYPE_STRING or not Classes.available(chosen):
+  return false
+ profile.selected_class=chosen
  profile.xp = points
  profile.unlocked.assign(ids)
  return true
@@ -35,6 +40,7 @@ func save_profile(profile: Progression) -> bool:
  var cfg := ConfigFile.new()
  cfg.set_value("profile","version",1)
  cfg.set_value("profile","xp",profile.xp)
+ cfg.set_value("profile","selected_class",profile.selected_class)
  cfg.set_value("profile","unlocked",profile.unlocked)
  var temp := path + ".tmp"
  if cfg.save(temp) != OK:

@@ -107,6 +107,7 @@ func run_test() -> void:
   var path: String=ProjectSettings.globalize_path(scene.store.path+suffix)
   if FileAccess.file_exists(path):
    DirAccess.remove_absolute(path)
+ scene.profile.selected_class="operator"
  scene.profile.xp=0
  scene.profile.unlocked.assign(["p9","compact_smg"])
  scene.can_save=true
@@ -114,7 +115,7 @@ func run_test() -> void:
  scene.build_world(false)
  await physics_frame
  await capture("02-hub")
- if not check(scene.stations.size()==5,"Hub failed"):
+ if not check(scene.stations.size()==6,"Hub failed"):
   return
  scene.build_world(true,42)
  await physics_frame
@@ -255,7 +256,74 @@ func run_test() -> void:
  guard.resolve_attack()
  if not check(scene.hp==86,"Locked aim dodge"):
   return
- scene.show_menu()
+ scene.build_world(false)
+ if not check(scene.select_class("medic") and not scene.select_class("phantom"),"Class select / locked"):
+  return
+ var saved=load("res://src/progression.gd").new()
+ if not check(scene.store.load_profile(saved) and saved.selected_class=="medic","Class persistence"):
+  return
+ await go_hub_terminal(scene)
+ await capture("12-character-terminal")
+ scene.build_world(true,42)
+ await physics_frame
+ if not check(scene.hp==110 and scene.armor==10 and not scene.select_class("operator"),"Medic base / run locked"):
+  return
+ scene.hp=50
+ Input.action_press("ability")
+ await physics_frame
  await process_frame
- print("Scene smoke passed: three sectors, caches, input fire/reload and ranged dodge")
+ Input.action_release("ability")
+ await physics_frame
+ if not check(scene.hp==94 and scene.ability.cooldown>0 and not scene.activate_ability(),"Medic Q / cooldown"):
+  return
+ Input.action_press("grenade")
+ await physics_frame
+ await process_frame
+ Input.action_release("grenade")
+ await physics_frame
+ if not check(scene.ability.grenades==1 and scene.has_live_grenade(),"G grenade"):
+  return
+ await capture("13-ability-hud")
+ scene.build_world(false)
+ if not check(scene.select_class("engineer"),"Engineer select"):
+  return
+ scene.build_world(true,42)
+ await physics_frame
+ if not check(scene.hp==90 and scene.armor==40 and is_equal_approx(scene.stats.technology,1.2),"Engineer base"):
+  return
+ if not check(scene.activate_ability(),"Turret deployment"):
+  return
+ var count:=0
+ for node in scene.world.get_children():
+  if node is preload("res://src/combat_device.gd"):
+   count+=1
+ if not check(count==1 and not scene.activate_ability(),"One turret"):
+  return
+ scene.build_world(false)
+ if not check(scene.select_class("operator"),"Operator select"):
+  return
+ scene.build_world(true,42)
+ await physics_frame
+ if not check(scene.activate_ability() and is_equal_approx(scene.weapon.cadence_multiplier,1.35),"Operator overdrive"):
+  return
+ scene.ability.tick(6.0)
+ scene.apply_effects()
+ if not check(is_equal_approx(scene.weapon.cadence_multiplier,1.0) and scene.ability.cooldown>0,"Overdrive expiration"):
+  return
+ scene.show_menu()
+ for suffix in ["",".bak",".tmp"]:
+  var path: String=ProjectSettings.globalize_path(scene.store.path+suffix)
+  if FileAccess.file_exists(path):
+   DirAccess.remove_absolute(path)
+ await process_frame
+ print("Scene smoke passed: three sectors, combat, class save, Q/G, turret and overdrive")
  quit()
+
+func go_hub_terminal(scene: Node) -> void:
+ scene.player.position=Vector3(7,0.1,3)
+ scene.player.rotation.y=0
+ scene.player.pitch=-0.25
+ scene.player.camera.rotation.x=-0.25
+ await physics_frame
+ await physics_frame
+ await process_frame

@@ -13,6 +13,16 @@ const Wheel = preload("res://src/wheel.gd")
 const Layout = preload("res://src/floor_layout.gd")
 const FloorMap = preload("res://src/floor_map.gd")
 const Cache=preload("res://src/reward_cache.gd")
+const Classes=preload("res://src/classes.gd")
+const Stats=preload("res://src/combat_stats.gd")
+const Ability=preload("res://src/ability_state.gd")
+const Device=preload("res://src/combat_device.gd")
+const Grenade=preload("res://src/grenade.gd")
+var ability: Ability=Ability.new()
+var class_index: int=0
+var stats: Dictionary={}
+var shield: int=0
+var max_hp: int=100
 var caches: Dictionary={}
 var shots_fired: int=0
 var shots_hit: int=0
@@ -60,7 +70,7 @@ var hit_timer: float = 0.0
 var gates: Dictionary = {}
 func _ready() -> void:
  can_save = store.load_profile(profile)
- for pair in [["left",KEY_A],["right",KEY_D],["forward",KEY_W],["back",KEY_S],["sprint",KEY_SHIFT],["jump",KEY_SPACE],["interact",KEY_E],["reload",KEY_R],["cycle",KEY_Q],["map",KEY_M]]:
+ for pair in [["left",KEY_A],["right",KEY_D],["forward",KEY_W],["back",KEY_S],["sprint",KEY_SHIFT],["jump",KEY_SPACE],["interact",KEY_E],["reload",KEY_R],["cycle",KEY_T],["ability",KEY_Q],["grenade",KEY_G],["map",KEY_M]]:
   var action: String = pair[0]
   if not InputMap.has_action(action):
    InputMap.add_action(action)
@@ -121,7 +131,7 @@ func show_menu() -> void:
  Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
  var panel := make_ui()
  var title := Label.new()
- title.text = "FAULT BELOW | Combat expansion 0.1.6"
+ title.text = "FAULT BELOW | Characters 0.1.7"
  title.add_theme_font_size_override("font_size",32)
  panel.add_child(title)
  var info := Label.new()
@@ -175,6 +185,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false) ->
  if keep:
   sector+=1
   run_state=previous_run
+  ability.leave_sector()
  else:
   sector=1 if run else 0
   completed_sectors=0
@@ -183,8 +194,12 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false) ->
   kills=0
   shots_fired=0
   shots_hit=0
-  hp=100
-  armor=25
+  ability=Ability.new(profile.selected_class)
+  var base: Array=Classes.spec(ability.class_id)
+  max_hp=int(base[1])
+  hp=max_hp
+  armor=int(base[2])
+  shield=0
   weapon=Weapon.new()
  world = Node3D.new()
  add_child(world)
@@ -257,6 +272,8 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false) ->
    gates[i] = box_at(Vector3(x,1.5,-5.7),Vector3(4.0,3,0.3),Color(0.44,0.49,0.46))
    update_gate(i)
   station(Vector3(0,0.7,0),"Test expedition",-1)
+  station(Vector3(7,0.7,1),"Character terminal",-8)
+  class_index=Classes.IDS.find(profile.selected_class)
  var panel := make_ui()
  heading = Label.new()
  panel.add_child(heading)
@@ -395,7 +412,7 @@ func on_kill(room_id: int) -> void:
   return
  kills += 1
  run_state.credits += Effects.kill_credits(run_state,15)
- hp=mini(100,hp+Effects.kill_heal(run_state))
+ heal(Effects.kill_heal(run_state))
  remaining -= 1
  room_enemies[room_id]=int(room_enemies[room_id])-1
  if room_enemies[room_id]==0:
@@ -429,7 +446,7 @@ func claim_cache(cache: Cache) -> bool:
  var result:=cache.claim(run_state)
  if result.is_empty():
   return false
- hp=mini(100,hp+int(result.heal))
+ heal(int(result.heal))
  weapon.reserve+=int(result.ammo)
  status=str(result.text)
  apply_effects()
@@ -437,17 +454,20 @@ func claim_cache(cache: Cache) -> bool:
 func on_damage(amount: int) -> void:
  if ended:
   return
- var absorbed := mini(armor,int(ceil(amount*0.6)))
- armor -= absorbed
- hp = maxi(0,hp-(amount-absorbed))
+ if amount<=0:
+  return
+ var result:=Stats.absorb(amount,shield,armor,float(stats.get("resistance",0.0)))
+ shield=int(result.shield)
+ armor=int(result.armor)
+ hp=maxi(0,hp-int(result.hp_loss))
  if hp == 0:
   ended = true
   call_deferred("finish_run",false)
 func request_exit() -> bool:
  if not in_run or ended or remaining!=0 or not cleared.has(3):
   return false
- if fortune.pending>=0:
-  status="Wait for wheel to settle before leaving"
+ if fortune.pending>=0 or has_live_grenade():
+  status="Wait for pending roulette or grenade"
   return false
  if completed_sectors>=sector:
   return false
@@ -515,10 +535,8 @@ func buy_offer(index: int) -> bool:
   return false
  if weapon.id != run_state.weapon:
   weapon.equip(run_state.weapon)
- weapon.cadence_multiplier = shop.cadence_multiplier()
- weapon.reload_multiplier=Effects.reload_speed(run_state)
+ apply_effects()
  status = "Purchased"
- refresh_shop()
  return true
 func start_spin() -> bool:
  if ended or fortune==null or not fortune.start():
@@ -528,17 +546,84 @@ func start_spin() -> bool:
  status="Wheel spinning..."
  return true
 func apply_effects() -> void:
- player.speed_multiplier=Effects.speed(run_state)
- weapon.cadence_multiplier=shop.cadence_multiplier()
- weapon.reload_multiplier=Effects.reload_speed(run_state)
+ stats=Stats.snapshot(ability.class_id,run_state,ability.active_left>0)
+ max_hp=int(stats.max_hp)
+ player.walk_speed=float(stats.walk)
+ player.sprint_multiplier=float(stats.sprint)
+ player.speed_multiplier=float(stats.move)
+ weapon.cadence_multiplier=float(stats.cadence)
+ weapon.reload_multiplier=float(stats.reload)
  refresh_shop()
+func heal(amount: int) -> void:
+ if amount>0:
+  hp=mini(max_hp,hp+roundi(amount*float(stats.get("healing",1.0))))
+func select_class(id: String) -> bool:
+ if in_run or not can_save or not Classes.available(id):
+  return false
+ var old:=profile.selected_class
+ profile.selected_class=id
+ if not store.save_profile(profile):
+  profile.selected_class=old
+  return false
+ status="Selected "+str(Classes.spec(id)[0])
+ return true
+func activate_ability() -> bool:
+ if not in_run or ended or not ability.can_activate():
+  return false
+ if ability.class_id=="medic" and hp>=max_hp:
+  status="Already at full HP"
+  return false
+ if ability.class_id=="engineer":
+  var pos:=player.global_position-player.global_transform.basis.z*1.2
+  var check:=PhysicsRayQueryParameters3D.create(player.global_position+Vector3.UP*0.5,pos+Vector3.UP*0.5)
+  check.exclude=[player.get_rid()]
+  if not player.get_world_3d().direct_space_state.intersect_ray(check).is_empty() or layout.room_at(pos)<0:
+   status="No valid turret placement"
+   return false
+  var device:=Device.new()
+  device.owner_body=player
+  device.technology=float(stats.technology)
+  world.add_child(device)
+  device.global_position=pos
+ if not ability.activate():
+  return false
+ if ability.class_id=="medic":
+  heal(35)
+ apply_effects()
+ status="Ability: "+str(Classes.spec(ability.class_id)[0])
+ return true
+func has_live_grenade() -> bool:
+ for node in world.get_children():
+  if node is Grenade and not node.spent:
+   return true
+ return false
+func throw_grenade() -> bool:
+ if not in_run or ended or ability.grenades<=0:
+  return false
+ var origin:=player.camera.global_position
+ var dir: Vector3=-player.camera.global_transform.basis.z
+ var query:=PhysicsRayQueryParameters3D.create(origin,origin+dir*0.55)
+ query.exclude=[player.get_rid()]
+ if not player.get_world_3d().direct_space_state.intersect_ray(query).is_empty():
+  status="Throw blocked"
+  return false
+ if not ability.spend_grenade():
+  return false
+ var grenade:=Grenade.new()
+ grenade.owner_body=player
+ grenade.technology=float(stats.technology)
+ world.add_child(grenade)
+ grenade.global_position=origin+dir*0.55
+ grenade.velocity=dir*9.0+Vector3.UP*2.0
+ status="Grenade thrown"
+ return true
 func advance_wheel(delta: float) -> void:
  if fortune.pending<0:
   return
  var result := fortune.tick(delta)
  if not result.is_empty():
   wheel.finish_animation()
-  hp=mini(100,hp+int(result.heal))
+  heal(int(result.heal))
   status=str(result.text)
   apply_effects()
  wheel.update(fortune)
@@ -571,6 +656,12 @@ func _physics_process(delta: float) -> void:
   floor_map.position=Vector2(get_viewport().get_visible_rect().size.x-(314 if floor_map.expanded else 190),16)
   floor_map.queue_redraw()
   advance_wheel(delta)
+  if ability.tick(delta):
+   apply_effects()
+  if Input.is_action_just_pressed("ability"):
+   activate_ability()
+  if Input.is_action_just_pressed("grenade"):
+   throw_grenade()
   weapon.tick(delta)
   if Input.is_action_just_pressed("reload"):
    weapon.reload()
@@ -582,19 +673,20 @@ func _physics_process(delta: float) -> void:
    for pellet in range(int(spec[7])):
     var hit := ray(80.0,float(spec[8]))
     if not hit.is_empty() and hit.collider is Enemy:
-     if hit.collider.hurt(roundi(float(spec[1])*shop.damage_multiplier())):
+     if hit.collider.hurt(roundi(float(spec[1])*float(stats.damage))):
       hit_timer = 0.15
       hit_shot=true
    if hit_shot:
     shots_hit+=1
   heading.text = "HP %d | Armor %d | %s %d / %d | CR %d | Enemies %d\nCards: %d damage / %d cadence / Luck %+d" % [hp,armor,spec[0],weapon.magazine,weapon.reserve,run_state.credits,remaining,int(run_state.cards.get("damage",0)),int(run_state.cards.get("cadence",0)),shop.luck()]
   heading.text += " | Curses %d | Damage x%.2f" % [Effects.total_curses(run_state),Effects.damage(run_state)]
+  heading.text+="\n%s | HP max %d | Shield %d | Q: %s | G: %d | Tech x%.2f" % [Classes.spec(ability.class_id)[0],max_hp,shield,("Active %.1fs"%ability.active_left if ability.active_left>0 else ("%.1fs"%ability.cooldown if ability.cooldown>0 else "Ready")),ability.grenades,float(stats.technology)]
   if weapon.reload_left > 0:
    heading.text += " | Reloading"
   heading.text+="\nSector %d/%d | Seed %d | %s" % [sector,SECTORS,run_seed,"Find exit" if cleared.has(3) else ("Defeat guardian" if cleared.has(1) and cleared.has(2) else "Clear two combat rooms")]
  else:
-  heading.text = "HUB | XP %d | Blueprints %d" % [profile.xp,profile.unlocked.size()]
- prompt.text = "WASD / Space / Shift / E / Esc" + (" / LMB / R" if in_run else "") + "\n" + status
+  heading.text = "HUB | XP %d | Blueprints %d | Class: %s" % [profile.xp,profile.unlocked.size(),Classes.spec(profile.selected_class)[0]]
+ prompt.text = "WASD / Space / Shift / E / Esc" + (" / LMB / R / Q / G" if in_run else "") + "\n" + status
  var target := ray(2.5)
  if target.is_empty() or not target.collider in stations:
   return
@@ -631,9 +723,15 @@ func _physics_process(delta: float) -> void:
   if id.is_empty():
    prompt.text += "\nNo curses"
   else:
-   prompt.text += "\nQ: cycle | E: remove %s — %d CR\n%s" % [Effects.CURSES[id][0],Effects.price(run_state,50),Effects.CURSES[id][1]]
+   prompt.text += "\nT: cycle | E: remove %s — %d CR\n%s" % [Effects.CURSES[id][0],Effects.price(run_state,50),Effects.CURSES[id][1]]
    if id!="lock" and Effects.count(run_state,"lock")>0:
     prompt.text += "\nRemove Lock first"
+ elif stage == -8:
+  if Input.is_action_just_pressed("cycle"):
+   class_index=posmod(class_index+1,Classes.IDS.size())
+  var id: String=Classes.IDS[class_index]
+  var c: Array=Classes.spec(id)
+  prompt.text+="\nT: browse | %s %s\nHP %d / Armor %d / Speed %.1f\n%s | %s\n%s" % [c[0],"SELECTED" if id==profile.selected_class else "",c[1],c[2],c[3],c[6],c[7],"E: Select" if Classes.available(id) else "Locked — not implemented yet"]
  elif stage == -7:
   prompt.text += "\nReward cache empty" if item.claimed else "\nE: Open reward cache"
  elif stage == -6:
@@ -660,12 +758,15 @@ func _physics_process(delta: float) -> void:
     status="Spin unavailable"
   elif stage == -5:
    cleanse_selected()
+  elif stage == -8:
+   if not select_class(Classes.IDS[class_index]):
+    status="Class unavailable or save failed"
   elif stage == -7:
    claim_cache(item as Cache)
   elif stage == -6:
    if not supply_used:
     supply_used=true
-    hp=mini(100,hp+30)
+    heal(30)
     weapon.reserve+=36
     status="Supplies received"
   elif stage >= 0:
