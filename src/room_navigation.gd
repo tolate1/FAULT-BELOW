@@ -5,26 +5,29 @@ const HALF:=6
 const DIRS=[Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1)]
 var blocked: Dictionary={}
 var center: Vector3
-func _init(origin: Vector3,obstacles: Array=[]) -> void:
+var bounds: Vector2i=Vector2i(HALF,HALF)
+func _init(origin: Vector3,obstacles: Array=[],room_half: Vector2=Vector2(7,7)) -> void:
  center=origin
- for x in range(-HALF,HALF+1):
-  for z in range(-HALF,HALF+1):
+ # Retain a full metre of clearance from each enclosing wall.
+ bounds=Vector2i(clampi(floori(room_half.x-1.0),1,16),clampi(floori(room_half.y-1.0),1,16))
+ for x in range(-bounds.x,bounds.x+1):
+  for z in range(-bounds.y,bounds.y+1):
    var cell:=Vector2i(x,z)
    for rect in obstacles:
     if rect.grow(0.78).has_point(Vector2(x,z)):
      blocked[cell]=true
      break
 func valid(cell: Vector2i) -> bool:
- return absi(cell.x)<=HALF and absi(cell.y)<=HALF and not blocked.has(cell)
+ return absi(cell.x)<=bounds.x and absi(cell.y)<=bounds.y and not blocked.has(cell)
 func nearest(pos: Vector3) -> Vector2i:
  var local:=pos-center
- var cell:=Vector2i(clampi(roundi(local.x),-HALF,HALF),clampi(roundi(local.z),-HALF,HALF))
+ var cell:=Vector2i(clampi(roundi(local.x),-bounds.x,bounds.x),clampi(roundi(local.z),-bounds.y,bounds.y))
  if valid(cell):
   return cell
  var best:=Vector2i.ZERO
  var distance:=INF
- for x in range(-HALF,HALF+1):
-  for z in range(-HALF,HALF+1):
+ for x in range(-bounds.x,bounds.x+1):
+  for z in range(-bounds.y,bounds.y+1):
    var candidate:=Vector2i(x,z)
    if valid(candidate) and Vector2(candidate).distance_squared_to(Vector2(local.x,local.z))<distance:
     best=candidate
