@@ -10,11 +10,13 @@ func check(ok: bool,msg: String) -> void:
   push_error(msg)
 func _initialize() -> void:
  var bus:=Events.new()
- bus.delivered.connect(func(event: Dictionary): bus.publish("hit",{"amount":1}))
+ var listener:=func(_event: Dictionary): bus.publish("hit",{"amount":1})
+ bus.delivered.connect(listener)
  var root_id:=bus.publish("shot")
  check(bus.history.size()==Events.MAX_DEPTH+1 and bus.dropped==1,"Recursive event depth bounded")
  for event in bus.history:
   check(event.chain==root_id,"Chain ID stable")
+ bus.delivered.disconnect(listener)
  var r:=Run.new()
  r.events.publish("hit",{"source":"weapon","amount":100})
  r.events.publish("hit",{"source":"unattributed","amount":9999})
