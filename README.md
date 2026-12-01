@@ -44,4 +44,4 @@ Versioned variable room dimensions and ceilings, adaptive corridors, optional el
 
 Biomes now have different physical combat cover, open-air forest combat/exploration and lower enemy detection range, technical tunnels with telegraphed electrical hazards. Final art and additional authored modules remain.
 
-Geometry v6 adds a deterministic optional loop between adjacent pre-boss side rooms. Existing rooms and mandatory gates are unchanged; v1–5 remain supported. New CI PENDING (46666310007).
+Geometry v6 adds a deterministic optional loop between adjacent pre-boss side rooms. Existing rooms and mandatory gates are unchanged; v1–5 remain supported. Full CI PASS (46666310007), including real traversal.
