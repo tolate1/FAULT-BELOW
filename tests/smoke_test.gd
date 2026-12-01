@@ -1790,6 +1790,11 @@ func run_test() -> void:
  # Verify v2 checkpoints reconstruct the old physical platform and avoid new hazards.
  scene.build_world(true,42)
  var legacy_module_cp: Dictionary=scene.profile.checkpoint.duplicate(true)
+ legacy_module_cp.geometry_version=3
+ scene.show_menu()
+ scene.build_world(true,-1,false,legacy_module_cp)
+ if not check(scene.geometry_version==3 and not is_instance_valid(scene.exploration_ladder) and is_equal_approx(scene.key_terminal.position.z-scene.layout.center(scene.exploration.room).z,-6.5),"V3 ramp geometry preserved"):
+  return
  legacy_module_cp.geometry_version=2
  scene.show_menu()
  scene.build_world(true,-1,false,legacy_module_cp)
