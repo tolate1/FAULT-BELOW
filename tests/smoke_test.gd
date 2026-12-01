@@ -1116,16 +1116,16 @@ func run_test() -> void:
  if not check(scene.shop.offers[7].sold and scene.hp==65 and scene.run_state.credits==before_kit-30,"Medical shop E integration"):
   return
  await go(scene,1,Vector3(0,0.1,3))
- var target: Enemy
+ var turret_target: Enemy
  for node in scene.world.get_children():
   if node is Enemy and node.room_center==scene.layout.center(1):
    node.set_physics_process(false)
-   if target==null:
-    target=node
- if not check(is_instance_valid(target),"Turret target fixture"):
+   if turret_target==null:
+    turret_target=node
+ if not check(is_instance_valid(turret_target),"Turret turret_target fixture"):
   return
- target.global_position=scene.layout.center(1)+Vector3(2,0.1,4.2)
- var target_hp: int=target.hp
+ turret_target.global_position=scene.layout.center(1)+Vector3(2,0.1,4.2)
+ var target_hp: int=turret_target.hp
  scene.player.rotation.y=PI
  await physics_frame
  await physics_frame
@@ -1137,10 +1137,10 @@ func run_test() -> void:
  if not check(scene.run_state.portable_charges==0 and not scene.deploy_portable(),"Portable deployment via J once"):
   return
  var ticks:=0
- while target.hp==target_hp and ticks<90:
+ while turret_target.hp==target_hp and ticks<90:
   await physics_frame
   ticks+=1
- if not check(target.hp<target_hp,"Purchased turret actual damage"):
+ if not check(turret_target.hp<target_hp,"Purchased turret actual damage"):
   return
  scene.player.position=scene.layout.center(1)+Vector3(0,0.1,1.8)
  scene.player.pitch=-0.17
