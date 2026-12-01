@@ -50,4 +50,4 @@ Field support: portable scanner and medical beacon share the J slot with the tur
 
 Five Alpha portable devices: turret, scanner, medical beacon, field barrier and experimental EMP relay; research counts 3/5/6/7/8. Temporary barrier uses real collision and navigation constraints, EMP uses LOS pulses. Core CI 46671419354 PASS; archive and recurring pulse follow-up 46671684932 PASS.
 
-Geometry v7 adds physical stairs to the research exploration vault and nine transit structural kits, preserving v1–6 layouts. Practice also includes a real stair flight. CI 46673502319 PENDING.
+Geometry v7 adds physical stairs to the research exploration vault and nine transit structural kits, preserving v1–6 layouts. Practice also includes a real stair flight. CI 46673502319 PASS.
