@@ -1791,9 +1791,16 @@ func run_test() -> void:
  if not check(scene.exploration.key_taken and scene.exploration.claimed and scene.vault_gate.position.y>4.0 and not scene.exploration.claim() and scene.run_state.credits==vault_balance+70,"Vault reload without duplicate loot"):
   return
  # Hidden alcove is physically sealed and independent of the key vault.
+ # Rebuilt collision bodies need a physics synchronization before sweeping.
+ await physics_frame
+ await physics_frame
+ await process_frame
+ origin=scene.layout.center(explore_id)
  var secret_before: int=scene.run_state.credits
  var secret_ammo_before: int=scene.weapon.reserve
- if not check(not scene.exploration.secret_open and not scene.exploration.claim_secret() and scene.player.test_move(Transform3D(Basis.IDENTITY,origin+Vector3(-4.5,0.06,1.3)),Vector3(0,0,3.3)),"Secret closed and cannot be claimed"):
+ if not check(is_instance_valid(scene.secret_panel) and scene.exploration.has_secret and not scene.exploration.secret_open and not scene.exploration.claim_secret(),"Secret starts closed and cannot be claimed"):
+  return
+ if not check(scene.player.test_move(Transform3D(Basis.IDENTITY,origin+Vector3(-4.5,0.06,1.3)),Vector3(0,0,3.3)),"Closed panel blocks sweep: "+str(scene.secret_panel.position-origin)):
   return
  await go(scene,explore_id,Vector3(-4.5,0.1,1.25))
  scene.player.rotation.y=PI
