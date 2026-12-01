@@ -1731,7 +1731,7 @@ func run_test() -> void:
  scene.build_world(true,42)
  var explore_id: int=scene.exploration.room
  var origin: Vector3=scene.layout.center(explore_id)
- if not check(scene.layout.rooms.size()==12 and scene.geometry_version==4 and scene.layout.module(explore_id).height>4.0,"Versioned exploration geometry"):
+ if not check(scene.layout.rooms.size()==12 and scene.geometry_version==5 and scene.layout.module(explore_id).height>4.0,"Versioned exploration geometry"):
   return
  await go(scene,explore_id,Vector3(-4.5,0.1,-1.1))
  scene.player.pitch=0
@@ -1787,6 +1787,53 @@ func run_test() -> void:
  scene.resume_checkpoint()
  if not check(scene.exploration.key_taken and scene.exploration.claimed and scene.vault_gate.position.y>4.0 and not scene.exploration.claim() and scene.run_state.credits==vault_balance+70,"Vault reload without duplicate loot"):
   return
+ # Hidden alcove is physically sealed and independent of the key vault.
+ var secret_before: int=scene.run_state.credits
+ var secret_ammo_before: int=scene.weapon.reserve
+ if not check(not scene.exploration.secret_open and not scene.exploration.claim_secret() and scene.player.test_move(Transform3D(Basis.IDENTITY,origin+Vector3(-4.5,0.06,1.3)),Vector3(0,0,3.3)),"Secret closed and cannot be claimed"):
+  return
+ await go(scene,explore_id,Vector3(-4.5,0.1,1.25))
+ scene.player.rotation.y=PI
+ scene.player.pitch=0
+ scene.player.camera.rotation.x=0
+ await physics_frame
+ var panel_hit: Dictionary=scene.ray(2.5)
+ if not check(not panel_hit.is_empty() and panel_hit.collider==scene.secret_panel,"Discover concealed panel using ray"):
+  return
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
+ if not check(scene.exploration.secret_open and not scene.exploration.secret_claimed and scene.secret_panel.position.y>4.0,"Secret panel opens physically"):
+  return
+ await physics_frame
+ if not check(not scene.player.test_move(Transform3D(Basis.IDENTITY,origin+Vector3(-4.5,0.06,1.3)),Vector3(0,0,3.0)),"Opened alcove permits passage"):
+  return
+ await go(scene,explore_id,Vector3(-4.5,0.1,4.2))
+ scene.player.rotation.y=PI
+ scene.player.pitch=-0.3
+ scene.player.camera.rotation.x=-0.3
+ await physics_frame
+ var secret_hit: Dictionary=scene.ray(2.5)
+ if not check(not secret_hit.is_empty() and secret_hit.collider==scene.secret_terminal,"Secret reward reachable"):
+  return
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
+ if not check(scene.exploration.secret_claimed and scene.run_state.credits==secret_before+45 and scene.weapon.reserve==secret_ammo_before+18 and not scene.exploration.claim_secret(),"Secret reward granted once"):
+  return
+ await go(scene,explore_id,Vector3(0,0.1,3))
+ for frame in range(12): await physics_frame
+ if not check(scene.save_safe_checkpoint(),"Save hidden reserve"):
+  return
+ var secret_cp: Dictionary=scene.profile.checkpoint.duplicate(true)
+ scene.show_menu()
+ scene.build_world(true,-1,false,secret_cp)
+ if not check(scene.exploration.secret_open and scene.exploration.secret_claimed and scene.secret_panel.position.y>4.0 and scene.run_state.credits==secret_before+45 and not scene.exploration.claim_secret(),"Secret save restores open panel and consumed reward"):
+  return
  # Verify v2 checkpoints reconstruct the old physical platform and avoid new hazards.
  scene.build_world(true,42)
  var legacy_module_cp: Dictionary=scene.profile.checkpoint.duplicate(true)
@@ -1810,7 +1857,7 @@ func run_test() -> void:
  # New maintenance vault has a ladder rather than the legacy ramp.
  var maintenance_room: int=scene.exploration.room
  var maintenance_center: Vector3=scene.layout.center(maintenance_room)
- if not check(is_instance_valid(scene.exploration_ladder) and scene.geometry_version==4 and not scene.exploration.key_taken,"Maintenance vault uses versioned ladder"):
+ if not check(is_instance_valid(scene.exploration_ladder) and scene.geometry_version==5 and not scene.exploration.key_taken,"Maintenance vault uses versioned ladder"):
   return
  await go(scene,maintenance_room,Vector3(-4.5,0.10,-3.15))
  scene.player.pitch=0
@@ -1855,7 +1902,7 @@ func run_test() -> void:
  var maintenance_cp: Dictionary=scene.profile.checkpoint.duplicate(true)
  scene.show_menu()
  scene.build_world(true,-1,false,maintenance_cp)
- if not check(scene.geometry_version==4 and is_instance_valid(scene.exploration_ladder) and scene.exploration.key_taken and scene.vault_gate.position.y>4.0,"Maintenance vault restoration"):
+ if not check(scene.geometry_version==5 and is_instance_valid(scene.exploration_ladder) and scene.exploration.key_taken and scene.vault_gate.position.y>4.0,"Maintenance vault restoration"):
   return
  var circuit=scene.electrical_zones[0]
  var circuit_hp: int=scene.hp
