@@ -1946,7 +1946,10 @@ func run_test() -> void:
      if descent_local.z<=target_z:
       break
     Input.action_release("forward")
-    for frame in range(3): await physics_frame
+    for settle_frame in range(12):
+     await physics_frame
+     if scene.player.is_on_floor():
+      break
     var tread_local: Vector3=scene.player.global_position-stair_origin
     var expected_tread_y: float=0.015+float(stair_index+1)*0.18
     if not check(scene.player.is_on_floor() and absf(tread_local.y-expected_tread_y)<0.09,"Arena stair descent contact at tread %d, sector %d room %d: %s expected y=%.3f"%[stair_index,sector_index,stair_room_id,str(tread_local),expected_tread_y]):
