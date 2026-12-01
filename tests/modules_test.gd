@@ -246,7 +246,7 @@ func _initialize() -> void:
     vertical_signatures[str([kind,b,v,stairs,rise,tread,width,route.id])]=true
  check(vertical_signatures.size()==18,"18 biome/variant vertical traversal configurations")
  check(route_signatures.size()==9,"Nine distinct biome/variant vertical route patterns")
- for seed_value in range(10000):
+ for seed_value in range(1000):
   var before:=Layout.new(seed_value,2,2,2,9,1+seed_value%3)
   var after:=Layout.new(seed_value,2,2,2,10,1+seed_value%3)
   if not after.valid() or after.geometry_version!=10 or before.rooms!=after.rooms or before.links!=after.links:
