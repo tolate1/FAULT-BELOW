@@ -2644,12 +2644,32 @@ func run_test() -> void:
  if not check(scene.results_shown and scene.profile.history[0].reason=="fall" and scene.profile.checkpoint.is_empty() and scene.profile.xp==before_fall_xp,"Fall result recorded without extra XP"):
   return
  scene.show_menu()
+ # A second complete expedition validates progression and rewards on a distinct seed.
+ scene.profile.class_unlocks.clear()
+ scene.profile.selected_class="operator"
+ scene.profile.xp=0
+ scene.profile.card_level=0
+ scene.profile.economy_level=0
+ scene.profile.location_level=0
+ scene.profile.unlocked.assign(["p9","compact_smg"])
+ scene.profile.history.clear()
+ scene.profile.checkpoint={}
+ scene.can_save=true
+ scene.build_world(true,314159)
+ for _sector_sweep in range(3):
+  if not await kill_rooms(scene):
+   return
+  if not await use_exit(scene):
+   return
+ if not check(scene.results_shown and scene.completed_sectors==3 and scene.run_seed==314159 and scene.geometry_version==10 and scene.profile.xp==225 and scene.kills==21 and scene.profile.history.size()==1 and scene.profile.history[0].seed==314159 and scene.profile.history[0].geometry_version==10 and scene.profile.checkpoint.is_empty(),"Second full v10 walkthrough and persisted rewards: seed=%d xp=%d kills=%d history=%s"%[scene.run_seed,scene.profile.xp,scene.kills,str(scene.profile.history)]):
+  return
+ scene.show_menu()
  for suffix in ["",".bak",".tmp"]:
   var path: String=ProjectSettings.globalize_path(scene.store.path+suffix)
   if FileAccess.file_exists(path):
    DirAccess.remove_absolute(path)
  await process_frame
- print("Scene smoke passed: expedition, classes, controls, navigation, grenades, pulse, card choice and elemental builds")
+ print("Scene smoke passed: expedition, multi-seed full run, classes, controls, navigation, grenades, pulse, card choice and elemental builds")
  quit()
 
 func go_hub_terminal(scene: Node) -> void:
