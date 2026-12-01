@@ -1,5 +1,9 @@
 extends Node
 const Player = preload("res://src/player.gd")
+const Ladder=preload("res://src/climb_ladder.gd")
+const TrainingPlatform=preload("res://src/training_platform.gd")
+var practice_ladder: Ladder
+var practice_platform: TrainingPlatform
 const Progression = preload("res://src/progression.gd")
 const Store = preload("res://src/profile_store.gd")
 const Checkpoint=preload("res://src/checkpoint.gd")
@@ -180,6 +184,8 @@ func clear_scene() -> void:
  practice_mode=false
  practice_ids.clear()
  practice_targets.clear()
+ practice_ladder=null
+ practice_platform=null
  practice_damage=0
  practice_elapsed=0.0
  course_step=0
@@ -290,7 +296,7 @@ func show_menu() -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="Movement training 0.4.2b / GRAYBOX"
+ version.text="Vertical traversal 0.4.2c / GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  var info := Label.new()
@@ -1029,7 +1035,26 @@ func build_practice_room() -> void:
  station(Vector3(3,0.7,2),"Reset ammunition / metrics",111)
  station(Vector3(0,0.7,7),"Return to main menu",109)
  build_practice_course()
+ build_vertical_training()
  status="Practice only: no XP, discoveries or run progress"
+
+func build_vertical_training() -> void:
+ var steel:=Color(0.39,0.44,0.46)
+ # West lane, physically separated from target lanes.
+ box_at(Vector3(-4.95,1.35,-10.5),Vector3(0.25,2.7,23),steel)
+ box_at(Vector3(-6.8,1.2,-6.5),Vector3(2.8,2.4,3.0),steel)
+ practice_ladder=Ladder.new()
+ practice_ladder.position=Vector3(-6.8,0,-5.0)
+ world.add_child(practice_ladder)
+ course_sign(Vector3(-6.8,3.6,-5.0),"E / W S / SPACE: LADDER")
+ # Walkable landing and a shuttle at ground level beyond the ladder.
+ box_at(Vector3(-6.8,1.1,-9),Vector3(2.8,2.2,2),steel)
+ course_sign(Vector3(-6.8,3.4,-9.5),"Drop to shuttle / jump aboard")
+ practice_platform=TrainingPlatform.new()
+ practice_platform.position=Vector3(-6.8,0.15,-13.0)
+ practice_platform.travel=Vector3(0,0,-7)
+ world.add_child(practice_platform)
+ course_sign(Vector3(-6.8,2.4,-15.5),"MOVING PLATFORM / SHUTTLE")
 
 func course_sign(pos: Vector3,caption: String) -> void:
  var sign:=Label3D.new()
@@ -1157,6 +1182,12 @@ func tick_practice(delta: float) -> void:
  prompt.text=""
  prompt.position=Vector2(get_viewport().get_visible_rect().size.x*0.5-240,get_viewport().get_visible_rect().size.y*0.55)
  prompt.size.x=480
+ if is_instance_valid(player.ladder):
+  prompt.text="W / S climb | E / Space detach"
+  return
+ if player.nearby_ladder()!=null:
+  prompt.text="E: Mount ladder"
+  return
  var hit:=ray(2.5)
  if hit.is_empty() or not hit.collider in stations: return
  var stage: int=hit.collider.get_meta("stage")
@@ -2471,6 +2502,7 @@ func handle_out_of_bounds() -> bool:
   player.global_position=Vector3(0,0.12,3)
   player.velocity=Vector3.ZERO
   player.recoil_offset=0.0
+  player.leave_ladder()
   player.camera.rotation.x=player.pitch
   if practice_mode and course_step in [1,2,3,4]:
    course_step=0
