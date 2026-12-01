@@ -1,4 +1,5 @@
 extends RefCounted
+const Classes=preload("res://src/classes.gd")
 const STAGES = [
  ["compact_smg", "basic_shotgun", "light_carbine"],
  ["heavy_pistol", "stable_smg", "pump_shotgun", "light_rifle"],
@@ -8,6 +9,7 @@ const STAGES = [
 const COSTS = [50, 90, 140, 220]
 var xp: int = 0
 var selected_class: String="operator"
+var class_unlocks: Array[String]=[]
 var unlocked: Array[String] = ["p9"]
 func level(stage: int) -> int:
  if stage < 0 or stage >= STAGES.size():
@@ -34,4 +36,16 @@ func purchase(stage: int) -> bool:
   return false
  xp -= COSTS[stage]
  unlocked.append(id)
+ return true
+
+func class_available(id: String) -> bool:
+ return Classes.available(id,class_unlocks)
+func unlock_class(id: String) -> bool:
+ if not Classes.RESEARCH.has(id) or class_available(id):
+  return false
+ var req: Array=Classes.RESEARCH[id]
+ if xp<int(req[0]) or unlocked.size()<int(req[1]):
+  return false
+ xp-=int(req[0])
+ class_unlocks.append(id)
  return true

@@ -5,6 +5,7 @@ var active: bool = true
 var speed_multiplier: float = 1.0
 var walk_speed: float=5.2
 var sprint_multiplier: float=1.0
+var jump_multiplier: float=1.0
 func _ready() -> void:
  var collider := CollisionShape3D.new()
  var capsule := CapsuleShape3D.new()
@@ -33,5 +34,5 @@ func _physics_process(delta: float) -> void:
  if not is_on_floor():
   velocity.y -= 9.8 * delta
  elif Input.is_action_just_pressed("jump"):
-  velocity.y = 4.1
+  velocity.y = 4.1*jump_multiplier
  move_and_slide()

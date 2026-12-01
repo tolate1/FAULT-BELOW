@@ -18,6 +18,11 @@ const Stats=preload("res://src/combat_stats.gd")
 const Ability=preload("res://src/ability_state.gd")
 const Device=preload("res://src/combat_device.gd")
 const Grenade=preload("res://src/grenade.gd")
+const AbilityHud=preload("res://src/ability_hud.gd")
+var ability_hud: AbilityHud
+var max_armor: int=25
+var feedback_left: float=0.0
+var feedback_label: Label
 var ability: Ability=Ability.new()
 var class_index: int=0
 var stats: Dictionary={}
@@ -95,6 +100,8 @@ func clear_scene() -> void:
  prompt = null
  crosshair = null
  heading = null
+ ability_hud=null
+ feedback_label=null
  stations.clear()
  gates.clear()
  pedestals.clear()
@@ -131,7 +138,7 @@ func show_menu() -> void:
  Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
  var panel := make_ui()
  var title := Label.new()
- title.text = "FAULT BELOW | Characters 0.1.7"
+ title.text = "FAULT BELOW | Characters 0.1.7b"
  title.add_theme_font_size_override("font_size",32)
  panel.add_child(title)
  var info := Label.new()
@@ -186,6 +193,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false) ->
   sector+=1
   run_state=previous_run
   ability.leave_sector()
+  shield=0
  else:
   sector=1 if run else 0
   completed_sectors=0
@@ -194,11 +202,14 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false) ->
   kills=0
   shots_fired=0
   shots_hit=0
-  ability=Ability.new(profile.selected_class)
+  stats={}
+  feedback_left=0.0
+  ability=Ability.new(profile.selected_class if profile.class_available(profile.selected_class) else "operator")
   var base: Array=Classes.spec(ability.class_id)
   max_hp=int(base[1])
   hp=max_hp
   armor=int(base[2])
+  max_armor=armor
   shield=0
   weapon=Weapon.new()
  world = Node3D.new()
@@ -289,6 +300,13 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false) ->
  ui.add_child(crosshair)
  crosshair.position = get_viewport().get_visible_rect().size/2.0-crosshair.size/2.0
  if run:
+  ability_hud=AbilityHud.new()
+  ui.add_child(ability_hud)
+  feedback_label=Label.new()
+  feedback_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+  feedback_label.add_theme_font_size_override("font_size",20)
+  feedback_label.modulate=Color(0.65,0.88,0.9)
+  ui.add_child(feedback_label)
   floor_map=FloorMap.new()
   floor_map.layout=layout
   floor_map.visited=visited
@@ -546,19 +564,26 @@ func start_spin() -> bool:
  status="Wheel spinning..."
  return true
 func apply_effects() -> void:
+ var previous_hp:=max_hp
+ var previous_armor:=max_armor
  stats=Stats.snapshot(ability.class_id,run_state,ability.active_left>0)
  max_hp=int(stats.max_hp)
+ max_armor=int(stats.max_armor)
+ hp=clampi(hp+maxi(0,max_hp-previous_hp),0,max_hp)
+ armor=clampi(armor+maxi(0,max_armor-previous_armor),0,max_armor)
  player.walk_speed=float(stats.walk)
  player.sprint_multiplier=float(stats.sprint)
  player.speed_multiplier=float(stats.move)
+ player.jump_multiplier=float(stats.jump)
  weapon.cadence_multiplier=float(stats.cadence)
  weapon.reload_multiplier=float(stats.reload)
+ weapon.set_capacity_multiplier(float(stats.magazine))
  refresh_shop()
 func heal(amount: int) -> void:
  if amount>0:
   hp=mini(max_hp,hp+roundi(amount*float(stats.get("healing",1.0))))
 func select_class(id: String) -> bool:
- if in_run or not can_save or not Classes.available(id):
+ if in_run or not can_save or not profile.class_available(id):
   return false
  var old:=profile.selected_class
  profile.selected_class=id
@@ -567,12 +592,76 @@ func select_class(id: String) -> bool:
   return false
  status="Selected "+str(Classes.spec(id)[0])
  return true
+func unlock_class(id: String) -> bool:
+ if in_run or not can_save:
+  return false
+ var old_xp:=profile.xp
+ var old_classes: Array[String]=profile.class_unlocks.duplicate()
+ if not profile.unlock_class(id):
+  status="Research requirements not met"
+  return false
+ if not store.save_profile(profile):
+  profile.xp=old_xp
+  profile.class_unlocks.assign(old_classes)
+  status="Class research save failed"
+  return false
+ status="Class unlocked: "+str(Classes.spec(id)[0])
+ return true
+func dash_vector() -> Vector3:
+ var direction: Vector3=-player.global_transform.basis.z
+ direction.y=0
+ direction=direction.normalized()
+ for i in range(10,0,-1):
+  var displacement:=direction*float(i)*0.5
+  if player.test_move(player.global_transform,displacement,null,0.001):
+   continue
+  var dest:=player.global_position+displacement
+  var query:=PhysicsRayQueryParameters3D.create(dest+Vector3.UP*0.4,dest-Vector3.UP*1.1)
+  query.exclude=[player.get_rid()]
+  var hit:=player.get_world_3d().direct_space_state.intersect_ray(query)
+  if not hit.is_empty() and hit.collider is StaticBody3D and hit.normal.y>0.8:
+   return displacement
+ return Vector3.ZERO
+func discharge_targets() -> Array[Enemy]:
+ var targets: Array[Enemy]=[]
+ var origin:=player.global_position+Vector3.UP*0.85
+ for node in world.get_children():
+  if not node is Enemy or node.dead:
+   continue
+  var point: Vector3=node.global_position+Vector3.UP*0.85
+  if origin.distance_to(point)>7.0:
+   continue
+  var query:=PhysicsRayQueryParameters3D.create(origin,point)
+  query.exclude=[player.get_rid()]
+  var hit:=player.get_world_3d().direct_space_state.intersect_ray(query)
+  if not hit.is_empty() and hit.collider==node:
+   targets.append(node)
+ targets.sort_custom(func(a: Enemy,b: Enemy): return origin.distance_squared_to(a.global_position)<origin.distance_squared_to(b.global_position))
+ if targets.size()>3:
+  targets.resize(3)
+ return targets
+func ability_feedback(message: String) -> void:
+ feedback_left=1.6
+ if is_instance_valid(feedback_label):
+  feedback_label.text=message
 func activate_ability() -> bool:
  if not in_run or ended or not ability.can_activate():
   return false
  if ability.class_id=="medic" and hp>=max_hp:
   status="Already at full HP"
   return false
+ var dash:=Vector3.ZERO
+ var targets: Array[Enemy]=[]
+ if ability.class_id=="phantom":
+  dash=dash_vector()
+  if dash.length()<0.5:
+   status="Dash blocked"
+   return false
+ if ability.class_id=="conductor":
+  targets=discharge_targets()
+  if targets.is_empty():
+   status="No visible discharge target"
+   return false
  if ability.class_id=="engineer":
   var pos:=player.global_position-player.global_transform.basis.z*1.2
   var check:=PhysicsRayQueryParameters3D.create(player.global_position+Vector3.UP*0.5,pos+Vector3.UP*0.5)
@@ -583,13 +672,22 @@ func activate_ability() -> bool:
   var device:=Device.new()
   device.owner_body=player
   device.technology=float(stats.technology)
+  device.life=15.0*float(stats.duration)
   world.add_child(device)
   device.global_position=pos
- if not ability.activate():
+ if not ability.activate(float(stats.cooldown),float(stats.duration)):
   return false
- if ability.class_id=="medic":
-  heal(35)
+ match ability.class_id:
+  "medic": heal(35)
+  "phantom":
+   player.move_and_collide(dash)
+  "conductor":
+   for foe in targets:
+    foe.hurt(roundi(50.0*float(stats.technology)))
+  "bastion":
+   shield=roundi(60.0*float(stats.technology))
  apply_effects()
+ ability_feedback(str(Classes.spec(ability.class_id)[0]).to_upper()+" / ACTIVE")
  status="Ability: "+str(Classes.spec(ability.class_id)[0])
  return true
 func has_live_grenade() -> bool:
@@ -657,7 +755,10 @@ func _physics_process(delta: float) -> void:
   floor_map.queue_redraw()
   advance_wheel(delta)
   if ability.tick(delta):
+   if ability.class_id=="bastion":
+    shield=0
    apply_effects()
+   ability_feedback("ABILITY EXPIRED")
   if Input.is_action_just_pressed("ability"):
    activate_ability()
   if Input.is_action_just_pressed("grenade"):
@@ -671,19 +772,32 @@ func _physics_process(delta: float) -> void:
    shots_fired+=1
    var hit_shot:=false
    for pellet in range(int(spec[7])):
-    var hit := ray(80.0,float(spec[8]))
+    var hit := ray(80.0,float(spec[8])*float(stats.spread))
     if not hit.is_empty() and hit.collider is Enemy:
-     if hit.collider.hurt(roundi(float(spec[1])*float(stats.damage))):
+     var critical: bool=float(stats.critical_chance)>0 and shot_rng.randf()<float(stats.critical_chance)
+     var damage:=roundi(float(spec[1])*float(stats.damage)*(float(stats.critical_multiplier) if critical else 1.0))
+     if hit.collider.hurt(damage):
       hit_timer = 0.15
       hit_shot=true
    if hit_shot:
     shots_hit+=1
-  heading.text = "HP %d | Armor %d | %s %d / %d | CR %d | Enemies %d\nCards: %d damage / %d cadence / Luck %+d" % [hp,armor,spec[0],weapon.magazine,weapon.reserve,run_state.credits,remaining,int(run_state.cards.get("damage",0)),int(run_state.cards.get("cadence",0)),shop.luck()]
-  heading.text += " | Curses %d | Damage x%.2f" % [Effects.total_curses(run_state),Effects.damage(run_state)]
-  heading.text+="\n%s | HP max %d | Shield %d | Q: %s | G: %d | Tech x%.2f" % [Classes.spec(ability.class_id)[0],max_hp,shield,("Active %.1fs"%ability.active_left if ability.active_left>0 else ("%.1fs"%ability.cooldown if ability.cooldown>0 else "Ready")),ability.grenades,float(stats.technology)]
-  if weapon.reload_left > 0:
-   heading.text += " | Reloading"
-  heading.text+="\nSector %d/%d | Seed %d | %s" % [sector,SECTORS,run_seed,"Find exit" if cleared.has(3) else ("Defeat guardian" if cleared.has(1) and cleared.has(2) else "Clear two combat rooms")]
+  heading.text="SECTOR %d/%d   |   CR %d   |   Threats %d\n%s\nLuck %+d | Curses %d | Tech x%.2f" % [sector,SECTORS,run_state.credits,remaining,"Find exit" if cleared.has(3) else ("Defeat guardian" if cleared.has(1) and cleared.has(2) else "Clear two combat rooms"),shop.luck(),Effects.total_curses(run_state),float(stats.technology)]
+  ability_hud.snapshot=stats
+  ability_hud.health=hp
+  ability_hud.armor=armor
+  ability_hud.shield=shield
+  ability_hud.ability_name=str(Classes.spec(ability.class_id)[0])
+  ability_hud.time_left=ability.cooldown
+  ability_hud.active_left=ability.active_left
+  ability_hud.cooldown_total=float(Classes.spec(ability.class_id)[4])*float(stats.cooldown)
+  ability_hud.charges=ability.grenades
+  ability_hud.gun_name=str(spec[0])
+  ability_hud.ammo="%d / %d%s" % [weapon.magazine,weapon.reserve,"  R" if weapon.reload_left>0 else ""]
+  ability_hud.queue_redraw()
+  feedback_left=maxf(0,feedback_left-delta)
+  feedback_label.visible=feedback_left>0
+  feedback_label.position=Vector2(get_viewport().get_visible_rect().size.x*0.5-160,get_viewport().get_visible_rect().size.y*0.65)
+  feedback_label.size.x=320
  else:
   heading.text = "HUB | XP %d | Blueprints %d | Class: %s" % [profile.xp,profile.unlocked.size(),Classes.spec(profile.selected_class)[0]]
  prompt.text = "WASD / Space / Shift / E / Esc" + (" / LMB / R / Q / G" if in_run else "") + "\n" + status
@@ -731,7 +845,7 @@ func _physics_process(delta: float) -> void:
    class_index=posmod(class_index+1,Classes.IDS.size())
   var id: String=Classes.IDS[class_index]
   var c: Array=Classes.spec(id)
-  prompt.text+="\nT: browse | %s %s\nHP %d / Armor %d / Speed %.1f\n%s | %s\n%s" % [c[0],"SELECTED" if id==profile.selected_class else "",c[1],c[2],c[3],c[6],c[7],"E: Select" if Classes.available(id) else "Locked — not implemented yet"]
+  prompt.text+="\nT: browse | %s %s\nHP %d / Armor %d / Speed %.1f\n%s | %s\n%s" % [c[0],"SELECTED" if id==profile.selected_class else "",c[1],c[2],c[3],c[6],c[7],"E: Select" if profile.class_available(id) else "E: Research — "+Classes.requirement(id)]
  elif stage == -7:
   prompt.text += "\nReward cache empty" if item.claimed else "\nE: Open reward cache"
  elif stage == -6:
@@ -759,8 +873,12 @@ func _physics_process(delta: float) -> void:
   elif stage == -5:
    cleanse_selected()
   elif stage == -8:
-   if not select_class(Classes.IDS[class_index]):
-    status="Class unavailable or save failed"
+   var chosen: String=Classes.IDS[class_index]
+   if profile.class_available(chosen):
+    if not select_class(chosen):
+     status="Class selection save failed"
+   else:
+    unlock_class(chosen)
   elif stage == -7:
    claim_cache(item as Cache)
   elif stage == -6:

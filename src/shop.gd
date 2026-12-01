@@ -8,7 +8,16 @@ const CARDS = {
  "fortune": ["Lucky find", "+25 luck", 55],
  "quick_hands": ["Quick hands","+25% reload speed",45],
  "vampirism": ["Vampirism","+3 HP per kill",55],
- "investor": ["Investor","+20% kill credits",45]
+ "investor": ["Investor","+20% kill credits",45],
+ "fortification":["Fortification","+25 maximum HP",50],
+ "composite":["Composite","+30 armor capacity",50],
+ "extended_mag":["Extended magazine","+25% magazine capacity",50],
+ "precision":["Precision","+10 percentage points critical chance",60],
+ "iron_will":["Iron will","+10 percentage points damage resistance",65],
+ "med_supply":["Medical supplies","+30% healing",50],
+ "reset":["Reset","-15% ability cooldown",60],
+ "tech":["Technician","+25% technology and ability duration",65],
+ "steady_aim":["Steady aim","-10% spread",45]
 }
 var run: Run
 var rng := RandomNumberGenerator.new()
@@ -24,7 +33,7 @@ func card_pick() -> String:
  var chance := clampf(0.2+luck()*0.002,0.05,0.8)
  if rng.randf() < chance:
   return "fortune"
- var common := ["damage","cadence","quick_hands","vampirism","investor"]
+ var common := ["damage","cadence","quick_hands","vampirism","investor","fortification","composite","extended_mag","precision","iron_will","med_supply","reset","tech","steady_aim"]
  return common[rng.randi_range(0,common.size()-1)]
 func luck() -> int:
  return Effects.luck(run)

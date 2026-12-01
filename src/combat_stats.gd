@@ -7,18 +7,29 @@ static func combine(base: float,flat: float,additive: float,multipliers: Array,l
  for multiplier in multipliers:
   value*=float(multiplier)
  return clampf(value,lower,upper)
-static func snapshot(id: String,state: Run,overdrive: bool=false) -> Dictionary:
+static func copies(state: Run,id: String) -> int:
+ return clampi(int(state.cards.get(id,0)),0,100)
+static func snapshot(id: String,state: Run,active: bool=false) -> Dictionary:
  var c: Array=Classes.spec(id)
- var boost: float=1.35 if id=="operator" and overdrive else 1.0
+ var boost: float=1.35 if id=="operator" and active else 1.0
  return {
-  "max_hp":int(c[1]),"start_armor":int(c[2]),"walk":float(c[3]),
-  "sprint":1.1 if id=="operator" else 1.0,
-  "move":Effects.speed(state),"damage":Effects.damage(state),
-  "cadence":combine(1.0,0.0,0.15*int(state.cards.get("cadence",0)),[boost],0.1,20.0),
-  "reload":combine(1.0,0.0,0.25*int(state.cards.get("quick_hands",0)),[boost],0.1,20.0),
-  "technology":1.2 if id=="engineer" else 1.0,
-  "healing":1.25 if id=="medic" else 1.0,
-  "resistance":0.0,"luck":Effects.luck(state)
+  "max_hp":roundi(combine(float(c[1]),25.0*copies(state,"fortification"),0.0,[],1,10000)),
+  "start_armor":int(c[2]),"max_armor":int(c[2])+30*copies(state,"composite"),
+  "walk":float(c[3]),"sprint":1.1 if id=="operator" else 1.0,
+  "move":Effects.speed(state),"jump":1.1 if id=="phantom" else 1.0,
+  "damage":Effects.damage(state),
+  "cadence":combine(1.0,0.0,0.15*copies(state,"cadence"),[boost],0.1,20.0),
+  "reload":combine(1.0,0.0,0.25*copies(state,"quick_hands"),[boost],0.1,20.0),
+  "magazine":combine(1.0,0.0,0.25*copies(state,"extended_mag"),[],1.0,10.0),
+  "spread":combine(1.0,0.0,-0.1*copies(state,"steady_aim"),[],0.1,1.0),
+  "critical_chance":clampf(0.1*copies(state,"precision"),0.0,1.0),
+  "critical_multiplier":2.0,
+  "technology":combine(1.0,0.0,0.25*copies(state,"tech"),[1.2 if id=="engineer" else (1.15 if id=="conductor" else 1.0)],0.1,20.0),
+  "healing":combine(1.0,0.0,0.3*copies(state,"med_supply"),[1.25 if id=="medic" else 1.0],0.1,20.0),
+  "resistance":clampf((0.1 if id=="bastion" else 0.0)+0.1*copies(state,"iron_will"),0.0,0.9),
+  "cooldown":clampf(1.0-0.15*copies(state,"reset"),0.15,1.0),
+  "duration":combine(1.0,0.0,0.25*copies(state,"tech"),[],0.1,4.0),
+  "luck":Effects.luck(state),"kill_income":1.0+0.2*copies(state,"investor")
  }
 static func absorb(amount: int,shield: int,armor: int,resistance: float) -> Dictionary:
  var incoming:=maxi(0,roundi(amount*(1.0-clampf(resistance,0.0,0.9))))

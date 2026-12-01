@@ -109,6 +109,7 @@ func run_test() -> void:
   var path: String=ProjectSettings.globalize_path(scene.store.path+suffix)
   if FileAccess.file_exists(path):
    DirAccess.remove_absolute(path)
+ scene.profile.class_unlocks.clear()
  scene.profile.selected_class="operator"
  scene.profile.xp=0
  scene.profile.unlocked.assign(["p9","compact_smg"])
@@ -358,6 +359,81 @@ func run_test() -> void:
  scene.ability.tick(6.0)
  scene.apply_effects()
  if not check(is_equal_approx(scene.weapon.cadence_multiplier,1.0) and scene.ability.cooldown>0,"Overdrive expiration"):
+  return
+ # Unlock all three advanced classes with a valid ordered research fixture.
+ scene.build_world(false)
+ scene.profile.xp=1500
+ for i in range(2):
+  scene.profile.purchase(0)
+ for i in range(4):
+  scene.profile.purchase(1)
+ for id in ["phantom","conductor","bastion"]:
+  if not check(scene.unlock_class(id),"Advanced class research "+id):
+   return
+ if not check(not scene.unlock_class("phantom"),"No duplicate research"):
+  return
+ if not check(scene.select_class("phantom"),"Phantom selection"):
+  return
+ scene.build_world(true,42)
+ await physics_frame
+ await physics_frame
+ scene.player.position=Vector3(0,0.1,3)
+ scene.player.rotation.y=0
+ await physics_frame
+ var start_pos: Vector3=scene.player.position
+ if not check(scene.activate_ability() and scene.player.position.distance_to(start_pos)>4.5,"Phantom actual dash"):
+  return
+ scene.ability.cooldown=0
+ scene.box_at(scene.player.position+Vector3(0,0.9,-0.65),Vector3(3,2,0.3),Color.GRAY)
+ await physics_frame
+ await physics_frame
+ if not check(not scene.activate_ability() and scene.ability.cooldown==0,"Dash wall blocked without cooldown"):
+  return
+ scene.build_world(false)
+ if not check(scene.select_class("conductor"),"Conductor selection"):
+  return
+ scene.build_world(true,42)
+ await physics_frame
+ if not check(not scene.activate_ability(),"Conductor no targets"):
+  return
+ var arc_target:=Enemy.new()
+ arc_target.target=scene.player
+ scene.world.add_child(arc_target)
+ arc_target.position=Vector3(0,0.1,0)
+ arc_target.set_physics_process(false)
+ await physics_frame
+ await physics_frame
+ if not check(scene.activate_ability() and arc_target.hp==12,"Conductor actual damage"):
+  return
+ scene.build_world(false)
+ if not check(scene.select_class("bastion"),"Bastion selection"):
+  return
+ scene.build_world(true,42)
+ await physics_frame
+ if not check(scene.hp==140 and scene.armor==60 and scene.activate_ability() and scene.shield==60,"Bastion shield"):
+  return
+ scene.on_damage(20)
+ if not check(scene.shield==42 and scene.hp==140 and scene.armor==60,"Shield absorbs before armor"):
+  return
+ for i in range(500):
+  await physics_frame
+  if scene.ability.active_left<=0:
+   break
+ if not check(scene.shield==0 and scene.ability.cooldown>0,"Barrier expires"):
+  return
+ scene.run_state.cards["fortification"]=1
+ scene.run_state.cards["composite"]=1
+ scene.apply_effects()
+ if not check(scene.max_hp==165 and scene.hp==165 and scene.armor==90,"New max stats"):
+  return
+ scene.hp=100
+ scene.armor=20
+ scene.apply_effects()
+ if not check(scene.hp==100 and scene.armor==20,"Recalculation no refill"):
+  return
+ await capture("15-bastion-hud")
+ var class_saved=load("res://src/progression.gd").new()
+ if not check(scene.store.load_profile(class_saved) and class_saved.selected_class=="bastion" and class_saved.class_unlocks.size()==3,"Advanced class profile roundtrip"):
   return
  scene.show_menu()
  for suffix in ["",".bak",".tmp"]:

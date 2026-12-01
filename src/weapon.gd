@@ -26,10 +26,16 @@ var cooldown: float = 0.0
 var reload_left: float = 0.0
 var cadence_multiplier: float = 1.0
 var reload_multiplier: float=1.0
+var capacity_multiplier: float=1.0
 func spec() -> Array:
  return DATA[id]
 func capacity() -> int:
- return int(spec()[3])
+ return maxi(1,roundi(float(spec()[3])*capacity_multiplier))
+func set_capacity_multiplier(value: float) -> void:
+ capacity_multiplier=clampf(value,1.0,10.0)
+ if magazine>capacity():
+  reserve+=magazine-capacity()
+  magazine=capacity()
 func equip(next: String) -> bool:
  if not DATA.has(next) or next == id:
   return false

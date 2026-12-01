@@ -5,15 +5,15 @@ var cooldown: float=0.0
 var active_left: float=0.0
 var grenades: int=2
 func _init(id: String="operator") -> void:
- class_id=id if Classes.available(id) else "operator"
+ class_id=id if Classes.DATA.has(id) else "operator"
 func can_activate() -> bool:
  return cooldown<=0 and active_left<=0
-func activate() -> bool:
+func activate(cooldown_multiplier: float=1.0,duration_multiplier: float=1.0) -> bool:
  if not can_activate():
   return false
  var spec: Array=Classes.spec(class_id)
- cooldown=float(spec[4])
- active_left=float(spec[5])
+ cooldown=float(spec[4])*clampf(cooldown_multiplier,0.15,3.0)
+ active_left=float(spec[5])*clampf(duration_multiplier,0.1,4.0)
  return true
 func tick(delta: float) -> bool:
  var was_active:=active_left>0

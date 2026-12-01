@@ -21,9 +21,20 @@ func decode(file: String, profile: Progression) -> bool:
  for i in range(ids.size()):
   if ids[i] != ordered[i]:
    return false
- var chosen: Variant=cfg.get_value("profile","selected_class","operator")
- if typeof(chosen)!=TYPE_STRING or not Classes.available(chosen):
+ var class_ids: Variant=cfg.get_value("profile","class_unlocks",[])
+ if not class_ids is Array:
   return false
+ var checked_classes: Array[String]=[]
+ for id in class_ids:
+  if typeof(id)!=TYPE_STRING or not Classes.RESEARCH.has(id) or id in checked_classes:
+   return false
+  if ids.size()<int(Classes.RESEARCH[id][1]):
+   return false
+  checked_classes.append(id)
+ var chosen: Variant=cfg.get_value("profile","selected_class","operator")
+ if typeof(chosen)!=TYPE_STRING or not Classes.available(chosen,checked_classes):
+  return false
+ profile.class_unlocks.assign(checked_classes)
  profile.selected_class=chosen
  profile.xp = points
  profile.unlocked.assign(ids)
@@ -41,6 +52,7 @@ func save_profile(profile: Progression) -> bool:
  cfg.set_value("profile","version",1)
  cfg.set_value("profile","xp",profile.xp)
  cfg.set_value("profile","selected_class",profile.selected_class)
+ cfg.set_value("profile","class_unlocks",profile.class_unlocks)
  cfg.set_value("profile","unlocked",profile.unlocked)
  var temp := path + ".tmp"
  if cfg.save(temp) != OK:
