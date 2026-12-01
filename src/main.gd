@@ -20,6 +20,10 @@ const Device=preload("res://src/combat_device.gd")
 const Grenade=preload("res://src/grenade.gd")
 const AbilityHud=preload("res://src/ability_hud.gd")
 const WeaponView=preload("res://src/weapon_view.gd")
+const Navigation=preload("res://src/room_navigation.gd")
+const Encounters=preload("res://src/encounters.gd")
+var navigation_rooms: Dictionary={}
+var grenade_kind: String="frag"
 var weapon_view: WeaponView
 var paused: bool=false
 var pause_overlay: Control
@@ -131,6 +135,7 @@ func clear_scene() -> void:
  visited.clear()
  cleared.clear()
  room_enemies.clear()
+ navigation_rooms.clear()
  caches.clear()
  current_room=-1
  supply_used=false
@@ -169,7 +174,7 @@ func show_menu() -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="Combat controls 0.1.7c  /  GRAYBOX"
+ version.text="Combat AI 0.1.8a  /  GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  var info := Label.new()
@@ -391,14 +396,19 @@ func build_floor() -> void:
   lamp.light_color=[Color(0.89,0.95,1.0),Color(1.0,0.82,0.62),Color(0.83,0.79,1.0)][sector-1]
   world.add_child(lamp)
   lamp.position=center+Vector3.UP*3.5
+  var obstacles: Array=[]
   if kind=="combat":
    # Keep both central axes clear for every possible doorway and spawn.
    var variant: int=layout.rooms[i].variant
    var corners := [Vector3(-4.8,0.65,-4.8),Vector3(4.8,0.65,4.8)] if variant==0 else [Vector3(-4.8,0.65,4.8),Vector3(4.8,0.65,-4.8)]
    for corner in corners:
+    obstacles.append(Rect2(Vector2(corner.x,corner.z)-Vector2(0.75,0.75),Vector2(1.5,1.5)))
     box_at(center+corner,Vector3(1.5,1.3,1.5),Color(0.28,0.32,0.34))
    if variant==2:
+    obstacles.append(Rect2(4.05,4.05,1.5,1.5))
     box_at(center+Vector3(4.8,0.65,4.8),Vector3(1.5,1.3,1.5),Color(0.28,0.32,0.34))
+  if kind in ["combat","boss"]:
+   navigation_rooms[i]=Navigation.new(center,obstacles)
   for dir in Layout.DIRS:
    wall(center,dir,layout.has_opening(i,dir))
   # Room identity is displayed in HUD and map, not oversized world-space debug text.
@@ -436,14 +446,16 @@ func discover_room() -> void:
   foe.target=player
   foe.confined=true
   foe.room_center=center
+  foe.navigation=navigation_rooms.get(id)
   foe.boss=kind=="boss"
   if foe.boss:
    foe.hp=360+120*(sector-1)
    foe.boss_name=["WARDEN","OVERSEER","NULL GUARD"][sector-1]
    foe.boss_style=sector
   else:
-   var types: Array=["infected","runner"] if id==1 else ["guard","infected","brute"]
+   var types: Array=Encounters.roster(sector,id)
    foe.configure(types[i],sector)
+   foe.set_elite(Encounters.elite(sector,id,i,layout.seed_value))
   world.add_child(foe)
   foe.position=center+(Vector3(0,0.1,0) if foe.boss else offsets[i])
   foe.defeated.connect(on_kill.bind(id))

@@ -1,11 +1,18 @@
 extends CharacterBody3D
 signal defeated
 signal strike(amount: int)
+const Navigation=preload("res://src/room_navigation.gd")
 const TYPES={
  "infected":[70,2.6,12,0.45,0.9,Color(0.65,0.24,0.22)],
  "runner":[45,4.0,8,0.32,0.75,Color(0.76,0.43,0.20)],
  "guard":[100,2.3,14,0.75,1.4,Color(0.28,0.49,0.75)],
- "brute":[180,1.8,24,0.85,1.5,Color(0.48,0.22,0.45)]
+ "brute":[280,1.8,24,0.85,1.5,Color(0.48,0.22,0.45)],
+ "shooter":[80,2.1,18,0.95,1.65,Color(0.31,0.57,0.69)],
+ "drone":[60,3.0,9,0.50,0.9,Color(0.48,0.67,0.72)],
+ "carrier":[120,2.0,26,0.9,2.0,Color(0.58,0.61,0.23)],
+ "support":[90,2.0,7,0.75,1.4,Color(0.25,0.68,0.42)],
+ "phantom":[130,3.6,16,0.38,1.05,Color(0.52,0.46,0.76)],
+ "mimic":[160,2.8,22,0.60,1.3,Color(0.47,0.43,0.34)]
 }
 var archetype: String="infected"
 var hp: int=70
@@ -27,6 +34,50 @@ var label: Label3D
 var material: StandardMaterial3D
 var beam: MeshInstance3D
 var attack_serial: int=0
+var navigation: Navigation
+var waypoints: Array[Vector3]=[]
+var repath: float=0
+var memory: float=0
+var last_seen: Vector3=Vector3.ZERO
+var ai_state: String="idle"
+var elite: String=""
+var elite_shield: int=0
+var regen_clock: float=0
+var stun_left: float=0
+var slow_left: float=0
+var burn_left: float=0
+var burn_clock: float=0
+var burn_damage: int=0
+var reveal_left: float=0
+var support_clock: float=0
+func set_elite(kind: String) -> void:
+ elite=kind
+ if elite=="shielded":
+  elite_shield=40
+ if elite=="armored":
+  hp+=30
+func apply_status(kind: String,duration: float,power: int=0) -> void:
+ match kind:
+  "stun":
+   stun_left=maxf(stun_left,duration)
+   attack=""
+   windup=0
+   beam.visible=false
+  "slow": slow_left=maxf(slow_left,duration)
+  "burn":
+   burn_left=maxf(burn_left,duration)
+   burn_damage=maxi(burn_damage,power)
+  "reveal": reveal_left=maxf(reveal_left,duration)
+func is_ranged() -> bool:
+ return archetype in ["guard","shooter","drone","support"] or (boss and boss_style==2)
+func heal_ally() -> void:
+ for node in get_parent().get_children():
+  if node is CharacterBody3D and node.get_script()==get_script() and node!=self and not node.dead and node.confined==confined and node.room_center==room_center and global_position.distance_to(node.global_position)<4.0:
+   var dest: Vector3=node.global_position+Vector3.UP*0.85
+   var hit:=cast((dest-origin()).normalized(),origin().distance_to(dest)+0.1)
+   if not hit.is_empty() and hit.collider==node:
+    node.hp=mini(node.max_hp,node.hp+8)
+    node.update_label()
 func configure(kind: String,sector: int) -> void:
  archetype=kind if TYPES.has(kind) else "infected"
  hp=int(TYPES[archetype][0])+15*(sector-1)
@@ -37,7 +88,7 @@ func _ready() -> void:
  var collider := CollisionShape3D.new()
  var shape := CapsuleShape3D.new()
  shape.radius=0.65 if boss or archetype=="brute" else 0.4
- shape.height=2.4 if boss else (2.1 if archetype=="brute" else 1.7)
+ shape.height=2.4 if boss else (2.1 if archetype=="brute" else (1.1 if archetype=="drone" else 1.7))
  collider.shape=shape
  collider.position.y=shape.height/2.0
  add_child(collider)
@@ -54,8 +105,8 @@ func _ready() -> void:
  label=Label3D.new()
  label.position.y=shape.height+0.3
  label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
- label.font_size=36
- label.pixel_size=0.008
+ label.font_size=30
+ label.pixel_size=0.005
  add_child(label)
  beam=MeshInstance3D.new()
  add_child(beam)
@@ -66,13 +117,17 @@ func update_label() -> void:
   phase=3 if hp<=max_hp*0.35 else (2 if hp<=max_hp*0.70 else 1)
   label.text="%s | Phase %d | %d HP" % [boss_name,phase,hp]
  else:
-  label.text="%s | %d HP" % [archetype.to_upper(),hp]
+  label.text="%s%s | %d HP%s" % [archetype.to_upper(),(" / "+elite.to_upper()) if not elite.is_empty() else "",hp,(" +%d shield"%elite_shield) if elite_shield>0 else ""]
 func paint(color: Color) -> void:
  material.albedo_color=color
 func hurt(amount: int) -> bool:
  if dead or amount<=0:
   return false
- hp=maxi(0,hp-amount)
+ if elite=="armored":
+  amount=maxi(1,roundi(amount*0.8))
+ var absorbed:=mini(elite_shield,amount)
+ elite_shield-=absorbed
+ hp=maxi(0,hp-(amount-absorbed))
  update_label()
  if hp==0:
   dead=true
@@ -119,12 +174,12 @@ func resolve_attack() -> void:
    if not hit.is_empty() and hit.collider==target:
     strike.emit(18 if boss else int(TYPES[archetype][2]))
   else:
-   var reach:=4.8 if attack=="pulse" else (2.4 if boss or archetype=="brute" else 1.9)
+   var reach:=4.8 if attack=="pulse" else (3.4 if attack=="burst" else (2.4 if boss or archetype=="brute" else 1.9))
    if global_position.distance_to(target.global_position)<reach and visible_target():
     strike.emit(20 if boss else int(TYPES[archetype][2]))
  attack=""
  beam.visible=false
- cooldown=(1.3-0.18*phase) if boss else float(TYPES[archetype][4])
+ cooldown=((1.3-0.18*phase) if boss else float(TYPES[archetype][4]))*(0.7 if elite=="frenzied" else 1.0)
  paint(base_color())
 func steer(direction: Vector3,speed: float) -> void:
  direction.y=0
@@ -142,30 +197,95 @@ func steer(direction: Vector3,speed: float) -> void:
   return
  velocity.x=direction.x*speed
  velocity.z=direction.z*speed
+func pursue(destination: Vector3,speed: float,delta: float) -> void:
+ if navigation==null:
+  steer(destination-global_position,speed)
+  return
+ repath-=delta
+ if repath<=0:
+  waypoints=navigation.route(global_position,destination)
+  repath=0.45
+ while not waypoints.is_empty() and Vector2(waypoints[0].x-global_position.x,waypoints[0].z-global_position.z).length()<0.45:
+  waypoints.pop_front()
+ if not waypoints.is_empty():
+  steer(waypoints[0]-global_position,speed)
+ else:
+  steer(destination-global_position,speed)
 func _physics_process(delta: float) -> void:
  if dead or not is_instance_valid(target):
   return
  cooldown=maxf(0.0,cooldown-delta)
+ stun_left=maxf(0.0,stun_left-delta)
+ slow_left=maxf(0.0,slow_left-delta)
+ reveal_left=maxf(0.0,reveal_left-delta)
+ if burn_left>0:
+  burn_left=maxf(0.0,burn_left-delta)
+  burn_clock+=delta
+  if burn_clock>=0.5:
+   burn_clock-=0.5
+   hurt(burn_damage)
+   if dead:
+    return
+ else:
+  burn_clock=0
+ if elite=="regenerating":
+  regen_clock+=delta
+  if regen_clock>=2.0:
+   regen_clock=0
+   hp=mini(max_hp,hp+4)
+   update_label()
+ if archetype=="support":
+  support_clock-=delta
+  if support_clock<=0:
+   support_clock=2.5
+   heal_ally()
  var offset:=target.global_position-global_position
  var distance:=offset.length()
  var inside:=target_inside()
  var seen:=inside and distance<15.0 and visible_target()
+ if seen:
+  memory=5.0
+  last_seen=target.global_position
+ else:
+  memory=maxf(0.0,memory-delta)
  velocity=Vector3(0,velocity.y-9.8*delta,0)
- if windup>0:
+ if stun_left>0:
+  ai_state="stunned"
+  move_and_slide()
+  return
+ var speed: float=(2.4+0.5*phase if boss else float(TYPES[archetype][1]))*(1.3 if elite=="swift" else 1.0)*(0.5 if slow_left>0 else 1.0)
+ if not inside:
+  memory=0
+  ai_state="return"
+  if confined and global_position.distance_to(room_center)>1.5:
+   pursue(room_center,speed,delta)
+  windup=0
+  attack=""
+  beam.visible=false
+  paint(base_color())
+ elif windup>0:
+  ai_state="attack"
   windup=maxf(0.0,windup-delta)
   if windup==0:
    resolve_attack()
  elif seen:
-  var ranged:=archetype=="guard" or (boss and boss_style==2)
-  var speed:=2.4+0.5*phase if boss else float(TYPES[archetype][1])
+  ai_state="engaged"
+  var ranged:=is_ranged()
   if boss and boss_style!=2 and phase>=2 and cooldown==0 and distance<4.8:
    begin_attack("pulse",0.85 if phase==2 else 0.6)
+  elif archetype=="carrier" and cooldown==0 and distance<3.4:
+   begin_attack("burst",0.9)
   elif ranged and cooldown==0 and distance<12.5:
    begin_attack("shot",0.85 if boss else float(TYPES[archetype][3]))
   elif ranged and distance<3.2:
    steer(-offset,speed)
   elif distance>(7.0 if ranged else (1.9 if boss or archetype=="brute" else 1.5)):
-   steer(offset,speed)
+   pursue(target.global_position,speed,delta)
   elif not ranged and cooldown==0:
    begin_attack("melee",0.45 if boss else float(TYPES[archetype][3]))
+ elif memory>0:
+  ai_state="search"
+  pursue(last_seen,speed,delta)
+ else:
+  ai_state="idle"
  move_and_slide()

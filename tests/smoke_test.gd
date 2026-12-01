@@ -482,6 +482,42 @@ func run_test() -> void:
   return
  if not check(is_instance_valid(scene.weapon_view) and scene.weapon_view.weapon_id==scene.weapon.id,"Technical weapon view"):
   return
+ # Controlled navigation: actor has seen player, obstacle interrupts LOS.
+ scene.build_world(true,42)
+ await physics_frame
+ await physics_frame
+ scene.player.position=Vector3(3,0.1,0)
+ scene.box_at(Vector3(0,1,0),Vector3(1,2,4),Color.GRAY)
+ var navigator:=Enemy.new()
+ navigator.target=scene.player
+ navigator.confined=true
+ navigator.room_center=Vector3.ZERO
+ navigator.navigation=load("res://src/room_navigation.gd").new(Vector3.ZERO,[Rect2(-0.5,-2,1,4)])
+ navigator.memory=5.0
+ navigator.last_seen=scene.player.position
+ scene.world.add_child(navigator)
+ navigator.position=Vector3(-3,0.1,0)
+ for i in range(240):
+  await physics_frame
+  if navigator.position.x>0.8:
+   break
+ if not check(navigator.position.x>0.8,"AI route around obstacle: "+str(navigator.position)):
+  return
+ await capture("18-navigation")
+ # Shield elite absorbs damage; status cancels attack.
+ var elite:=Enemy.new()
+ elite.target=scene.player
+ elite.set_elite("shielded")
+ scene.world.add_child(elite)
+ elite.position=Vector3(-4,0.1,-4)
+ elite.set_physics_process(false)
+ elite.hurt(30)
+ if not check(elite.hp==70 and elite.elite_shield==10,"Elite shield"):
+  return
+ elite.begin_attack("melee",1.0)
+ elite.apply_status("stun",2.0)
+ if not check(elite.windup==0 and elite.stun_left==2.0,"Stun interrupts"):
+  return
  scene.show_menu()
  for suffix in ["",".bak",".tmp"]:
   var path: String=ProjectSettings.globalize_path(scene.store.path+suffix)
