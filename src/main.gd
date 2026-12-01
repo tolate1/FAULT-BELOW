@@ -4,8 +4,8 @@ const Progression = preload("res://src/progression.gd")
 const Store = preload("res://src/profile_store.gd")
 const Weapon = preload("res://src/weapon.gd")
 const Enemy = preload("res://src/enemy.gd")
-var profile = Progression.new()
-var store = Store.new()
+var profile: Progression = Progression.new()
+var store: Store = Store.new()
 var can_save: bool = true
 var world: Node3D
 var player: Player
@@ -17,7 +17,7 @@ var stations: Array[Node3D] = []
 var status: String = ""
 var in_run: bool = false
 var ended: bool = false
-var weapon = Weapon.new()
+var weapon: Weapon = Weapon.new()
 var hp: int = 100
 var armor: int = 25
 var kills: int = 0
@@ -234,8 +234,8 @@ func research(stage: int) -> void:
  if not can_save:
   status = store.error
   return
- var before := profile.xp
- var ids := profile.unlocked.duplicate()
+ var before: int = profile.xp
+ var ids: Array[String] = profile.unlocked.duplicate()
  if not profile.purchase(stage):
   status = "Completed or insufficient XP"
   return
