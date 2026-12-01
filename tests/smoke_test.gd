@@ -1936,21 +1936,31 @@ func run_test() -> void:
    var climbed: Vector3=scene.player.global_position-stair_origin
    if not check(scene.player.is_on_floor() and climbed.y>0.95 and climbed.z>-0.45,"Arena stair climb without jumping, sector %d room %d: %s"%[sector_index,stair_room_id,str(climbed)]):
     return
-   var previous_descent_y: float=scene.player.global_position.y
-   var descent_drops:=0
+   # Check contact on each successive tread; a fall from the balcony must not pass.
+   for stair_index in range(5,-1,-1):
+    var target_z: float=-5.0+(float(stair_index)+0.5)*0.58-0.12
+    Input.action_press("forward")
+    for frame in range(24):
+     await physics_frame
+     var descent_local: Vector3=scene.player.global_position-stair_origin
+     if descent_local.z<=target_z:
+      break
+    Input.action_release("forward")
+    for frame in range(3): await physics_frame
+    var tread_local: Vector3=scene.player.global_position-stair_origin
+    var expected_tread_y: float=0.015+float(stair_index+1)*0.18
+    if not check(scene.player.is_on_floor() and absf(tread_local.y-expected_tread_y)<0.09,"Arena stair descent contact at tread %d, sector %d room %d: %s expected y=%.3f"%[stair_index,sector_index,stair_room_id,str(tread_local),expected_tread_y]):
+     return
    Input.action_press("forward")
-   for frame in range(100):
+   for frame in range(30):
     await physics_frame
-    var descent_local: Vector3=scene.player.global_position-stair_origin
-    if scene.player.is_on_floor() and previous_descent_y-scene.player.global_position.y>0.10:
-     descent_drops+=1
-    previous_descent_y=scene.player.global_position.y
-    if descent_local.y<0.15 and descent_local.z<-5.05:
+    var ground_local: Vector3=scene.player.global_position-stair_origin
+    if ground_local.y<0.15 and ground_local.z<-5.35:
      break
    Input.action_release("forward")
    for frame in range(12): await physics_frame
    var descended: Vector3=scene.player.global_position-stair_origin
-   if not check(scene.player.is_on_floor() and descended.y<0.15 and descended.z<-5.05 and descent_drops>=4,"Arena stair descent follows multiple physical treads, sector %d room %d drops=%d: %s"%[sector_index,stair_room_id,descent_drops,str(descended)]):
+   if not check(scene.player.is_on_floor() and descended.y<0.15 and descended.z<-5.35,"Arena stair descent returns to ground, sector %d room %d: %s"%[sector_index,stair_room_id,str(descended)]):
     return
   await process_frame
   await physics_frame
