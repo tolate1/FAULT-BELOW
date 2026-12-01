@@ -36,6 +36,16 @@ func _initialize() -> void:
  var v2:=Layout.new(42,2,2,2,2,3)
  var v3:=Layout.new(42,2,2,2,3,3)
  check(v2.rooms==v3.rooms and v2.links==v3.links and Modules.cover(0,1,2)==Modules.cover(0,3,2),"Legacy v2 graph and cover preserved")
+ for seed_value in range(1000):
+  var before:=Layout.new(seed_value,2,2,2,3,2)
+  var after:=Layout.new(seed_value,2,2,2,4,2)
+  if after.geometry_version!=4 or not after.valid() or before.rooms!=after.rooms or before.links!=after.links:
+   check(false,"Version four retains deterministic graph "+str(seed_value))
+   break
+  for i in range(after.rooms.size()):
+   if before.module(i)!=after.module(i):
+    check(false,"Version four retains envelope "+str(i))
+    break
  var old:=Layout.new(42,0,0,2)
  check(old.rooms.size()==11 and old.module(0).half==Vector2(7,7),"Legacy geometry")
  var e:=Exploration.new(11)
