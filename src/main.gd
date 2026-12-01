@@ -133,6 +133,11 @@ var practice_ids: Array[String]=[]
 var practice_targets: Array[Enemy]=[]
 var practice_damage: int=0
 var practice_elapsed: float=0.0
+var course_step: int=0
+var course_time: float=0.0
+var course_best: float=0.0
+const COURSE_X: float=6.8
+const COURSE_NAMES=["Start line","Jump hurdle","Crouch tunnel","Climb ramp","Finish","Complete"]
 var ended: bool = false
 var weapon: Weapon = Weapon.new()
 var hp: int = 100
@@ -177,6 +182,9 @@ func clear_scene() -> void:
  practice_targets.clear()
  practice_damage=0
  practice_elapsed=0.0
+ course_step=0
+ course_time=0.0
+ course_best=0.0
  paused=false
  pause_overlay=null
  build_overlay=null
@@ -1020,7 +1028,71 @@ func build_practice_room() -> void:
  station(Vector3(-3,0.7,2),"T / E: Weapon selection",110)
  station(Vector3(3,0.7,2),"Reset ammunition / metrics",111)
  station(Vector3(0,0.7,7),"Return to main menu",109)
+ build_practice_course()
  status="Practice only: no XP, discoveries or run progress"
+
+func course_sign(pos: Vector3,caption: String) -> void:
+ var sign:=Label3D.new()
+ sign.text=caption
+ sign.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+ sign.font_size=32
+ sign.pixel_size=0.005
+ world.add_child(sign)
+ sign.position=pos
+
+func course_marker(z: float,caption: String) -> void:
+ box_at(Vector3(COURSE_X,0.012,z),Vector3(2.6,0.024,0.18),Color(0.55,0.72,0.39))
+ course_sign(Vector3(COURSE_X,2.4,z),caption)
+
+func build_practice_course() -> void:
+ var metal:=Color(0.42,0.48,0.46)
+ var safety:=Color(0.65,0.43,0.18)
+ # Separate movement lane from the shooting lanes; enter from the south.
+ box_at(Vector3(4.95,1.35,-10.5),Vector3(0.25,2.7,23),metal)
+ course_marker(3.0,"MOVEMENT / START")
+ box_at(Vector3(COURSE_X,0.18,-1),Vector3(2.8,0.36,0.6),safety)
+ course_sign(Vector3(COURSE_X,2.4,-1),"SPACE / JUMP")
+ for side in [-1,1]:
+  box_at(Vector3(COURSE_X+side*1.35,0.675,-5),Vector3(0.24,1.35,3.0),metal)
+ box_at(Vector3(COURSE_X,1.48,-5),Vector3(2.9,0.26,3.0),metal)
+ course_sign(Vector3(COURSE_X,2.4,-4),"CTRL / CROUCH")
+ var ascent:=box_at(Vector3(COURSE_X,0.50,-11.5),Vector3(2.8,0.22,sqrt(17.44)),metal)
+ ascent.rotation.x=atan2(1.2,4.0)
+ box_at(Vector3(COURSE_X,0.6,-15),Vector3(2.8,1.2,3.0),metal)
+ course_sign(Vector3(COURSE_X,3.2,-14.5),"RAMP / HIGH PLATFORM")
+ var descent:=box_at(Vector3(COURSE_X,0.50,-18),Vector3(2.8,0.22,sqrt(10.44)),metal)
+ descent.rotation.x=-atan2(1.2,3.0)
+ course_marker(-21,"FINISH")
+ course_sign(Vector3(COURSE_X,2.4,-22),"Return to start to retry")
+
+func update_practice_course(delta: float) -> void:
+ var p: Vector3=player.global_position
+ var in_lane:=absf(p.x-COURSE_X)<1.25
+ if not in_lane or p.z>5.0 or p.z< -23.0:
+  if course_step in [1,2,3,4]:
+   course_step=0
+   course_time=0.0
+  return
+ if p.z>=2.4 and p.z<=3.6 and player.is_on_floor():
+  if course_step==0 or course_step==5:
+   course_step=1
+   course_time=0.0
+ if course_step in [1,2,3,4]: course_time+=maxf(0.0,delta)
+ match course_step:
+  1:
+   if absf(p.z+1.0)<0.95 and p.y>=0.28:
+    course_step=2
+  2:
+   if absf(p.z+5.0)<1.0 and player.crouched:
+    course_step=3
+  3:
+   if absf(p.z+14.5)<1.4 and p.y>=1.05 and player.is_on_floor():
+    course_step=4
+  4:
+   if p.z<=-20.6 and p.y<0.2 and player.is_on_floor():
+    course_step=5
+    if course_best<=0.0 or course_time<course_best: course_best=course_time
+    status="Movement course complete — %.2fs"%course_time
 
 func practice_hit(event: Dictionary,dummy: Enemy) -> void:
  if not practice_mode or not is_instance_valid(dummy): return
@@ -1072,6 +1144,7 @@ func practice_fire() -> bool:
 
 func tick_practice(delta: float) -> void:
  weapon.tick(delta)
+ update_practice_course(delta)
  if shots_fired>0: practice_elapsed+=delta
  if fire_blocked and not Input.is_action_pressed("fire"): fire_blocked=false
  if Input.is_action_just_pressed("reload"): weapon.reload()
@@ -1080,6 +1153,7 @@ func tick_practice(delta: float) -> void:
  if wants_fire and not fire_blocked: practice_fire()
  weapon_view.update(delta,player.aiming,weapon.reload_left>0 or weapon.equip_left>0)
  heading.text="TRAINING / NO PROGRESSION\n%s | %d / %d %s | %s\nShots %d | Hits %d | Damage %d | Avg DPS %.1f\nLMB fire / RMB aim / R reload / E stations\n%s"%[spec[0],weapon.magazine,weapon.reserve,weapon.ammo_type(),weapon.state_name(),shots_fired,shots_hit,practice_damage,practice_damage/maxf(0.1,practice_elapsed),status]
+ heading.text+="\nMovement: %s | %.2fs | Best %s"%[COURSE_NAMES[course_step],course_time,("%.2fs"%course_best if course_best>0 else "—")]
  prompt.text=""
  prompt.position=Vector2(get_viewport().get_visible_rect().size.x*0.5-240,get_viewport().get_visible_rect().size.y*0.55)
  prompt.size.x=480
