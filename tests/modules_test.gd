@@ -200,10 +200,16 @@ func _initialize() -> void:
     for stair_index in range(stair_count):
      var stair_z: float=route_start_z+route_direction*(float(stair_index)+0.5)*stair_tread
      var stair_rect:=Rect2(Vector2(route_x,stair_z)-Vector2(stair_width*0.5,stair_tread*0.5),Vector2(stair_width,stair_tread))
+     for existing in blockers:
+      check(not existing.intersects(stair_rect),"Arena stair overlaps existing structure footprint")
      blockers.append(stair_rect)
      for spawn in stair_spawns:
       check(not stair_rect.grow(0.78).has_point(spawn),"Arena stair preserves spawn slot")
     var landing_rect:=Rect2(Vector2(route_x,landing_z)-Vector2(stair_width*0.5,landing_depth*0.5),Vector2(stair_width,landing_depth))
+    # The landing intentionally overlaps the final tread by 3 cm; all other
+    # structures and the preceding five treads must remain disjoint.
+    for blocker_index in range(blockers.size()-1):
+     check(not blockers[blocker_index].intersects(landing_rect),"Arena landing overlaps another structure footprint")
     blockers.append(landing_rect)
     for spawn in stair_spawns:
      check(not landing_rect.grow(0.78).has_point(spawn),"Arena landing preserves spawn slot")
@@ -240,7 +246,7 @@ func _initialize() -> void:
     vertical_signatures[str([kind,b,v,stairs,rise,tread,width,route.id])]=true
  check(vertical_signatures.size()==18,"18 biome/variant vertical traversal configurations")
  check(route_signatures.size()==9,"Nine distinct biome/variant vertical route patterns")
- for seed_value in range(1000):
+ for seed_value in range(10000):
   var before:=Layout.new(seed_value,2,2,2,9,1+seed_value%3)
   var after:=Layout.new(seed_value,2,2,2,10,1+seed_value%3)
   if not after.valid() or after.geometry_version!=10 or before.rooms!=after.rooms or before.links!=after.links:
