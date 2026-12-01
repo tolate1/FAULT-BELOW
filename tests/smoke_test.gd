@@ -1874,6 +1874,55 @@ func run_test() -> void:
  for frame in range(45): await physics_frame
  if not check(scene.shots_fired==1 and scene.shots_hit==1 and scene.practice_damage==85 and scene.practice_reset("p9"),"Training pulse impact and reset after impact"):
   return
+ # Input-driven traversal of the practice lane. Teleport only to its start line.
+ scene.player.position=Vector3(scene.COURSE_X,0.10,3.0)
+ scene.player.velocity=Vector3.ZERO
+ scene.player.rotation.y=0.0
+ scene.player.pitch=0.0
+ scene.player.recoil_offset=0.0
+ scene.player.camera.rotation.x=0.0
+ for frame in range(12): await physics_frame
+ if not check(scene.course_step==1,"Movement course starts on grounded start line"):
+  return
+ Input.action_press("forward")
+ for frame in range(25): await physics_frame
+ Input.action_press("jump")
+ await physics_frame
+ await process_frame
+ Input.action_release("jump")
+ for frame in range(41): await physics_frame
+ Input.action_release("forward")
+ await physics_frame
+ if not check(scene.course_step==2,"Physical jump hurdle: "+str(scene.player.position)):
+  return
+ Input.action_press("crouch")
+ Input.action_press("forward")
+ for frame in range(65): await physics_frame
+ if not check(scene.course_step==3 and scene.player.crouched and not scene.player.can_stand(),"Physical crouch gate and stand clearance: "+str(scene.player.position)):
+  Input.action_release("forward")
+  Input.action_release("crouch")
+  return
+ for frame in range(45): await physics_frame
+ Input.action_release("crouch")
+ for frame in range(165):
+  await physics_frame
+  if scene.course_step==5: break
+ Input.action_release("forward")
+ await physics_frame
+ if not check(scene.course_step==5 and scene.course_best>0.0 and is_equal_approx(scene.course_best,scene.course_time),"Physical ramp and finish: step=%d position=%s"%[scene.course_step,str(scene.player.position)]):
+  return
+ # A new attempt that leaves the lane is abandoned; it cannot overwrite best time.
+ var best_time: float=scene.course_best
+ scene.player.position=Vector3(scene.COURSE_X,0.1,3)
+ scene.player.velocity=Vector3.ZERO
+ for frame in range(12): await physics_frame
+ if not check(scene.course_step==1 and scene.course_best==best_time,"Course restart retains session best"):
+  return
+ scene.player.position=Vector3(0,0.1,3)
+ await physics_frame
+ await physics_frame
+ if not check(scene.course_step==0 and scene.course_best==best_time,"Course abort outside lane"):
+  return
  scene.show_menu()
  if not check(not scene.practice_mode and scene.profile.xp==practice_xp and scene.profile.checkpoint==practice_cp and scene.profile.history==practice_history and scene.profile.challenge_progress==practice_challenges,"Training leaves profile and checkpoint untouched"):
   return
