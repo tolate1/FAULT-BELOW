@@ -19,7 +19,8 @@ var boss_encounter: BossEncounter
 var boss_version: int=2
 const Modules=preload("res://src/room_modules.gd")
 const Exploration=preload("res://src/exploration.gd")
-var geometry_version: int=10
+const CURRENT_GEOMETRY_VERSION: int=10
+var geometry_version: int=CURRENT_GEOMETRY_VERSION
 var secret_panel: StaticBody3D
 var secret_terminal: Node3D
 var exploration_ladder: Ladder
@@ -751,7 +752,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
  var event_count: int=int(restored.get("event_count",0)) if resuming else (layout.event_count if keep else 2)
  var catalog_version: int=int(restored.get("event_catalog",1)) if resuming else (event_catalog if keep else 2)
  var encounter_version: int=int(restored.get("boss_version",1)) if resuming else (boss_version if keep else 2)
- var chosen_geometry: int=int(restored.get("geometry_version",1)) if resuming else (geometry_version if keep else 9)
+ var chosen_geometry: int=int(restored.get("geometry_version",1)) if resuming else (geometry_version if keep else CURRENT_GEOMETRY_VERSION)
  var chosen_difficulty: String=restored.get("difficulty","standard") if resuming else (difficulty if keep else requested_difficulty)
  clear_scene()
  difficulty=chosen_difficulty
