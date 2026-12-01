@@ -19,6 +19,12 @@ const Ability=preload("res://src/ability_state.gd")
 const Device=preload("res://src/combat_device.gd")
 const Grenade=preload("res://src/grenade.gd")
 const AbilityHud=preload("res://src/ability_hud.gd")
+const WeaponView=preload("res://src/weapon_view.gd")
+var weapon_view: WeaponView
+var paused: bool=false
+var pause_overlay: Control
+var fire_blocked: bool=false
+var dry_timer: float=0.0
 var ability_hud: AbilityHud
 var max_armor: int=25
 var feedback_left: float=0.0
@@ -75,7 +81,7 @@ var hit_timer: float = 0.0
 var gates: Dictionary = {}
 func _ready() -> void:
  can_save = store.load_profile(profile)
- for pair in [["left",KEY_A],["right",KEY_D],["forward",KEY_W],["back",KEY_S],["sprint",KEY_SHIFT],["jump",KEY_SPACE],["interact",KEY_E],["reload",KEY_R],["cycle",KEY_T],["ability",KEY_Q],["grenade",KEY_G],["map",KEY_M]]:
+ for pair in [["left",KEY_A],["right",KEY_D],["forward",KEY_W],["back",KEY_S],["sprint",KEY_SHIFT],["jump",KEY_SPACE],["crouch",KEY_CTRL],["interact",KEY_E],["reload",KEY_R],["cycle",KEY_T],["ability",KEY_Q],["grenade",KEY_G],["map",KEY_M]]:
   var action: String = pair[0]
   if not InputMap.has_action(action):
    InputMap.add_action(action)
@@ -87,8 +93,18 @@ func _ready() -> void:
  var click := InputEventMouseButton.new()
  click.button_index = MOUSE_BUTTON_LEFT
  InputMap.action_add_event("fire",click)
+ if not InputMap.has_action("aim"):
+  InputMap.add_action("aim")
+ var aim_event:=InputEventMouseButton.new()
+ aim_event.button_index=MOUSE_BUTTON_RIGHT
+ InputMap.action_add_event("aim",aim_event)
  show_menu()
 func clear_scene() -> void:
+ paused=false
+ pause_overlay=null
+ weapon_view=null
+ fire_blocked=false
+ dry_timer=0.0
  if is_instance_valid(world):
   remove_child(world)
   world.queue_free()
@@ -138,7 +154,7 @@ func show_menu() -> void:
  Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
  var panel := make_ui()
  var title := Label.new()
- title.text = "FAULT BELOW | Characters 0.1.7b"
+ title.text = "FAULT BELOW | Combat controls 0.1.7c"
  title.add_theme_font_size_override("font_size",32)
  panel.add_child(title)
  var info := Label.new()
@@ -300,6 +316,10 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false) ->
  ui.add_child(crosshair)
  crosshair.position = get_viewport().get_visible_rect().size/2.0-crosshair.size/2.0
  if run:
+  weapon_view=WeaponView.new()
+  player.camera.add_child(weapon_view)
+  weapon_view.equip(weapon.id)
+  weapon_view.position=Vector3(0.23,-0.21,-0.38)
   ability_hud=AbilityHud.new()
   ui.add_child(ability_hud)
   feedback_label=Label.new()
@@ -553,6 +573,8 @@ func buy_offer(index: int) -> bool:
   return false
  if weapon.id != run_state.weapon:
   weapon.equip(run_state.weapon)
+  if is_instance_valid(weapon_view):
+   weapon_view.equip(weapon.id)
  apply_effects()
  status = "Purchased"
  return true
@@ -740,7 +762,7 @@ func cleanse_selected() -> bool:
  apply_effects()
  return true
 func _physics_process(delta: float) -> void:
- if not is_instance_valid(player) or not player.active or ended:
+ if paused or not is_instance_valid(player) or not player.active or ended:
   return
  crosshair.position = get_viewport().get_visible_rect().size/2.0-crosshair.size/2.0
  hit_timer = maxf(0.0,hit_timer-delta)
@@ -764,15 +786,25 @@ func _physics_process(delta: float) -> void:
   if Input.is_action_just_pressed("grenade"):
    throw_grenade()
   weapon.tick(delta)
+  dry_timer=maxf(0,dry_timer-delta)
+  if fire_blocked and not Input.is_action_pressed("fire"):
+   fire_blocked=false
   if Input.is_action_just_pressed("reload"):
-   weapon.reload()
+   if not weapon.reload() and weapon.magazine<weapon.capacity() and weapon.reserve<=0:
+    status="No reserve ammunition"
   var spec: Array = weapon.spec()
   var wants_fire := Input.is_action_pressed("fire") if bool(spec[6]) else Input.is_action_just_pressed("fire")
+  if fire_blocked:
+   wants_fire=false
+  if wants_fire and weapon.magazine<=0 and weapon.reload_left<=0 and dry_timer<=0:
+   status="Empty — R to reload" if weapon.reserve>0 else "Out of ammunition"
+   dry_timer=0.45
   if wants_fire and weapon.fire():
    shots_fired+=1
    var hit_shot:=false
    for pellet in range(int(spec[7])):
-    var hit := ray(80.0,float(spec[8])*float(stats.spread))
+    var movement_factor:=1.0+minf(0.6,Vector2(player.velocity.x,player.velocity.z).length()*0.06)
+    var hit := ray(80.0,float(spec[8])*float(stats.spread)*movement_factor*(0.55 if player.aiming else 1.0))
     if not hit.is_empty() and hit.collider is Enemy:
      var critical: bool=float(stats.critical_chance)>0 and shot_rng.randf()<float(stats.critical_chance)
      var damage:=roundi(float(spec[1])*float(stats.damage)*(float(stats.critical_multiplier) if critical else 1.0))
@@ -781,6 +813,9 @@ func _physics_process(delta: float) -> void:
       hit_shot=true
    if hit_shot:
     shots_hit+=1
+   player.add_recoil(0.018 if bool(spec[6]) else 0.035)
+   weapon_view.shot(0.025 if bool(spec[6]) else 0.045)
+  weapon_view.update(delta,player.aiming,weapon.reload_left>0)
   heading.text="SECTOR %d/%d   |   CR %d   |   Threats %d\n%s\nLuck %+d | Curses %d | Tech x%.2f" % [sector,SECTORS,run_state.credits,remaining,"Find exit" if cleared.has(3) else ("Defeat guardian" if cleared.has(1) and cleared.has(2) else "Clear two combat rooms"),shop.luck(),Effects.total_curses(run_state),float(stats.technology)]
   ability_hud.snapshot=stats
   ability_hud.health=hp
@@ -800,7 +835,7 @@ func _physics_process(delta: float) -> void:
   feedback_label.size.x=320
  else:
   heading.text = "HUB | XP %d | Blueprints %d | Class: %s" % [profile.xp,profile.unlocked.size(),Classes.spec(profile.selected_class)[0]]
- prompt.text = "WASD / Space / Shift / E / Esc" + (" / LMB / R / Q / G" if in_run else "") + "\n" + status
+ prompt.text = "WASD / Space / Shift / Ctrl / E / Esc" + (" / LMB / RMB / R / Q / G" if in_run else "") + "\n" + status
  var target := ray(2.5)
  if target.is_empty() or not target.collider in stations:
   return
@@ -889,10 +924,51 @@ func _physics_process(delta: float) -> void:
     status="Supplies received"
   elif stage >= 0:
    research(stage)
-func _unhandled_input(event: InputEvent) -> void:
- if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and is_instance_valid(player) and not ended:
+func set_paused(value: bool) -> void:
+ if ended or not is_instance_valid(world) or paused==value:
+  return
+ paused=value
+ if paused:
+  world.process_mode=Node.PROCESS_MODE_DISABLED
+  player.active=false
+  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+  pause_overlay=ColorRect.new()
+  pause_overlay.color=Color(0.025,0.04,0.045,0.9)
+  pause_overlay.size=get_viewport().get_visible_rect().size
+  ui.add_child(pause_overlay)
+  var panel:=VBoxContainer.new()
+  panel.position=pause_overlay.size*0.5-Vector2(150,90)
+  panel.custom_minimum_size=Vector2(300,0)
+  pause_overlay.add_child(panel)
+  var title:=Label.new()
+  title.text="PAUSED"
+  title.add_theme_font_size_override("font_size",28)
+  panel.add_child(title)
+  button(panel,"Resume",func(): set_paused(false))
   if in_run:
-   ended = true
-   call_deferred("finish_run",false)
+   var confirm:=Button.new()
+   confirm.text="Abandon expedition..."
+   panel.add_child(confirm)
+   confirm.pressed.connect(func():
+    confirm.disabled=true
+    var warning:=Label.new()
+    warning.text="Current sector progress is lost.\nCompleted sector XP is retained."
+    panel.add_child(warning)
+    button(panel,"Confirm abandon",func():
+     set_paused(false)
+     ended=true
+     finish_run(false)))
   else:
-   show_menu.call_deferred()
+   button(panel,"Main menu",show_menu)
+ else:
+  if is_instance_valid(pause_overlay):
+   pause_overlay.queue_free()
+  pause_overlay=null
+  player.active=true
+  world.process_mode=Node.PROCESS_MODE_INHERIT
+  fire_blocked=true
+  Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+func _unhandled_input(event: InputEvent) -> void:
+ if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE and is_instance_valid(player) and not ended:
+  get_viewport().set_input_as_handled()
+  set_paused(not paused)

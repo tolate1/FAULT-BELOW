@@ -436,13 +436,59 @@ func run_test() -> void:
  var class_saved=load("res://src/progression.gd").new()
  if not check(scene.store.load_profile(class_saved) and class_saved.selected_class=="bastion" and class_saved.class_unlocks.size()==3,"Advanced class profile roundtrip"):
   return
+ # Movement, aim, pause and technical gun view regression.
+ scene.build_world(true,42)
+ await physics_frame
+ await physics_frame
+ Input.action_press("crouch")
+ for i in range(20):
+  await physics_frame
+ if not check(scene.player.crouched and scene.player.camera.position.y<1.1,"Crouch input"):
+  return
+ scene.box_at(scene.player.position+Vector3(0,1.55,0),Vector3(2,0.2,2),Color.GRAY)
+ await physics_frame
+ Input.action_release("crouch")
+ await physics_frame
+ await physics_frame
+ if not check(scene.player.crouched,"Cannot stand beneath obstruction"):
+  return
+ scene.player.position.x=3
+ await physics_frame
+ await physics_frame
+ if not check(not scene.player.crouched,"Stand after clearing obstacle"):
+  return
+ Input.action_press("aim")
+ for i in range(20):
+  await physics_frame
+ if not check(scene.player.aiming and scene.player.camera.fov<60.0,"ADS input and FOV"):
+  return
+ await capture("16-aim")
+ Input.action_release("aim")
+ for i in range(20):
+  await physics_frame
+ if not check(not scene.player.aiming and scene.player.camera.fov>70.0,"ADS release"):
+  return
+ var previous_elapsed: float=scene.elapsed
+ scene.set_paused(true)
+ for i in range(10):
+  await physics_frame
+ if not check(scene.paused and not scene.player.active and scene.elapsed==previous_elapsed,"Pause freezes simulation"):
+  return
+ await capture("17-pause")
+ scene.set_paused(false)
+ await physics_frame
+ await physics_frame
+ if not check(not scene.paused and scene.player.active and scene.elapsed>previous_elapsed,"Resume simulation"):
+  return
+ if not check(is_instance_valid(scene.weapon_view) and scene.weapon_view.weapon_id==scene.weapon.id,"Technical weapon view"):
+  return
  scene.show_menu()
  for suffix in ["",".bak",".tmp"]:
   var path: String=ProjectSettings.globalize_path(scene.store.path+suffix)
   if FileAccess.file_exists(path):
    DirAccess.remove_absolute(path)
  await process_frame
- print("Scene smoke passed: three sectors, combat, class save, Q/G, turret and overdrive")
+ print("Scene smoke passed: three sectors, six classes, stats, crouch/ADS and pause")
  quit()
 
 func go_hub_terminal(scene: Node) -> void:
