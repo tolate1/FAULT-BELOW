@@ -1,6 +1,7 @@
 extends RefCounted
 const Run = preload("res://src/run_state.gd")
 const Effects = preload("res://src/effects.gd")
+const Catalog=preload("res://src/card_catalog.gd")
 const NAMES = ["Rare card","Curse","80 CR","25 HP","Empty","200 CR","Cleanse","Card"]
 const WEIGHTS = [12.0,18.0,20.0,15.0,20.0,2.0,5.0,8.0]
 const SENSITIVITY = [1.0,-0.65,0.0,0.0,-0.65,1.5,0.5,0.0]
@@ -52,8 +53,10 @@ func start() -> bool:
  pending_id=""
  if pending==1:
   pending_id=Effects.CURSE_IDS[rng.randi_range(0,Effects.CURSE_IDS.size()-1)]
+ elif pending==0:
+  pending_id=Catalog.pick(rng,state.cards,Effects.luck(state),2,4)
  elif pending==7:
-  pending_id=["damage","cadence"][rng.randi_range(0,1)]
+  pending_id=Catalog.pick(rng,state.cards,Effects.luck(state),0,1)
  elif pending==6:
   var choices := Effects.curse_choices(state)
   if not choices.is_empty():
@@ -74,12 +77,17 @@ func tick(delta: float) -> Dictionary:
  var heal := 0
  last=NAMES[result]
  match result:
-  0:
-   state.cards["red_deck"]=int(state.cards.get("red_deck",0))+1
-   last="Red deck: +12% damage per curse"
+  0,7:
+   if Catalog.add(state.cards,id):
+    last="Card: "+str(Catalog.DATA[id][0])
+   else:
+    state.credits+=25
+    last="Card unavailable: +25 CR"
   1:
-   Effects.add_curse(state,id)
-   last="Curse: "+str(Effects.CURSES[id][0])
+   if Effects.add_curse(state,id):
+    last="Curse: "+str(Effects.CURSES[id][0])
+   else:
+    last="Curse at limit"
   2: state.credits+=80
   3: heal=25
   5: state.credits+=200
@@ -89,7 +97,4 @@ func tick(delta: float) -> Dictionary:
     last="No eligible curse: +25 CR"
    else:
     last="Cleansed "+str(Effects.CURSES[id][0])
-  7:
-   state.cards[id]=int(state.cards.get(id,0))+1
-   last="Card: "+id
  return {"index":result,"heal":heal,"text":last}

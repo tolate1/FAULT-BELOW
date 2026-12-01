@@ -24,6 +24,10 @@ const Navigation=preload("res://src/room_navigation.gd")
 const Encounters=preload("res://src/encounters.gd")
 const Grenades=preload("res://src/grenade_catalog.gd")
 const Pulse=preload("res://src/pulse_projectile.gd")
+const Catalog=preload("res://src/card_catalog.gd")
+const CardEvents=preload("res://src/card_events.gd")
+var card_events: CardEvents=CardEvents.new()
+var build_overlay: Control
 var grenade_options: Array[String]=["frag"]
 var navigation_rooms: Dictionary={}
 var grenade_kind: String="frag"
@@ -88,7 +92,7 @@ var hit_timer: float = 0.0
 var gates: Dictionary = {}
 func _ready() -> void:
  can_save = store.load_profile(profile)
- for pair in [["left",KEY_A],["right",KEY_D],["forward",KEY_W],["back",KEY_S],["sprint",KEY_SHIFT],["jump",KEY_SPACE],["crouch",KEY_CTRL],["interact",KEY_E],["reload",KEY_R],["cycle",KEY_T],["ability",KEY_Q],["grenade",KEY_G],["grenade_cycle",KEY_H],["map",KEY_M]]:
+ for pair in [["left",KEY_A],["right",KEY_D],["forward",KEY_W],["back",KEY_S],["sprint",KEY_SHIFT],["jump",KEY_SPACE],["crouch",KEY_CTRL],["interact",KEY_E],["reload",KEY_R],["cycle",KEY_T],["ability",KEY_Q],["grenade",KEY_G],["grenade_cycle",KEY_H],["map",KEY_M],["build",KEY_TAB]]:
   var action: String = pair[0]
   if not InputMap.has_action(action):
    InputMap.add_action(action)
@@ -109,6 +113,7 @@ func _ready() -> void:
 func clear_scene() -> void:
  paused=false
  pause_overlay=null
+ build_overlay=null
  weapon_view=null
  fire_blocked=false
  dry_timer=0.0
@@ -177,7 +182,7 @@ func show_menu() -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="Weapon core 0.1.8c  /  GRAYBOX"
+ version.text="Card engine 0.1.9a  /  GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  var info := Label.new()
@@ -281,6 +286,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false) ->
    run_state.credits=100
   var seed_value := run_seed+(sector-1)*100003
   shot_rng.seed=seed_value
+  card_events=CardEvents.new(seed_value+719)
   layout=Layout.new(seed_value)
   build_floor()
   shop=Shop.new(run_state,seed_value,sector)
@@ -493,15 +499,66 @@ func launch_pulse(spread: float,damage: int) -> void:
  world.add_child(projectile)
  projectile.global_position=player.camera.global_position
 func on_pulse_impact(success: bool) -> void:
- if in_run and not ended and success:
+ if not in_run or ended:
+  return
+ if success:
   shots_hit+=1
   hit_timer=0.15
+ else:
+  missed_shot()
+func missed_shot() -> void:
+ run_state.credits=maxi(0,run_state.credits-2*Effects.count(run_state,"leaky_pocket"))
+ var cost:=Effects.count(run_state,"boomerang")
+ if cost>0:
+  hp=maxi(0,hp-cost)
+  resolve_lethal()
+func resolve_lethal() -> void:
+ if hp>0 or ended:
+  return
+ if Catalog.count(run_state.cards,"second_wind")>0 and not run_state.second_wind_used:
+  run_state.second_wind_used=true
+  hp=maxi(1,roundi(max_hp*0.25))
+  ability_feedback("SECOND WIND")
+  return
+ ended=true
+ call_deferred("finish_run",false)
+func hit_with_cards(foe: Enemy,damage: int) -> bool:
+ if foe.dead:
+  return false
+ var result:=card_events.hit_effects(run_state.cards,foe.slow_left>0,damage,float(stats.technology))
+ var origin:=foe.global_position+Vector3.UP*0.85
+ if not foe.hurt(damage+int(result.thermal)):
+  return false
+ if not foe.dead:
+  if result.fire:
+   foe.apply_status("burn",3.0*float(stats.technology),int(result.burn))
+  if result.cold:
+   foe.apply_status("slow",2.5*float(stats.technology))
+ if result.chain:
+  var targets: Array[Enemy]=[]
+  for node in world.get_children():
+   if node is Enemy and node!=foe and not node.dead and node.global_position.distance_to(foe.global_position)<5.0:
+    targets.append(node)
+  targets.sort_custom(func(a: Enemy,b: Enemy): return origin.distance_squared_to(a.global_position)<origin.distance_squared_to(b.global_position))
+  var hits:=0
+  for node in targets:
+   var query:=PhysicsRayQueryParameters3D.create(origin,node.global_position+Vector3.UP*0.85)
+   query.exclude=[foe.get_rid(),player.get_rid()]
+   var hit:=player.get_world_3d().direct_space_state.intersect_ray(query)
+   if not hit.is_empty() and hit.collider==node:
+    var boost:=1.0+0.25*Catalog.count(run_state.cards,"overload") if node.burn_left>0 else 1.0
+    node.hurt(roundi(int(result.chain_damage)*boost))
+    hits+=1
+    if hits>=2:
+     break
+ return true
 func on_kill(room_id: int) -> void:
  if ended or not room_enemies.has(room_id) or int(room_enemies[room_id])<=0:
   return
  kills += 1
  run_state.credits += Effects.kill_credits(run_state,15)
  heal(Effects.kill_heal(run_state))
+ ability.cooldown=maxf(0.0,ability.cooldown-Catalog.count(run_state.cards,"synchrony"))
  remaining -= 1
  room_enemies[room_id]=int(room_enemies[room_id])-1
  if room_enemies[room_id]==0:
@@ -524,6 +581,7 @@ func spawn_cache(room_id: int,expected_sector: int) -> void:
  var rng:=RandomNumberGenerator.new()
  rng.seed=layout.seed_value+room_id*9109
  cache.reward=["ammo","credits","card"][rng.randi_range(0,2)]
+ cache.card_id=Catalog.pick(rng,run_state.cards,Effects.luck(run_state))
  world.add_child(cache)
  cache.position=layout.center(room_id)+Vector3(3,0,3)
  cache.set_meta("stage",-7)
@@ -549,14 +607,13 @@ func on_damage(amount: int) -> void:
  shield=int(result.shield)
  armor=int(result.armor)
  hp=maxi(0,hp-int(result.hp_loss))
- if hp == 0:
-  ended = true
-  call_deferred("finish_run",false)
+ ability.cooldown=maxf(0.0,ability.cooldown-0.1*amount*Catalog.count(run_state.cards,"absorption"))
+ resolve_lethal()
 func request_exit() -> bool:
  if not in_run or ended or remaining!=0 or not cleared.has(3):
   return false
- if fortune.pending>=0 or has_live_grenade():
-  status="Wait for pending roulette or grenade"
+ if fortune.pending>=0 or has_live_grenade() or has_live_pulse():
+  status="Wait for pending roulette or projectile"
   return false
  if completed_sectors>=sector:
   return false
@@ -722,6 +779,9 @@ func ability_feedback(message: String) -> void:
 func activate_ability() -> bool:
  if not in_run or ended or not ability.can_activate():
   return false
+ if Effects.count(run_state,"faceless")>0:
+  status="Faceless curse: ability disabled"
+  return false
  if ability.class_id=="medic" and hp>=max_hp:
   status="Already at full HP"
   return false
@@ -765,6 +825,11 @@ func activate_ability() -> bool:
  ability_feedback(str(Classes.spec(ability.class_id)[0]).to_upper()+" / ACTIVE")
  status="Ability: "+str(Classes.spec(ability.class_id)[0])
  return true
+func has_live_pulse() -> bool:
+ for node in world.get_children():
+  if node is Pulse and not node.spent:
+   return true
+ return false
 func has_live_grenade() -> bool:
  for node in world.get_children():
   if node is Grenade and not node.spent:
@@ -843,9 +908,13 @@ func _physics_process(delta: float) -> void:
  if in_run:
   elapsed += delta
   discover_room()
+  if Input.is_action_just_pressed("build"):
+   toggle_build()
+   return
   if Input.is_action_just_pressed("map"):
    floor_map.expanded=not floor_map.expanded
   floor_map.current=current_room
+  floor_map.visible=Effects.count(run_state,"oblivion")==0
   floor_map.position=Vector2(get_viewport().get_visible_rect().size.x-(314 if floor_map.expanded else 190),16)
   floor_map.queue_redraw()
   advance_wheel(delta)
@@ -880,24 +949,32 @@ func _physics_process(delta: float) -> void:
    status="Empty — R to reload" if weapon.reserve>0 else "Out of ammunition"
    dry_timer=0.45
   if wants_fire and weapon.fire():
+   card_events.begin_shot()
    shots_fired+=1
+   var multiplier:=float(stats.damage)
+   if weapon.magazine==0 and Catalog.count(run_state.cards,"last_round")>0:
+    multiplier*=3.0
+   if hp<float(max_hp)*0.35:
+    multiplier*=1.0+0.3*Catalog.count(run_state.cards,"adrenaline")
    var hit_shot:=false
    for pellet in range(int(spec[7])):
     var movement_factor:=1.0+minf(0.6,Vector2(player.velocity.x,player.velocity.z).length()*0.06)
     var spread:=float(spec[8])*float(stats.spread)*movement_factor*(0.55 if player.aiming else 1.0)
     if weapon.id=="pulse":
      var crit: bool=float(stats.critical_chance)>0 and shot_rng.randf()<float(stats.critical_chance)
-     launch_pulse(spread,roundi(float(spec[1])*float(stats.damage)*(float(stats.critical_multiplier) if crit else 1.0)))
+     launch_pulse(spread,roundi(float(spec[1])*multiplier*(float(stats.critical_multiplier) if crit else 1.0)))
     else:
      var hit:=ray(80.0,spread)
      if not hit.is_empty() and hit.collider is Enemy:
       var critical: bool=float(stats.critical_chance)>0 and shot_rng.randf()<float(stats.critical_chance)
-      var damage:=roundi(float(spec[1])*float(stats.damage)*(float(stats.critical_multiplier) if critical else 1.0))
-      if hit.collider.hurt(damage):
+      var damage:=roundi(float(spec[1])*multiplier*(float(stats.critical_multiplier) if critical else 1.0))
+      if hit_with_cards(hit.collider,damage):
        hit_timer=0.15
        hit_shot=true
    if hit_shot:
     shots_hit+=1
+   elif weapon.id!="pulse":
+    missed_shot()
    player.add_recoil(0.018 if bool(spec[6]) else 0.035)
    weapon_view.shot(0.025 if bool(spec[6]) else 0.045)
   weapon_view.update(delta,player.aiming,weapon.reload_left>0 or weapon.clear_left>0 or weapon.equip_left>0)
@@ -1029,6 +1106,54 @@ func _physics_process(delta: float) -> void:
     status="Supplies received"
   elif stage >= 0:
    research(stage)
+func toggle_build() -> void:
+ if is_instance_valid(build_overlay):
+  build_overlay.queue_free()
+  build_overlay=null
+  set_paused(false)
+  return
+ if not in_run or ended or paused:
+  return
+ set_paused(true)
+ if not is_instance_valid(pause_overlay):
+  return
+ pause_overlay.hide()
+ build_overlay=ColorRect.new()
+ build_overlay.color=Color(0.035,0.055,0.06,0.98)
+ ui.add_child(build_overlay)
+ build_overlay.size=get_viewport().get_visible_rect().size
+ var box:=VBoxContainer.new()
+ build_overlay.add_child(box)
+ box.position=Vector2(36,24)
+ box.custom_minimum_size=build_overlay.size-Vector2(72,48)
+ var title:=Label.new()
+ title.text="FIELD DOSSIER  /  BUILD"
+ title.add_theme_font_size_override("font_size",28)
+ box.add_child(title)
+ var summary:=Label.new()
+ summary.text="%s  |  %s  |  %d CR\nHP %d/%d   ARMOR %d/%d   DMG x%.2f   TECH x%.2f   LUCK %+d\nRATE x%.2f   RELOAD x%.2f   CRIT %.0f%%   RESIST %.0f%%" % [Classes.spec(ability.class_id)[0],weapon.spec()[0],run_state.credits,hp,max_hp,armor,max_armor,float(stats.damage),float(stats.technology),int(stats.luck),float(stats.cadence),float(stats.reload),100*float(stats.critical_chance),100*float(stats.resistance)]
+ box.add_child(summary)
+ var scroll:=ScrollContainer.new()
+ scroll.custom_minimum_size=Vector2(0,maxf(160,build_overlay.size.y-240))
+ box.add_child(scroll)
+ var rows:=VBoxContainer.new()
+ scroll.add_child(rows)
+ rows.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ for id in run_state.cards:
+  if Catalog.DATA.has(id):
+   var label:=Label.new()
+   label.text="%s   ×%d" % [Catalog.describe(id),int(run_state.cards[id])]
+   rows.add_child(label)
+ for id in Effects.curse_choices(run_state):
+  var label:=Label.new()
+  label.text="CURSE / %s ×%d — %s" % [Effects.CURSES[id][0],Effects.count(run_state,id),Effects.CURSES[id][1]]
+  label.modulate=Color(1.0,0.57,0.5)
+  rows.add_child(label)
+ if run_state.cards.is_empty() and run_state.curses.is_empty():
+  var empty:=Label.new()
+  empty.text="No cards or curses yet."
+  rows.add_child(empty)
+ button(box,"Close dossier",toggle_build)
 func set_paused(value: bool) -> void:
  if ended or not is_instance_valid(world) or paused==value:
   return

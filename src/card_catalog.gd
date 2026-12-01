@@ -1,0 +1,79 @@
+extends RefCounted
+# name, description, base price, rarity (0..4), maximum copies
+const DATA={
+ "damage":["Calibration","+15% weapon damage",45,0,20],
+ "cadence":["Accelerator","+15% fire rate",45,0,20],
+ "fortune":["Lucky find","+25 luck",55,1,12],
+ "quick_hands":["Quick hands","+25% reload speed",45,0,20],
+ "vampirism":["Vampirism","+3 HP per kill",55,1,20],
+ "investor":["Investor","+20% kill credits",45,0,20],
+ "fortification":["Fortification","+25 maximum HP",50,0,20],
+ "composite":["Composite","+30 armor capacity",50,0,20],
+ "extended_mag":["Extended magazine","+25% magazine capacity",50,0,20],
+ "precision":["Precision","+10 percentage points critical chance",60,1,10],
+ "iron_will":["Iron will","+10 percentage points damage resistance",65,2,9],
+ "med_supply":["Medical supplies","+30% healing",50,0,20],
+ "reset":["Reset","-15% ability cooldown",60,1,6],
+ "tech":["Technician","+25% technology and ability duration",65,1,20],
+ "steady_aim":["Steady aim","-10% spread",45,0,9],
+ "red_deck":["Red deck","+12% weapon damage per curse",100,2,20],
+ "heavy_caliber":["Heavy caliber","+35% damage / -15% fire rate",65,1,10],
+ "last_round":["Last argument","Triple damage on last round",100,3,1],
+ "fire_rounds":["Incendiary","20% hit chance to burn",65,1,5],
+ "cryo_rounds":["Cryogenic charge","20% hit chance to slow",65,1,5],
+ "conduction":["Conductor","15% hit chance: chain to 2 nearby enemies",95,2,5],
+ "thermal_shock":["Thermal shock","Fire hits on chilled targets deal bonus damage",100,2,5],
+ "overload":["Overload","Chain damage on burning targets increased",100,2,5],
+ "contract":["Contract","-10% prices",50,0,7],
+ "seeker":["Seeker","+15% non-common rarity weights",75,1,10],
+ "synchrony":["Synchrony","Kills reduce ability cooldown by 1 second",75,1,10],
+ "absorption":["Absorption","Taking damage reduces ability cooldown",80,2,10],
+ "second_wind":["Second wind","Prevent one lethal hit per run; restore 25% HP",150,4,1],
+ "glass_heart":["Glass heart","+50% critical damage / -20% healing",90,2,5],
+ "fragility":["Fragility","+50% damage / -30% max HP",90,2,3],
+ "dark_deal":["Dark deal","+25 luck / -20 armor capacity",75,2,5],
+ "adrenaline":["Adrenaline","+30% damage below 35% HP",75,1,5]
+}
+const RARITIES=["Common","Uncommon","Rare","Epic","Legendary"]
+const WEIGHTS=[50.0,28.0,15.0,6.0,1.0]
+const SENSITIVITY=[0.0,0.25,1.0,1.5,2.0]
+static func count(cards: Dictionary,id: String) -> int:
+ return clampi(int(cards.get(id,0)),0,int(DATA.get(id,["","","",0,0])[4]))
+static func can_add(cards: Dictionary,id: String) -> bool:
+ return DATA.has(id) and count(cards,id)<int(DATA[id][4])
+static func add(cards: Dictionary,id: String) -> bool:
+ if not can_add(cards,id):
+  return false
+ cards[id]=count(cards,id)+1
+ return true
+static func weight(tier: int,luck: int,seeker: int) -> float:
+ return float(WEIGHTS[tier])*maxf(0.1,1.0+float(SENSITIVITY[tier])*clampi(luck,-75,200)/100.0)*(1.0+0.15*seeker if tier>0 else 1.0)
+static func pick(rng: RandomNumberGenerator,cards: Dictionary,luck: int,min_tier: int=0,max_tier: int=4,exclude: Array=[]) -> String:
+ var pools: Array=[[],[],[],[],[]]
+ var weights: Array[float]=[]
+ var total:=0.0
+ for id in DATA:
+  if can_add(cards,id) and not id in exclude:
+   pools[int(DATA[id][3])].append(id)
+ for i in range(5):
+  var w:=weight(i,luck,count(cards,"seeker")) if i>=min_tier and i<=max_tier and not pools[i].is_empty() else 0.0
+  weights.append(w)
+  total+=w
+ if total<=0:
+  return ""
+ var draw:=rng.randf()*total
+ for i in range(5):
+  if weights[i]<=0:
+   continue
+  draw-=weights[i]
+  if draw<=0:
+   return pools[i][rng.randi_range(0,pools[i].size()-1)]
+ for i in range(4,-1,-1):
+  if weights[i]>0:
+   return pools[i].back()
+ return ""
+static func describe(id: String) -> String:
+ if not DATA.has(id):
+  return "Unknown card"
+ var d: Array=DATA[id]
+ return "%s [%s]\n%s" % [d[0],RARITIES[d[3]],d[1]]

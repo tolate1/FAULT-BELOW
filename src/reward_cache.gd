@@ -1,9 +1,11 @@
 extends StaticBody3D
 const Run=preload("res://src/run_state.gd")
 const Effects=preload("res://src/effects.gd")
+const Catalog=preload("res://src/card_catalog.gd")
 var room_id: int=0
 var reward: String="ammo"
 var claimed: bool=false
+var card_id: String="damage"
 var label: Label3D
 var lid: MeshInstance3D
 func block(size: Vector3,pos: Vector3,color: Color) -> MeshInstance3D:
@@ -43,8 +45,11 @@ func claim(state: Run) -> Dictionary:
    state.credits+=40
    result.text="+40 CR"
   "card":
-   state.cards["damage"]=int(state.cards.get("damage",0))+1
-   result.text="Calibration card"
+   if Catalog.add(state.cards,card_id):
+    result.text="Card: "+str(Catalog.DATA[card_id][0])
+   else:
+    state.credits+=25
+    result.text="Card at limit: +25 CR"
   _:
    result.heal=15
    result.ammo=24

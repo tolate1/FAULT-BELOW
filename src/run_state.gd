@@ -5,6 +5,7 @@ var allowed: Array[String] = ["p9"]
 var sold: Dictionary = {}
 var cards: Dictionary = {}
 var curses: Dictionary = {}
+var second_wind_used: bool=false
 func buy_blueprint(offer_id: String, id: String, price: int) -> bool:
  if offer_id.is_empty() or price < 0 or credits < price or sold.has(offer_id) or id == weapon or not id in allowed:
   return false

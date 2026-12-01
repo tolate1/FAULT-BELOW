@@ -1,14 +1,21 @@
 extends RefCounted
 const Run = preload("res://src/run_state.gd")
+const Catalog=preload("res://src/card_catalog.gd")
 const CURSES = {
  "lock": ["Lock","Blocks removal of other curses"],
  "mirror": ["Broken mirror","-50 luck"],
  "burden": ["Burden","-15% movement speed"],
  "inflation": ["Inflation","+30% prices"],
  "weakness": ["Weakness","-20% weapon damage"],
- "rust": ["Rust","8% chance of weapon jam per copy"]
+ "rust": ["Rust","8% chance of weapon jam per copy"],
+ "leaky_pocket":["Leaky pocket","Lose 2 CR per missed shot per copy"],
+ "boomerang":["Boomerang","Lose 1 HP per missed shot per copy"],
+ "oblivion":["Oblivion","Disables the minimap"],
+ "empty_mind":["Empty mind","-20% technology per copy"],
+ "placebo":["Placebo","-20% healing per copy"],
+ "faceless":["Faceless","Disables active ability"]
 }
-const CURSE_IDS = ["lock","mirror","burden","inflation","weakness","rust"]
+const CURSE_IDS = ["lock","mirror","burden","inflation","weakness","rust","leaky_pocket","boomerang","oblivion","empty_mind","placebo","faceless"]
 static func count(state: Run, id: String) -> int:
  return int(state.curses.get(id,0))
 static func total_curses(state: Run) -> int:
@@ -17,13 +24,13 @@ static func total_curses(state: Run) -> int:
   total += int(n)
  return total
 static func luck(state: Run) -> int:
- return clampi(25*int(state.cards.get("fortune",0))-50*count(state,"mirror"),-75,200)
+ return clampi(25*(Catalog.count(state.cards,"fortune")+Catalog.count(state.cards,"dark_deal"))-50*count(state,"mirror"),-75,200)
 static func damage(state: Run) -> float:
- return maxf(0.2,1.0+0.15*int(state.cards.get("damage",0))+0.12*int(state.cards.get("red_deck",0))*total_curses(state)-0.2*count(state,"weakness"))
+ return maxf(0.2,1.0+0.15*Catalog.count(state.cards,"damage")+0.12*Catalog.count(state.cards,"red_deck")*total_curses(state)+0.35*Catalog.count(state.cards,"heavy_caliber")+0.5*Catalog.count(state.cards,"fragility")-0.2*count(state,"weakness"))
 static func speed(state: Run) -> float:
  return maxf(0.35,1.0-0.15*count(state,"burden"))
 static func price(state: Run, base: int) -> int:
- return ceili(base*(1.0+0.3*count(state,"inflation"))-0.00001)
+ return ceili(base*(1.0+0.3*count(state,"inflation"))*maxf(0.3,1.0-0.1*Catalog.count(state.cards,"contract"))-0.00001)
 static func curse_choices(state: Run) -> Array[String]:
  var ids: Array[String] = []
  for id in CURSE_IDS:
@@ -32,6 +39,8 @@ static func curse_choices(state: Run) -> Array[String]:
  return ids
 static func add_curse(state: Run, id: String) -> bool:
  if not CURSES.has(id):
+  return false
+ if count(state,id)>=20:
   return false
  state.curses[id] = count(state,id)+1
  return true
