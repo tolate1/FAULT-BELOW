@@ -1956,7 +1956,7 @@ func run_test() -> void:
  scene.build_world(true,42)
  var explore_id: int=scene.exploration.room
  var origin: Vector3=scene.layout.center(explore_id)
- if not check(scene.layout.rooms.size()==12 and scene.geometry_version==7 and scene.layout.module(explore_id).height>4.0 and scene.exploration_steps.size()==7,"Versioned staircase exploration geometry"):
+ if not check(scene.layout.rooms.size()==12 and scene.geometry_version==8 and scene.layout.module(explore_id).height>4.0 and scene.exploration_steps.size()==7,"Versioned staircase exploration geometry"):
   return
  await physics_frame
  await physics_frame
@@ -2090,6 +2090,67 @@ func run_test() -> void:
  scene.build_world(true,-1,false,secret_cp)
  if not check(scene.exploration.secret_open and scene.exploration.secret_claimed and scene.secret_panel.position.y>4.0 and scene.run_state.credits==secret_before+45 and not scene.exploration.claim_secret(),"Secret save restores open panel and consumed reward"):
   return
+ # V8 service duct: standing player cannot enter, crouched player crosses.
+ if not check(scene.exploration_vent.size()==6,"Physical exploration service duct"):
+  return
+ origin=scene.layout.center(explore_id)
+ await go(scene,explore_id,Vector3(4.5,0.1,5.75))
+ for frame in range(12): await physics_frame
+ Input.action_press("forward")
+ for frame in range(35): await physics_frame
+ Input.action_release("forward")
+ if not check(scene.player.position.z>origin.z+4.9,"Standing capsule blocked by duct roof"):
+  return
+ Input.action_press("crouch")
+ Input.action_press("forward")
+ for frame in range(35): await physics_frame
+ Input.action_release("forward")
+ Input.action_release("crouch")
+ for frame in range(8): await physics_frame
+ if not check(scene.player.crouched and not scene.player.can_stand(),"Cannot stand inside service duct"):
+  return
+ Input.action_press("crouch")
+ Input.action_press("forward")
+ for frame in range(90):
+  await physics_frame
+  if scene.player.position.z<origin.z+1.9: break
+ Input.action_release("forward")
+ Input.action_release("crouch")
+ for frame in range(10): await physics_frame
+ if not check(scene.player.position.z<origin.z+1.9 and not scene.player.crouched and scene.player.is_on_floor(),"Crouch shortcut traversed and standing restored: "+str(scene.player.position-origin)):
+  return
+ var side_kit_rooms: Dictionary={}
+ for node in scene.world.get_children():
+  if node is StaticBody3D and node.has_meta("module_structure"):
+   var kit_room: int=node.get_meta("module_structure")
+   side_kit_rooms[kit_room]=true
+   if scene.layout.rooms[kit_room].kind in ["shop","event"]:
+    var collider: CollisionShape3D=node.get_child(1)
+    var top: float=collider.shape.size.y*0.5
+    var kit_ray:=PhysicsRayQueryParameters3D.create(node.position+Vector3.UP*(top+0.08),node.position)
+    var kit_hit: Dictionary=scene.player.get_world_3d().direct_space_state.intersect_ray(kit_ray)
+    if not check(not kit_hit.is_empty() and kit_hit.collider==node,"Side kit collider exists"):
+     return
+ for room_id in range(scene.layout.rooms.size()):
+  var room_kind: String=scene.layout.rooms[room_id].kind
+  if room_kind in ["shop","wheel","cleanser","supply","event"]:
+   if not check(side_kit_rooms.has(room_id),"Every side room has authored structures"):
+    return
+  if room_kind=="event":
+   if not check(scene.navigation_rooms.has(room_id),"Event enemy navigation initialized"):
+    return
+ # V7 retains transit structures and stairs, but omits v8 additions.
+ var v7_checkpoint: Dictionary=secret_cp.duplicate(true)
+ v7_checkpoint.geometry_version=7
+ scene.show_menu()
+ scene.build_world(true,-1,false,v7_checkpoint)
+ if not check(scene.geometry_version==7 and scene.exploration_vent.is_empty() and scene.exploration_steps.size()==7 and scene.exploration.secret_claimed,"V7 legacy geometry restored"):
+  return
+ for node in scene.world.get_children():
+  if node.has_meta("module_structure"):
+   var previous_room: int=node.get_meta("module_structure")
+   if not check(previous_room in [0,4],"V7 only transit kit geometry"):
+    return
  # V6 restores the identical room graph and secret state but no v7 stairs or kits.
  var v6_checkpoint: Dictionary=secret_cp.duplicate(true)
  v6_checkpoint.geometry_version=6
@@ -2123,7 +2184,7 @@ func run_test() -> void:
  # New maintenance vault has a ladder rather than the legacy ramp.
  var maintenance_room: int=scene.exploration.room
  var maintenance_center: Vector3=scene.layout.center(maintenance_room)
- if not check(is_instance_valid(scene.exploration_ladder) and scene.geometry_version==7 and not scene.exploration.key_taken,"Maintenance vault uses versioned ladder"):
+ if not check(is_instance_valid(scene.exploration_ladder) and scene.geometry_version==8 and not scene.exploration.key_taken,"Maintenance vault uses versioned ladder"):
   return
  await go(scene,maintenance_room,Vector3(-4.5,0.10,-3.15))
  scene.player.pitch=0
@@ -2168,7 +2229,7 @@ func run_test() -> void:
  var maintenance_cp: Dictionary=scene.profile.checkpoint.duplicate(true)
  scene.show_menu()
  scene.build_world(true,-1,false,maintenance_cp)
- if not check(scene.geometry_version==7 and is_instance_valid(scene.exploration_ladder) and scene.exploration.key_taken and scene.vault_gate.position.y>4.0,"Maintenance vault restoration"):
+ if not check(scene.geometry_version==8 and is_instance_valid(scene.exploration_ladder) and scene.exploration.key_taken and scene.vault_gate.position.y>4.0,"Maintenance vault restoration"):
   return
  var circuit=scene.electrical_zones[0]
  var circuit_hp: int=scene.hp

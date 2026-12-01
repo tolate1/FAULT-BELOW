@@ -2,6 +2,7 @@ extends SceneTree
 const Modules=preload("res://src/room_modules.gd")
 const Layout=preload("res://src/floor_layout.gd")
 const Exploration=preload("res://src/exploration.gd")
+const Navigation=preload("res://src/room_navigation.gd")
 var failures:=0
 func check(ok: bool,msg: String) -> void:
  if not ok:
@@ -117,5 +118,41 @@ func _initialize() -> void:
     check(false,"Version seven retains envelope "+str(i))
     break
  print("Distinct transit structural kits: ",kit_signatures.size())
+ var side_signatures: Dictionary={}
+ for b in range(1,4):
+  for v in range(3):
+   for kind in ["shop","event"]:
+    var kit:=Modules.architecture(kind,v,b,8)
+    var half: Vector2=Modules.spec(kind,v,b,8).half
+    check(kit.size()>=2 and Modules.architecture(kind,v,b,7).is_empty(),"New side kit and legacy isolation")
+    var signature: Array=[]
+    var blockers: Array=[]
+    for part in kit:
+     var pos: Vector3=part.position
+     var size: Vector3=part.size
+     check(absf(pos.x)-size.x*0.5>=2.5 and absf(pos.z)-size.z*0.5>=2.5,"Side kit preserves central crossing")
+     check(absf(pos.x)+size.x*0.5<half.x-0.2 and absf(pos.z)+size.z*0.5<half.y-0.2,"Side kit fits envelope")
+     signature.append([pos,size])
+     if pos.y-size.y*0.5<1.8:
+      var footprint:=Vector2(size.x,size.z)
+      blockers.append(Rect2(Vector2(pos.x,pos.z)-footprint*0.5,footprint))
+    side_signatures[str(signature)]=true
+    if kind=="event":
+     blockers.append(Rect2(2.35,-3.4,1.3,0.8))
+     blockers.append(Rect2(-5.45,-5.45,1.3,1.3))
+     var nav:=Navigation.new(Vector3.ZERO,blockers,half)
+     for pad in [Vector2i(-3,-3),Vector2i(-3,3),Vector2i(3,3),Vector2i(0,0)]:
+      check(nav.valid(pad),"Event pad/spawn stays navigable")
+      if pad!=Vector2i.ZERO: check(not nav.route(Vector3(pad.x,0,pad.y),Vector3.ZERO).is_empty(),"Event route to center")
+ check(side_signatures.size()==18,"18 distinct trade and event structural kits")
+ var duct:=Modules.vent(8)
+ check(Modules.vent(7).is_empty() and duct.height>1.1 and duct.height<1.8 and duct.width>0.7,"Crouch-only duct")
+ for seed_value in range(1000):
+  var before:=Layout.new(seed_value,2,2,2,7,1+seed_value%3)
+  var after:=Layout.new(seed_value,2,2,2,8,1+seed_value%3)
+  if not after.valid() or after.geometry_version!=8 or before.rooms!=after.rooms or before.links!=after.links:
+   check(false,"Version eight preserves topology "+str(seed_value))
+   break
+ print("Distinct side structural kits: ",side_signatures.size())
  print("Modules failures: ",failures)
  quit(1 if failures else 0)

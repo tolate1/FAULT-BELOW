@@ -17,6 +17,8 @@ func _initialize() -> void:
  latest_geometry.geometry_version=7
  check(CP.valid(latest_geometry),"V7 geometry checkpoint")
  latest_geometry.geometry_version=8
+ check(CP.valid(latest_geometry),"V8 geometry checkpoint")
+ latest_geometry.geometry_version=9
  check(not CP.valid(latest_geometry),"Unknown future geometry rejected")
  for key in ["seed","sector","cards","weapon","hp","magazine","challenges","version"]:
   var bad:=d.duplicate(true)
