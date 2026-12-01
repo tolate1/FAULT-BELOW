@@ -1923,8 +1923,22 @@ func run_test() -> void:
  await physics_frame
  if not check(scene.course_step==0 and scene.course_best==best_time,"Course abort outside lane"):
   return
+ scene.player.position=Vector3(0,-13,0)
+ scene.player.velocity=Vector3(0,-20,0)
+ if not check(scene.handle_out_of_bounds() and scene.player.position.y>0 and scene.player.velocity==Vector3.ZERO and scene.course_best==best_time,"Practice fall recovers without losing best time"):
+  return
  scene.show_menu()
  if not check(not scene.practice_mode and scene.profile.xp==practice_xp and scene.profile.checkpoint==practice_cp and scene.profile.history==practice_history and scene.profile.challenge_progress==practice_challenges,"Training leaves profile and checkpoint untouched"):
+  return
+ # A failed expedition cannot remain stuck under the map or grant duplicate XP.
+ scene.build_world(true,42)
+ var before_fall_xp: int=scene.profile.xp
+ scene.player.position=Vector3(0,-13,0)
+ if not check(scene.handle_out_of_bounds() and scene.ended and scene.hp==0 and not scene.handle_out_of_bounds(),"Expedition fall terminates once"):
+  return
+ await process_frame
+ await process_frame
+ if not check(scene.results_shown and scene.profile.history[0].reason=="fall" and scene.profile.checkpoint.is_empty() and scene.profile.xp==before_fall_xp,"Fall result recorded without extra XP"):
   return
  scene.show_menu()
  for suffix in ["",".bak",".tmp"]:
