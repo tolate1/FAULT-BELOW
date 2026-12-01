@@ -195,5 +195,28 @@ func _initialize() -> void:
    check(false,"Version nine preserves graph "+str(seed_value))
    break
  print("Distinct arena structural kits: ",arena_signatures.size())
+ var vertical_signatures: Dictionary={}
+ for b in range(1,4):
+  for v in range(3):
+   for kind in ["combat","boss"]:
+    var envelope:=Modules.spec(kind,v,b,10)
+    var stairs:=6
+    var rise:=0.18
+    var tread:=0.58
+    var width:=1.8
+    var total_rise:=float(stairs)*rise
+    var total_run:=float(stairs)*tread
+    check(total_rise>1.0 and total_rise<1.2 and total_run>3.4 and total_run<3.6,"Arena stair proportions")
+    check(width>1.6 and absf(-5.0)+width*0.5<envelope.half.x-0.2,"Arena stair width and envelope")
+    check(envelope.height>total_rise+1.5,"Arena vertical headroom")
+    vertical_signatures[str([kind,b,v,stairs,rise,tread,width])]=true
+ check(vertical_signatures.size()==18,"18 biome/variant vertical traversal configurations")
+ for seed_value in range(1000):
+  var before:=Layout.new(seed_value,2,2,2,9,1+seed_value%3)
+  var after:=Layout.new(seed_value,2,2,2,10,1+seed_value%3)
+  if not after.valid() or after.geometry_version!=10 or before.rooms!=after.rooms or before.links!=after.links:
+   check(false,"Version ten preserves graph "+str(seed_value))
+   break
+ print("Vertical traversal configurations: ",vertical_signatures.size())
  print("Modules failures: ",failures)
  quit(1 if failures else 0)

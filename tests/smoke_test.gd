@@ -1848,6 +1848,7 @@ func run_test() -> void:
   await physics_frame
   await physics_frame
   var arena_kit_counts: Dictionary={}
+  var vertical_steps: Dictionary={}
   for node in scene.world.get_children():
    if node is StaticBody3D and node.get_meta("module_structure",-1) in [1,2,3]:
     var arena_room_id: int=node.get_meta("module_structure")
@@ -1855,6 +1856,9 @@ func run_test() -> void:
     # Gantry beams can overlap the top of a support: a first-hit ray
     # cannot identify the intended body in that case. Probe its interior
     # against the actual physics space and require its specific collider.
+    if node.has_meta("arena_vertical"):
+     var vertical_room: int=node.get_meta("arena_vertical")
+     vertical_steps[vertical_room]=int(vertical_steps.get(vertical_room,0))+1
     var arena_collision: CollisionShape3D=node.get_child(1)
     var arena_probe_shape:=SphereShape3D.new()
     arena_probe_shape.radius=0.045
@@ -1868,6 +1872,96 @@ func run_test() -> void:
      return
   for arena_room_id in [1,2,3]:
    if not check(int(arena_kit_counts.get(arena_room_id,0))>=3 and scene.navigation_rooms.has(arena_room_id),"Arena module instantiated and navigable"):
+    return
+   if not check(int(vertical_steps.get(arena_room_id,0))==7,"Six physical stair treads and landing in arena %d"%arena_room_id):
+    return
+  if not corridor_checks(scene,false):
+   return
+  await go(scene,3)
+  var arena=scene.boss_encounter
+  var guardian: Enemy=arena.boss
+  guardian.set_physics_process(false)
+  guardian.hurt(100000)
+  for helper in arena.minions:
+   helper.set_physics_process(false)
+   helper.hurt(100000)
+  guardian.hurt(100000)
+  if sector_index>1:
+   scene.hp=scene.max_hp
+   scene.armor=0
+   scene.shield=0
+   scene.player.position=scene.layout.center(3)+Vector3(0,0.1,3)
+   await physics_frame
+   arena.start_pattern()
+   if not check(arena.warning>0 and arena.zones.size()>0 and arena.in_zone(scene.player.position),"Boss warning before damage"):
+    return
+   var before: int=scene.hp
+   scene.player.position=scene.layout.center(3)+Vector3(-4,0.1,-3)
+   var prior_guardian_pos:=guardian.position
+   var destination: Vector3=arena.teleport_to
+   var should_move: bool=arena.has_destination and arena.valid_spawn(destination)
+   arena.resolve_pattern()
+   if sector_index==3 and not check(should_move and guardian.position.distance_to(destination)<0.02 and guardian.position.distance_to(prior_guardian_pos)>1,"Telegraphed relocation to validated destination"):
+    return
+   if not check(scene.hp==before,"Dodge marked boss zone"):
+    return
+   arena.clear_pattern()
+   arena.start_pattern()
+   before=scene.hp
+   arena.resolve_pattern()
+   if not check(scene.hp<before,"Marked zone applies real damage"):
+    return
+   arena.clear_pattern()
+  guardian.hurt(100000)
+  if not check(arena.stopped and arena.zones.is_empty() and arena.pending_objectives.is_empty(),"Death cancels hazards"):
+   return
+  await process_frame
+  await physics_frame
+ # New expedition preparation, manual seed and difficulty persistence.
+ scene.finish_run(false,"abandoned")
+ await process_frame
+ scene.show_menu()
+ scene.show_briefing(false)
+ await process_frame
+ var seed_control: LineEdit=scene.ui.find_child("SeedInput",true,false)
+ var risk_control: OptionButton=scene.ui.find_child("DifficultyChoice",true,false)
+ var start_control: Button=scene.ui.find_child("StartExpedition",true,false)
+ if not check(is_instance_valid(seed_control) and is_instance_valid(risk_control) and is_instance_valid(start_control),"Briefing controls"):
+  return
+ seed_control.text="bad"
+ start_control.pressed.emit()
+ if not check(not scene.in_run,"Invalid seed rejected via briefing"):
+  return
+ seed_control.text="12345"
+ risk_control.select(2)
+ start_control.pressed.emit()
+ await physics_frame
+ await process_frame
+ if not check(scene.in_run and scene.run_seed==12345 and scene.difficulty=="anomaly" and scene.run_state.curses.has("burden") and scene.profile.checkpoint.difficulty=="anomaly","Manual seeded anomalous start"):
+  return
+ var config_loaded=load("res://src/progression.gd").new()
+ if not check(scene.store.decode(scene.store.path,config_loaded),"Difficulty checkpoint disk decode"):
+  return
+ scene.show_menu()
+ scene.profile=config_loaded
+ scene.resume_checkpoint()
+ if not check(scene.difficulty=="anomaly" and scene.run_seed==12345 and scene.run_state.curses.burden==1,"Difficulty and curse preserved"):
+  return
+ await go(scene,1)
+ var elite_count:=0
+ for node in scene.world.get_children():
+  if node is Enemy and node.room_center==scene.layout.center(1) and not node.elite.is_empty(): elite_count+=1
+ if not check(elite_count>0,"Difficulty changes actual enemy composition"):
+  return
+ scene.finish_run(false,"abandoned")
+ await process_frame
+ if not check(scene.profile.history[0].difficulty=="anomaly" and scene.profile.history[0].seed==12345,"Difficulty recorded in run history"):
+  return
+ # Real shortcut: select the first deterministic seed with an extra side-room edge.
+ scene.finish_run(false,"abandoned")
+ await process_frame
+ # Real shortcut: select the first deterministic seed with an extra side-room edge.
+
     return
   if not corridor_checks(scene,false):
    return
@@ -1982,7 +2076,7 @@ func run_test() -> void:
  scene.build_world(true,42)
  var explore_id: int=scene.exploration.room
  var origin: Vector3=scene.layout.center(explore_id)
- if not check(scene.layout.rooms.size()==12 and scene.geometry_version==9 and scene.layout.module(explore_id).height>4.0 and scene.exploration_steps.size()==7,"Versioned staircase exploration geometry"):
+ if not check(scene.layout.rooms.size()==12 and scene.geometry_version==10 and scene.layout.module(explore_id).height>4.0 and scene.exploration_steps.size()==7,"Versioned staircase exploration geometry"):
   return
  await physics_frame
  await physics_frame
@@ -2220,7 +2314,7 @@ func run_test() -> void:
  # New maintenance vault has a ladder rather than the legacy ramp.
  var maintenance_room: int=scene.exploration.room
  var maintenance_center: Vector3=scene.layout.center(maintenance_room)
- if not check(is_instance_valid(scene.exploration_ladder) and scene.geometry_version==9 and not scene.exploration.key_taken,"Maintenance vault uses versioned ladder"):
+ if not check(is_instance_valid(scene.exploration_ladder) and scene.geometry_version==10 and not scene.exploration.key_taken,"Maintenance vault uses versioned ladder"):
   return
  await go(scene,maintenance_room,Vector3(-4.5,0.10,-3.15))
  scene.player.pitch=0
@@ -2265,7 +2359,7 @@ func run_test() -> void:
  var maintenance_cp: Dictionary=scene.profile.checkpoint.duplicate(true)
  scene.show_menu()
  scene.build_world(true,-1,false,maintenance_cp)
- if not check(scene.geometry_version==9 and is_instance_valid(scene.exploration_ladder) and scene.exploration.key_taken and scene.vault_gate.position.y>4.0,"Maintenance vault restoration"):
+ if not check(scene.geometry_version==10 and is_instance_valid(scene.exploration_ladder) and scene.exploration.key_taken and scene.vault_gate.position.y>4.0,"Maintenance vault restoration"):
   return
  var circuit=scene.electrical_zones[0]
  var circuit_hp: int=scene.hp

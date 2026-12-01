@@ -19,7 +19,7 @@ var boss_encounter: BossEncounter
 var boss_version: int=2
 const Modules=preload("res://src/room_modules.gd")
 const Exploration=preload("res://src/exploration.gd")
-var geometry_version: int=9
+var geometry_version: int=10
 var secret_panel: StaticBody3D
 var secret_terminal: Node3D
 var exploration_ladder: Ladder
@@ -309,7 +309,7 @@ func show_menu() -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="Arena structures 0.4.5c / GRAYBOX"
+ version.text="Vertical arena routes 0.4.5d / GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  var info := Label.new()
@@ -1345,6 +1345,16 @@ func build_floor() -> void:
     var footprint:=Vector2(1.0,1.0) if sector==3 else Vector2(1.25,1.2)
     obstacles.append(Rect2(Vector2(p.x,p.z)-footprint*0.5,footprint))
     box_at(center+p,Vector3(footprint.x,p.y*2,footprint.y),[Color(0.35,0.46,0.53),Color(0.35,0.44,0.29),Color(0.43,0.34,0.53)][sector-1])
+  if geometry_version>=10 and kind in ["combat","boss"]:
+   var stair_parts:=stair_flight(center+Vector3(-5.0,0,1.8),6,0.18,0.58,1.8,wall_color.lightened(0.10))
+   for stair_index in range(stair_parts.size()):
+    var stair: StaticBody3D=stair_parts[stair_index]
+    stair.set_meta("arena_vertical",i)
+    var stair_h:=float(stair_index+1)*0.18
+    obstacles.append(Rect2(Vector2(-5.0,1.8-(float(stair_index)+0.5)*0.58)-Vector2(0.9,0.29),Vector2(1.8,0.58)))
+   var stair_landing:=box_at(center+Vector3(-5.0,1.17,-2.05),Vector3(2.0,0.18,1.5),wall_color)
+   stair_landing.set_meta("arena_vertical",i)
+   obstacles.append(Rect2(Vector2(-5.0,-2.05)-Vector2(1.0,0.75),Vector2(2.0,1.5)))
   if geometry_version>=8 and kind=="event":
    obstacles.append(Rect2(Vector2(2.35,-3.4),Vector2(1.3,0.8)))
    obstacles.append(Rect2(Vector2(-5.45,-5.45),Vector2(1.3,1.3)))
