@@ -32,9 +32,9 @@ func _ready() -> void:
  label = Label3D.new()
  label.position.y = 2.0
  label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
- label.font_size = 32
- label.pixel_size = 0.006
- label.outline_size = 6
+ label.font_size = 28
+ label.pixel_size = 0.0028
+ label.outline_size = 4
  add_child(label)
 const RARITY_COLORS=[Color(0.65,0.70,0.72),Color(0.35,0.75,0.48),Color(0.28,0.58,0.93),Color(0.66,0.36,0.88),Color(0.92,0.70,0.24)]
 func present(text: String, kind: String,tier: int=-1) -> void:
@@ -49,5 +49,9 @@ func present(text: String, kind: String,tier: int=-1) -> void:
  plate.material_override = material
 func _process(delta: float) -> void:
  time += delta
+ var camera:=get_viewport().get_camera_3d()
+ if is_instance_valid(camera):
+  var distance:=camera.global_position.distance_to(label.global_position)
+  label.pixel_size=clampf(distance*0.0012,0.0011,0.0038)
  card.rotation.y = time*0.9
  card.position.y = 1.28+sin(time*2.0)*0.07

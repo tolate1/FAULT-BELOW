@@ -633,6 +633,36 @@ func run_test() -> void:
   await physics_frame
  if not check(pulse_target.hp==95 and scene.shots_hit==1 and scene.shots_fired==2,"Pulse wall occlusion"):
   return
+ # Real cleanser interaction: locked curse cannot be bought out before both Lock copies.
+ scene.build_world(true,42)
+ scene.run_state.credits=500
+ scene.run_state.cards={"red_deck":1}
+ scene.run_state.curses={"lock":2,"mirror":1,"inflation":1}
+ scene.apply_effects()
+ await go(scene,7,Vector3(3,0.1,-1.1))
+ scene.player.pitch=-0.25
+ scene.player.camera.rotation.x=-0.25
+ await physics_frame
+ await physics_frame
+ scene.cleanse_index=1
+ if not check(scene.selected_curse()=="mirror" and scene.stats.luck==-50,"Locked curse fixture"):
+  return
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
+ if not check(scene.run_state.credits==500 and Effects.count(scene.run_state,"mirror")==1,"Lock rejects real E"):
+  return
+ scene.cleanse_index=0
+ for i in range(4):
+  Input.action_press("interact")
+  await physics_frame
+  await process_frame
+  Input.action_release("interact")
+  await physics_frame
+ if not check(scene.run_state.curses.is_empty() and scene.run_state.credits==240 and scene.stats.luck==0 and is_equal_approx(scene.stats.damage,1.0),"E cleanses all copies with correct price and stat update"):
+  return
  # Physical free card selection through E; group closes atomically.
  scene.build_world(true,42)
  await go(scene,8,Vector3(-4.5,0.1,5.5))

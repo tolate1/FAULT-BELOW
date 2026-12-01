@@ -1194,6 +1194,14 @@ func _physics_process(delta: float) -> void:
     status="Supplies received"
   elif stage >= 0:
    research(stage)
+func dossier_line(parent: Control,text: String,size: int,color: Color=Color(0.85,0.89,0.88)) -> Label:
+ var label:=Label.new()
+ label.text=text
+ label.add_theme_font_size_override("font_size",size)
+ label.modulate=color
+ label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ parent.add_child(label)
+ return label
 func toggle_build() -> void:
  if is_instance_valid(build_overlay):
   build_overlay.queue_free()
@@ -1207,41 +1215,70 @@ func toggle_build() -> void:
   return
  pause_overlay.hide()
  build_overlay=ColorRect.new()
- build_overlay.color=Color(0.035,0.055,0.06,0.98)
+ build_overlay.color=Color(0.055,0.08,0.085)
  ui.add_child(build_overlay)
  build_overlay.size=get_viewport().get_visible_rect().size
  var box:=VBoxContainer.new()
  build_overlay.add_child(box)
  box.position=Vector2(36,24)
- box.custom_minimum_size=build_overlay.size-Vector2(72,48)
- var title:=Label.new()
- title.text="FIELD DOSSIER  /  BUILD"
- title.add_theme_font_size_override("font_size",28)
- box.add_child(title)
- var summary:=Label.new()
- summary.text="%s  |  %s  |  %d CR\nHP %d/%d   ARMOR %d/%d   DMG x%.2f   TECH x%.2f   LUCK %+d\nRATE x%.2f   RELOAD x%.2f   CRIT %.0f%%   RESIST %.0f%%" % [Classes.spec(ability.class_id)[0],weapon.spec()[0],run_state.credits,hp,max_hp,armor,max_armor,float(stats.damage),float(stats.technology),int(stats.luck),float(stats.cadence),float(stats.reload),100*float(stats.critical_chance),100*float(stats.resistance)]
- box.add_child(summary)
+ box.size=build_overlay.size-Vector2(72,48)
+ box.add_theme_constant_override("separation",10)
+ dossier_line(box,"FIELD DOSSIER  /  BUILD",28,Color.WHITE)
+ dossier_line(box,"%s  |  %s  |  %d CR     •     TAB / ESC to close" % [Classes.spec(ability.class_id)[0],weapon.spec()[0],run_state.credits],16)
+ box.add_child(HSeparator.new())
+ var columns:=HBoxContainer.new()
+ columns.add_theme_constant_override("separation",32)
+ columns.custom_minimum_size.y=maxf(160,build_overlay.size.y-200)
+ columns.size_flags_vertical=Control.SIZE_EXPAND_FILL
+ box.add_child(columns)
+ var left:=VBoxContainer.new()
+ left.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ columns.add_child(left)
+ dossier_line(left,"CARDS  /  %d TYPES"%run_state.cards.size(),20,Color(0.62,0.81,0.79))
  var scroll:=ScrollContainer.new()
- scroll.custom_minimum_size=Vector2(0,maxf(160,build_overlay.size.y-240))
- box.add_child(scroll)
+ scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
+ left.add_child(scroll)
  var rows:=VBoxContainer.new()
- scroll.add_child(rows)
  rows.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ rows.add_theme_constant_override("separation",8)
+ scroll.add_child(rows)
  for id in run_state.cards:
   if Catalog.DATA.has(id):
-   var label:=Label.new()
-   label.text="%s   ×%d" % [Catalog.describe(id),int(run_state.cards[id])]
-   rows.add_child(label)
+   var d: Array=Catalog.DATA[id]
+   var entry:=VBoxContainer.new()
+   rows.add_child(entry)
+   dossier_line(entry,"%s  ×%d  /  %s"%[d[0],run_state.cards[id],Catalog.RARITIES[d[3]]],17,Pedestal.RARITY_COLORS[d[3]])
+   dossier_line(entry,str(d[1]),15)
+   entry.add_child(HSeparator.new())
+ if run_state.cards.is_empty():
+  dossier_line(rows,"No cards collected yet.",16)
+ var right:=VBoxContainer.new()
+ right.custom_minimum_size.x=minf(390.0,build_overlay.size.x*0.34)
+ columns.add_child(right)
+ dossier_line(right,"CURRENT STATS",20,Color(0.62,0.81,0.79))
+ for line_text in ["HP %d / %d    ARMOR %d / %d"%[hp,max_hp,armor,max_armor],"Damage x%.2f    Technology x%.2f"%[float(stats.damage),float(stats.technology)],"Rate x%.2f    Reload x%.2f"%[float(stats.cadence),float(stats.reload)],"Crit %.0f%%    Resist %.0f%%"%[100*float(stats.critical_chance),100*float(stats.resistance)],"Luck %+d    Grenades %d/%d"%[int(stats.luck),ability.grenades,ability.grenade_capacity]]:
+  dossier_line(right,line_text,16)
+ right.add_child(HSeparator.new())
+ dossier_line(right,"CURSES  /  %d"%Effects.total_curses(run_state),20,Color(0.95,0.56,0.48))
+ var curse_scroll:=ScrollContainer.new()
+ curse_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
+ right.add_child(curse_scroll)
+ var curses_box:=VBoxContainer.new()
+ curses_box.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ curse_scroll.add_child(curses_box)
  for id in Effects.curse_choices(run_state):
-  var label:=Label.new()
-  label.text="CURSE / %s ×%d — %s" % [Effects.CURSES[id][0],Effects.count(run_state,id),Effects.CURSES[id][1]]
-  label.modulate=Color(1.0,0.57,0.5)
-  rows.add_child(label)
- if run_state.cards.is_empty() and run_state.curses.is_empty():
-  var empty:=Label.new()
-  empty.text="No cards or curses yet."
-  rows.add_child(empty)
- button(box,"Close dossier",toggle_build)
+  dossier_line(curses_box,"%s ×%d"%[Effects.CURSES[id][0],Effects.count(run_state,id)],17,Color(1.0,0.57,0.5))
+  dossier_line(curses_box,str(Effects.CURSES[id][1]),15)
+ if run_state.curses.is_empty():
+  dossier_line(curses_box,"No active curses.",16)
+ var close_row:=HBoxContainer.new()
+ close_row.alignment=BoxContainer.ALIGNMENT_END
+ box.add_child(close_row)
+ var close_button:=Button.new()
+ close_button.text="Return to expedition"
+ close_button.custom_minimum_size=Vector2(240,42)
+ close_row.add_child(close_button)
+ close_button.pressed.connect(toggle_build)
 func set_paused(value: bool) -> void:
  if ended or not is_instance_valid(world) or paused==value:
   return
