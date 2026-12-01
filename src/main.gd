@@ -1350,6 +1350,7 @@ func build_floor() -> void:
    for stair_index in range(stair_parts.size()):
     var stair: StaticBody3D=stair_parts[stair_index]
     stair.set_meta("arena_vertical",i)
+    stair.set_meta("module_structure",i)
     var stair_h:=float(stair_index+1)*0.18
     obstacles.append(Rect2(Vector2(-5.0,1.8-(float(stair_index)+0.5)*0.58)-Vector2(0.9,0.29),Vector2(1.8,0.58)))
    var stair_landing:=box_at(center+Vector3(-5.0,1.17,-2.05),Vector3(2.0,0.18,1.5),wall_color)
