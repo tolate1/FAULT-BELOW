@@ -1967,6 +1967,52 @@ func run_test() -> void:
     return
   await process_frame
   await physics_frame
+ # Representative physical seed sweep: instantiate every combat/boss arena role
+ # across multiple deterministic layouts and verify real colliders + ground AI routes.
+ var swept_rooms:=0
+ for seed_index in range(8):
+  var sweep_seed:=7000+seed_index
+  scene.build_world(true,sweep_seed)
+  await physics_frame
+  await physics_frame
+  if not check(scene.run_seed==sweep_seed and scene.geometry_version==10 and scene.layout.valid(),"Physical seed sweep layout %d"%sweep_seed):
+   return
+  for room_id in [1,2,3]:
+   var pieces:=0
+   var landings:=0
+   var stair_probe: StaticBody3D
+   for node in scene.world.get_children():
+    if node is StaticBody3D and node.get_meta("arena_vertical",-1)==room_id:
+     pieces+=1
+     if node.get_meta("arena_landing",false):
+      landings+=1
+     if node.get_meta("arena_landing",false):
+      stair_probe=node
+     var collision: CollisionShape3D=node.get_child(1)
+     if not check(collision.shape is BoxShape3D and not collision.disabled,"Seed %d room %d physical stair collider"%[sweep_seed,room_id]):
+      return
+   if not check(pieces==7 and landings==1 and scene.navigation_rooms.has(room_id),"Seed %d room %d stair assembly pieces=%d landings=%d"%[sweep_seed,room_id,pieces,landings]):
+    return
+   var room_center: Vector3=scene.layout.center(room_id)
+   var nav=scene.navigation_rooms[room_id]
+   for spawn in [Vector3(-3,0,-2),Vector3(3,0,-2),Vector3(0,0,3)]:
+    if not check(not nav.route(room_center+spawn,room_center).is_empty(),"Seed %d room %d AI route from %s"%(sweep_seed,room_id,str(spawn))):
+     return
+   if not check(is_instance_valid(stair_probe),"Seed %d room %d landing body"%[sweep_seed,room_id]):
+    return
+   var probe_shape:=SphereShape3D.new()
+   probe_shape.radius=0.045
+   var probe:=PhysicsShapeQueryParameters3D.new()
+   probe.shape=probe_shape
+   probe.transform=Transform3D(Basis.IDENTITY,stair_probe.get_child(1).global_position)
+   var found_landing:=false
+   for hit in scene.player.get_world_3d().direct_space_state.intersect_shape(probe,16):
+    if hit.collider==stair_probe:
+     found_landing=true
+   if not check(found_landing,"Seed %d room %d landing exists in physics space"%[sweep_seed,room_id]):
+    return
+   swept_rooms+=1
+ print("Physical arena seed sweep passed: 8 seeds, ",swept_rooms," room instances")
  # New expedition preparation, manual seed and difficulty persistence.
  scene.finish_run(false,"abandoned")
  await process_frame
