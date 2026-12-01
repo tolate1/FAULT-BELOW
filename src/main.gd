@@ -22,6 +22,8 @@ const AbilityHud=preload("res://src/ability_hud.gd")
 const WeaponView=preload("res://src/weapon_view.gd")
 const Navigation=preload("res://src/room_navigation.gd")
 const Encounters=preload("res://src/encounters.gd")
+const Grenades=preload("res://src/grenade_catalog.gd")
+var grenade_options: Array[String]=["frag"]
 var navigation_rooms: Dictionary={}
 var grenade_kind: String="frag"
 var weapon_view: WeaponView
@@ -85,7 +87,7 @@ var hit_timer: float = 0.0
 var gates: Dictionary = {}
 func _ready() -> void:
  can_save = store.load_profile(profile)
- for pair in [["left",KEY_A],["right",KEY_D],["forward",KEY_W],["back",KEY_S],["sprint",KEY_SHIFT],["jump",KEY_SPACE],["crouch",KEY_CTRL],["interact",KEY_E],["reload",KEY_R],["cycle",KEY_T],["ability",KEY_Q],["grenade",KEY_G],["map",KEY_M]]:
+ for pair in [["left",KEY_A],["right",KEY_D],["forward",KEY_W],["back",KEY_S],["sprint",KEY_SHIFT],["jump",KEY_SPACE],["crouch",KEY_CTRL],["interact",KEY_E],["reload",KEY_R],["cycle",KEY_T],["ability",KEY_Q],["grenade",KEY_G],["grenade_cycle",KEY_H],["map",KEY_M]]:
   var action: String = pair[0]
   if not InputMap.has_action(action):
    InputMap.add_action(action)
@@ -174,7 +176,7 @@ func show_menu() -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="Combat AI 0.1.8a  /  GRAYBOX"
+ version.text="Combat devices 0.1.8b  /  GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  var info := Label.new()
@@ -248,6 +250,10 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false) ->
   max_armor=armor
   shield=0
   weapon=Weapon.new()
+  grenade_kind="frag"
+  grenade_options.clear()
+  for i in range(profile.grenade_level):
+   grenade_options.append(Grenades.IDS[i])
  world = Node3D.new()
  add_child(world)
  var env := WorldEnvironment.new()
@@ -320,6 +326,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false) ->
    update_gate(i)
   station(Vector3(0,0.7,0),"Test expedition",-1)
   station(Vector3(7,0.7,1),"Character terminal",-8)
+  station(Vector3(-7,0.7,1),"Grenade research",-9)
   class_index=Classes.IDS.find(profile.selected_class)
  var panel := make_ui()
  heading = Label.new()
@@ -747,6 +754,25 @@ func has_live_grenade() -> bool:
   if node is Grenade and not node.spent:
    return true
  return false
+func research_grenade() -> bool:
+ if in_run or not can_save:
+  return false
+ var before_xp:=profile.xp
+ var before_level:=profile.grenade_level
+ if not profile.research_grenade():
+  status="Research complete or insufficient XP"
+  return false
+ if not store.save_profile(profile):
+  profile.xp=before_xp
+  profile.grenade_level=before_level
+  status="Grenade research save failed"
+  return false
+ status="Unlocked "+str(Grenades.spec(Grenades.IDS[profile.grenade_level-1])[0])
+ return true
+func cycle_grenade() -> void:
+ var index:=grenade_options.find(grenade_kind)
+ grenade_kind=grenade_options[posmod(index+1,grenade_options.size())]
+ status="Grenade: "+str(Grenades.spec(grenade_kind)[0])
 func throw_grenade() -> bool:
  if not in_run or ended or ability.grenades<=0:
   return false
@@ -760,12 +786,13 @@ func throw_grenade() -> bool:
  if not ability.spend_grenade():
   return false
  var grenade:=Grenade.new()
+ grenade.kind=grenade_kind
  grenade.owner_body=player
  grenade.technology=float(stats.technology)
  world.add_child(grenade)
  grenade.global_position=origin+dir*0.55
  grenade.velocity=dir*9.0+Vector3.UP*2.0
- status="Grenade thrown"
+ status=str(Grenades.spec(grenade_kind)[0])+" thrown"
  return true
 func advance_wheel(delta: float) -> void:
  if fortune.pending<0:
@@ -813,6 +840,8 @@ func _physics_process(delta: float) -> void:
    ability_feedback("ABILITY EXPIRED")
   if Input.is_action_just_pressed("ability"):
    activate_ability()
+  if Input.is_action_just_pressed("grenade_cycle"):
+   cycle_grenade()
   if Input.is_action_just_pressed("grenade"):
    throw_grenade()
   weapon.tick(delta)
@@ -856,6 +885,7 @@ func _physics_process(delta: float) -> void:
   ability_hud.active_left=ability.active_left
   ability_hud.cooldown_total=float(Classes.spec(ability.class_id)[4])*float(stats.cooldown)
   ability_hud.charges=ability.grenades
+  ability_hud.grenade_name=str(Grenades.spec(grenade_kind)[0])
   ability_hud.gun_name=str(spec[0])
   ability_hud.ammo="%d / %d%s" % [weapon.magazine,weapon.reserve,"  R" if weapon.reload_left>0 else ""]
   ability_hud.queue_redraw()
@@ -912,6 +942,12 @@ func _physics_process(delta: float) -> void:
    prompt.text += "\nT: cycle | E: remove %s — %d CR\n%s" % [Effects.CURSES[id][0],Effects.price(run_state,50),Effects.CURSES[id][1]]
    if id!="lock" and Effects.count(run_state,"lock")>0:
     prompt.text += "\nRemove Lock first"
+ elif stage == -9:
+  if profile.grenade_level>=Grenades.IDS.size():
+   prompt.text+="\nAll grenade blueprints researched"
+  else:
+   var next: Array=Grenades.spec(Grenades.IDS[profile.grenade_level])
+   prompt.text+="\n%s | %s\nE: Research — %d XP (%d/8 unlocked)" % [next[0],next[1],Grenades.COSTS[profile.grenade_level],profile.grenade_level]
  elif stage == -8:
   if Input.is_action_just_pressed("cycle"):
    class_index=posmod(class_index+1,Classes.IDS.size())
@@ -944,6 +980,8 @@ func _physics_process(delta: float) -> void:
     status="Spin unavailable"
   elif stage == -5:
    cleanse_selected()
+  elif stage == -9:
+   research_grenade()
   elif stage == -8:
    var chosen: String=Classes.IDS[class_index]
    if profile.class_available(chosen):

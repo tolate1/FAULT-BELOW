@@ -1,5 +1,6 @@
 extends RefCounted
 const Classes=preload("res://src/classes.gd")
+const Grenades=preload("res://src/grenade_catalog.gd")
 const STAGES = [
  ["compact_smg", "basic_shotgun", "light_carbine"],
  ["heavy_pistol", "stable_smg", "pump_shotgun", "light_rifle"],
@@ -10,6 +11,7 @@ const COSTS = [50, 90, 140, 220]
 var xp: int = 0
 var selected_class: String="operator"
 var class_unlocks: Array[String]=[]
+var grenade_level: int=1
 var unlocked: Array[String] = ["p9"]
 func level(stage: int) -> int:
  if stage < 0 or stage >= STAGES.size():
@@ -48,4 +50,11 @@ func unlock_class(id: String) -> bool:
   return false
  xp-=int(req[0])
  class_unlocks.append(id)
+ return true
+
+func research_grenade() -> bool:
+ if grenade_level>=Grenades.IDS.size() or xp<int(Grenades.COSTS[grenade_level]):
+  return false
+ xp-=int(Grenades.COSTS[grenade_level])
+ grenade_level+=1
  return true

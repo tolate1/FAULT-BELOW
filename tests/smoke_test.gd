@@ -118,7 +118,7 @@ func run_test() -> void:
  scene.build_world(false)
  await physics_frame
  await capture("02-hub")
- if not check(scene.stations.size()==6,"Hub failed"):
+ if not check(scene.stations.size()==7,"Hub failed"):
   return
  scene.build_world(true,42)
  await physics_frame
@@ -518,13 +518,75 @@ func run_test() -> void:
  elite.apply_status("stun",2.0)
  if not check(elite.windup==0 and elite.stun_left==2.0,"Stun interrupts"):
   return
+ # Test grenade research and all effect families in a controlled room.
+ scene.build_world(false)
+ scene.profile.xp=2000
+ for i in range(7):
+  if not check(scene.research_grenade(),"Grenade research "+str(i)):
+   return
+ scene.build_world(true,42)
+ await physics_frame
+ scene.player.position=Vector3(0,0.1,4)
+ var subject:=Enemy.new()
+ subject.configure("drone",1)
+ subject.target=scene.player
+ scene.world.add_child(subject)
+ subject.position=Vector3(0,0.1,-2)
+ subject.set_physics_process(false)
+ await physics_frame
+ await physics_frame
+ for kind in ["flash","fire","scan","cryo","emp","gravity","smoke"]:
+  var item:=Grenade.new()
+  item.kind=kind
+  item.owner_body=scene.player
+  scene.world.add_child(item)
+  item.position=Vector3(0,0.65,0)
+  item.set_physics_process(false)
+  await physics_frame
+  await physics_frame
+  var prior_hp:=subject.hp
+  var prior_pos:=subject.position
+  item.explode()
+  match kind:
+   "flash":
+    if not check(subject.stun_left>=2.5,"Flash effect"):
+     return
+   "fire":
+    if not check(subject.burn_left>0 and subject.burn_damage>0,"Fire effect"):
+     return
+   "scan":
+    if not check(subject.reveal_left>0,"Scan effect"):
+     return
+   "cryo":
+    if not check(subject.slow_left>0 and subject.hp<prior_hp,"Cryo effect"):
+     return
+   "emp":
+    if not check(subject.stun_left>=4 and subject.hp<prior_hp,"EMP effect"):
+     return
+   "gravity":
+    if not check(subject.position.distance_to(prior_pos)>0.5,"Gravity movement"):
+     return
+   "smoke":
+    if not check(subject.smoke_blocks(Vector3(0,0.65,-4),Vector3(0,0.65,4)),"Smoke blocks vision"):
+     return
+  await process_frame
+ await capture("19-grenade-smoke")
+ if not check(scene.grenade_options.size()==8 and scene.grenade_kind=="frag","Unlocked grenade pool"):
+  return
+ Input.action_press("grenade_cycle")
+ await physics_frame
+ await process_frame
+ Input.action_release("grenade_cycle")
+ await physics_frame
+ if not check(scene.grenade_kind=="flash","H cycles grenade"):
+  return
  scene.show_menu()
  for suffix in ["",".bak",".tmp"]:
   var path: String=ProjectSettings.globalize_path(scene.store.path+suffix)
   if FileAccess.file_exists(path):
    DirAccess.remove_absolute(path)
  await process_frame
- print("Scene smoke passed: three sectors, six classes, stats, crouch/ADS and pause")
+ print("Scene smoke passed: expedition, classes, controls, navigation, elites and eight grenade types")
  quit()
 
 func go_hub_terminal(scene: Node) -> void:

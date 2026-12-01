@@ -34,6 +34,10 @@ func decode(file: String, profile: Progression) -> bool:
  var chosen: Variant=cfg.get_value("profile","selected_class","operator")
  if typeof(chosen)!=TYPE_STRING or not Classes.available(chosen,checked_classes):
   return false
+ var grenade_level: Variant=cfg.get_value("profile","grenade_level",1)
+ if typeof(grenade_level)!=TYPE_INT or grenade_level<1 or grenade_level>8:
+  return false
+ profile.grenade_level=grenade_level
  profile.class_unlocks.assign(checked_classes)
  profile.selected_class=chosen
  profile.xp = points
@@ -53,6 +57,7 @@ func save_profile(profile: Progression) -> bool:
  cfg.set_value("profile","xp",profile.xp)
  cfg.set_value("profile","selected_class",profile.selected_class)
  cfg.set_value("profile","class_unlocks",profile.class_unlocks)
+ cfg.set_value("profile","grenade_level",profile.grenade_level)
  cfg.set_value("profile","unlocked",profile.unlocked)
  var temp := path + ".tmp"
  if cfg.save(temp) != OK:

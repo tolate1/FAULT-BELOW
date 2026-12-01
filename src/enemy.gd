@@ -144,7 +144,14 @@ func cast(direction: Vector3,range_value: float) -> Dictionary:
  var query := PhysicsRayQueryParameters3D.create(origin(),origin()+direction*range_value)
  query.exclude=[get_rid()]
  return get_world_3d().direct_space_state.intersect_ray(query)
+func smoke_blocks(a: Vector3,b: Vector3) -> bool:
+ for cloud in get_tree().get_nodes_in_group("smoke_cloud"):
+  if cloud.get_parent()==get_parent() and cloud.blocks(a,b):
+   return true
+ return false
 func visible_target() -> bool:
+ if smoke_blocks(origin(),target_point()):
+  return false
  var offset := target_point()-origin()
  var hit := cast(offset.normalized(),offset.length()+0.1)
  return not hit.is_empty() and hit.collider==target
@@ -171,7 +178,7 @@ func resolve_attack() -> void:
  if target_inside():
   if attack=="shot":
    var hit:=cast(aim_direction,13.0)
-   if not hit.is_empty() and hit.collider==target:
+   if not hit.is_empty() and hit.collider==target and not smoke_blocks(origin(),target_point()):
     strike.emit(18 if boss else int(TYPES[archetype][2]))
   else:
    var reach:=4.8 if attack=="pulse" else (3.4 if attack=="burst" else (2.4 if boss or archetype=="brute" else 1.9))
@@ -218,6 +225,8 @@ func _physics_process(delta: float) -> void:
  stun_left=maxf(0.0,stun_left-delta)
  slow_left=maxf(0.0,slow_left-delta)
  reveal_left=maxf(0.0,reveal_left-delta)
+ label.no_depth_test=reveal_left>0
+ label.modulate=Color(0.35,1.0,0.85) if reveal_left>0 else Color.WHITE
  if burn_left>0:
   burn_left=maxf(0.0,burn_left-delta)
   burn_clock+=delta

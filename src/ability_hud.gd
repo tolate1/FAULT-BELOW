@@ -4,6 +4,7 @@ var time_left: float=0
 var active_left: float=0
 var cooldown_total: float=1
 var charges: int=0
+var grenade_name: String="FRAG"
 var ability_name: String=""
 var gun_name: String=""
 var ammo: String=""
@@ -33,7 +34,7 @@ func _draw() -> void:
  draw_rect(Rect2(x,y,284,80),bg)
  line("Q  "+ability_name,Vector2(x+12,y+23))
  var state: String="READY" if time_left<=0 else ("ACTIVE %.1fs"%active_left if active_left>0 else "%.1fs"%time_left)
- line(state+"    |    G  FRAG x%d"%charges,Vector2(x+12,y+47),14)
+ line(state+"  |  G %s x%d"%[grenade_name,charges],Vector2(x+12,y+47),14)
  bar(Rect2(x+12,y+58,260,6),1.0-time_left/maxf(1.0,cooldown_total),Color(0.45,0.67,0.8))
  x=width-254
  draw_rect(Rect2(x,y,230,80),bg)
