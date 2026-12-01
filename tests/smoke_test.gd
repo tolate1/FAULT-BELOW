@@ -1687,6 +1687,46 @@ func run_test() -> void:
    return
   await process_frame
   await physics_frame
+ # New expedition preparation, manual seed and difficulty persistence.
+ scene.finish_run(false,"abandoned")
+ await process_frame
+ scene.show_menu()
+ scene.show_briefing(false)
+ await process_frame
+ var seed_control: LineEdit=scene.ui.find_child("SeedInput",true,false)
+ var risk_control: OptionButton=scene.ui.find_child("DifficultyChoice",true,false)
+ var start_control: Button=scene.ui.find_child("StartExpedition",true,false)
+ if not check(is_instance_valid(seed_control) and is_instance_valid(risk_control) and is_instance_valid(start_control),"Briefing controls"):
+  return
+ seed_control.text="bad"
+ start_control.pressed.emit()
+ if not check(not scene.in_run,"Invalid seed rejected via briefing"):
+  return
+ seed_control.text="12345"
+ risk_control.select(2)
+ start_control.pressed.emit()
+ await physics_frame
+ await process_frame
+ if not check(scene.in_run and scene.run_seed==12345 and scene.difficulty=="anomaly" and scene.run_state.curses.has("burden") and scene.profile.checkpoint.difficulty=="anomaly","Manual seeded anomalous start"):
+  return
+ var config_loaded=load("res://src/progression.gd").new()
+ if not check(scene.store.decode(scene.store.path,config_loaded),"Difficulty checkpoint disk decode"):
+  return
+ scene.show_menu()
+ scene.profile=config_loaded
+ scene.resume_checkpoint()
+ if not check(scene.difficulty=="anomaly" and scene.run_seed==12345 and scene.run_state.curses.burden==1,"Difficulty and curse preserved"):
+  return
+ await go(scene,1)
+ var elite_count:=0
+ for node in scene.world.get_children():
+  if node is Enemy and node.room_center==scene.layout.center(1) and not node.elite.is_empty(): elite_count+=1
+ if not check(elite_count>0,"Difficulty changes actual enemy composition"):
+  return
+ scene.finish_run(false,"abandoned")
+ await process_frame
+ if not check(scene.profile.history[0].difficulty=="anomaly" and scene.profile.history[0].seed==12345,"Difficulty recorded in run history"):
+  return
  scene.show_menu()
  for suffix in ["",".bak",".tmp"]:
   var path: String=ProjectSettings.globalize_path(scene.store.path+suffix)

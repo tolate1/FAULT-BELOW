@@ -65,3 +65,19 @@ static func merge(target: Dictionary,source: Dictionary) -> int:
     target[kind][id]=true
     added+=1
  return added
+
+static func difference(previous: Dictionary,current: Dictionary) -> Dictionary:
+ var result: Dictionary={}
+ for kind in current:
+  for id in current[kind]:
+   if not previous.get(kind,{}).has(id):
+    if not result.has(kind): result[kind]={}
+    result[kind][id]=true
+ return result
+static func valid_delta(value: Variant,curse_ids: Array) -> bool:
+ if not value is Dictionary: return false
+ for kind in value:
+  if not kind in KINDS or not value[kind] is Dictionary: return false
+  for id in value[kind]:
+   if not id in pool(kind,curse_ids) or typeof(value[kind][id])!=TYPE_BOOL or not value[kind][id]: return false
+ return true

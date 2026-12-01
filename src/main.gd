@@ -13,6 +13,9 @@ const BossRules=preload("res://src/boss_rules.gd")
 const BossEncounter=preload("res://src/boss_encounter.gd")
 var boss_encounter: BossEncounter
 var boss_version: int=2
+const RunConfig=preload("res://src/run_config.gd")
+var difficulty: String="standard"
+var briefing_from_hub: bool=false
 const Run = preload("res://src/run_state.gd")
 const Shop = preload("res://src/shop.gd")
 const Pedestal = preload("res://src/pedestal.gd")
@@ -255,7 +258,7 @@ func show_menu() -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="Field archive 0.2.1a  /  GRAYBOX"
+ version.text="Expedition briefing 0.4.0c / GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  var info := Label.new()
@@ -280,6 +283,7 @@ func show_menu() -> void:
      discard.text="SAVE FAILED"))
  else:
   button(panel,"Enter hub",func(): build_world(false))
+  button(panel,"New expedition",func(): show_briefing(false))
  button(panel,"Challenges",show_challenges)
  button(panel,"Expedition records",show_history)
  button(panel,"Field archive",open_menu_archive)
@@ -297,6 +301,62 @@ func records_panel(title_text: String) -> VBoxContainer:
  panel.custom_minimum_size.x=width
  dossier_line(panel,title_text,28,Color(0.82,0.91,0.90))
  return panel
+func show_briefing(from_hub: bool=false) -> void:
+ briefing_from_hub=from_hub
+ var panel:=records_panel("EXPEDITION BRIEFING")
+ dossier_line(panel,"Choose class, risk level and seed. Permanent research determines available loot.",17)
+ var class_select:=OptionButton.new()
+ class_select.name="ClassChoice"
+ var available: Array[String]=[]
+ for id in Classes.IDS:
+  if profile.class_available(id):
+   available.append(id)
+   class_select.add_item(str(Classes.spec(id)[0]))
+ class_select.select(maxi(0,available.find(profile.selected_class)))
+ panel.add_child(class_select)
+ var class_details:=dossier_line(panel,"",16)
+ var update_class:=func():
+  var spec: Array=Classes.spec(available[class_select.selected])
+  class_details.text="%d HP / %d armor / %.1f m/s / %.1fs cooldown\n%s\n%s"%[spec[1],spec[2],spec[3],spec[4],spec[6],spec[7]]
+ class_select.item_selected.connect(func(_index: int): update_class.call())
+ update_class.call()
+ var risk:=OptionButton.new()
+ risk.name="DifficultyChoice"
+ for title in RunConfig.NAMES: risk.add_item(title)
+ risk.select(0)
+ panel.add_child(risk)
+ var details:=dossier_line(panel,RunConfig.DETAILS[0],16)
+ risk.item_selected.connect(func(index: int): details.text=RunConfig.DETAILS[index])
+ var seed_field:=LineEdit.new()
+ seed_field.name="SeedInput"
+ seed_field.placeholder_text="Random seed (blank), or 0–4294967295"
+ seed_field.max_length=10
+ panel.add_child(seed_field)
+ var notice:=dossier_line(panel,"Existing checkpoint must be discarded from the main menu." if not profile.checkpoint.is_empty() else (store.error if not can_save else ""),15,Color(0.94,0.65,0.43))
+ var start:=Button.new()
+ start.name="StartExpedition"
+ start.text="Begin descent"
+ start.custom_minimum_size.y=44
+ start.disabled=not can_save or not profile.checkpoint.is_empty()
+ panel.add_child(start)
+ start.pressed.connect(func():
+  var parsed:=RunConfig.parse_seed(seed_field.text)
+  if parsed==-2:
+   notice.text="Invalid seed: enter a decimal number from 0 to 4294967295."
+   return
+  var id: String=available[class_select.selected]
+  if not start_configured(id,RunConfig.IDS[risk.selected],parsed):
+   notice.text="Cannot start: invalid configuration, existing checkpoint or save failure.")
+ button(panel,"Back",func():
+  if briefing_from_hub: build_world(false)
+  else: show_menu())
+func start_configured(id: String,risk: String,seed_value: int) -> bool:
+ if in_run or not can_save or not profile.checkpoint.is_empty() or not RunConfig.valid(risk) or not profile.class_available(id) or seed_value< -1 or seed_value>4294967295:
+  return false
+ if id!=profile.selected_class and not select_class(id):
+  return false
+ build_world(true,seed_value,false,{},risk)
+ return true
 func open_menu_archive() -> void:
  archive_from_hub=false
  show_archive()
@@ -404,6 +464,7 @@ func show_record(index: int) -> void:
  var panel:=records_panel(History.reason_name(r.reason).to_upper())
  dossier_line(panel,"SEED %d  /  GENERATOR %d  /  +%d XP"%[r.seed,r.generator,r.xp],16,Color(0.62,0.81,0.79))
  dossier_line(panel,"%s  |  %s  |  Sector %d/3  |  %s"%[Classes.spec(r["class"])[0],Weapon.DATA[r.weapon][0],r.sector,History.duration(r.time)],19)
+ dossier_line(panel,"Difficulty: "+RunConfig.name_for(r.get("difficulty","standard")),16)
  dossier_line(panel,"%d sectors completed  /  %d eliminations  /  %s accuracy (%d/%d)"%[r.sectors,r.kills,History.accuracy(r.shots,r.hits),r.hits,r.shots],17)
  dossier_line(panel,"Dealt %d  /  Received %d  /  Rooms visited %d  /  Rooms cleared %d  /  Bosses %d"%[r.metrics.totals.dealt,r.metrics.totals.received,r.metrics.totals.visited,r.metrics.totals.cleared,r.metrics.totals.bosses],16)
  if not r.metrics.complete:
@@ -422,6 +483,18 @@ func show_record(index: int) -> void:
   dossier_line(rows,"%s ×%d — %s"%[Effects.CURSES[id][0],r.curses[id],Effects.CURSES[id][1]],16,Color(0.95,0.56,0.48))
  if r.cards.is_empty() and r.curses.is_empty():
   dossier_line(rows,"No modifiers collected.",16)
+ rows.add_child(HSeparator.new())
+ dossier_line(rows,"NEW DISCOVERIES",18,Color(0.62,0.81,0.79))
+ var additions: Dictionary=r.get("discoveries",{})
+ if additions.is_empty(): dossier_line(rows,"No new discoveries recorded.",15)
+ for kind in additions:
+  for id in additions[kind]:
+   var title: String=str(id).replace("_"," ").capitalize()
+   if kind=="weapons": title=Weapon.DATA[id][0]
+   elif kind=="cards": title=Catalog.DATA[id][0]
+   elif kind=="curses": title=Effects.CURSES[id][0]
+   elif kind in ["bosses","bosses_defeated"]: title=BossRules.NAMES[Discoveries.BOSSES.find(id)]
+   dossier_line(rows,str(kind).replace("_"," ").capitalize()+" / "+title,15)
  button(panel,"Back to records",show_history)
 func claim_challenge(id: String) -> bool:
  if in_run or not can_save:
@@ -608,9 +681,9 @@ func restore_sector_checkpoint(d: Dictionary) -> void:
  weapon.clear_left=d.clear_left
  weapon.equip_left=d.equip_left
  weapon.jammed=d.jammed
-func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, restored: Dictionary={}) -> void:
+func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, restored: Dictionary={},requested_difficulty: String="standard") -> void:
  var resuming:=run and not restored.is_empty()
- if resuming and (continuing or not Checkpoint.valid(restored)):
+ if not RunConfig.valid(requested_difficulty) or (resuming and (continuing or not Checkpoint.valid(restored))):
   return
  var keep := run and continuing and in_run and ended and run_state!=null and sector<SECTORS and completed_sectors==sector
  if continuing and not keep:
@@ -619,7 +692,9 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
  var event_count: int=int(restored.get("event_count",0)) if resuming else (layout.event_count if keep else 2)
  var catalog_version: int=int(restored.get("event_catalog",1)) if resuming else (event_catalog if keep else 2)
  var encounter_version: int=int(restored.get("boss_version",1)) if resuming else (boss_version if keep else 2)
+ var chosen_difficulty: String=restored.get("difficulty","standard") if resuming else (difficulty if keep else requested_difficulty)
  clear_scene()
+ difficulty=chosen_difficulty
  event_catalog=catalog_version
  boss_version=encounter_version
  in_run=run
@@ -685,6 +760,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
    run_state.portable_unlocked=profile.grenade_level>=3
    run_state.credits=profile.starting_credits()
    run_state.events.publish("weapon_equipped",{"weapon":"p9"})
+   if difficulty=="anomaly": Effects.add_curse(run_state,RunConfig.starting_curse(run_seed))
   rule_cache_enabled=bool(restored.get("rule_cache_enabled",false)) if resuming else Catalog.count(run_state.cards,"hoarder")>0
   var seed_value := run_seed+(sector-1)*100003
   shot_rng.seed=seed_value
@@ -976,9 +1052,9 @@ func discover_room() -> void:
     foe.boss_name=BossRules.NAMES[sector-1]
     foe.boss_rules=BossRules.new(sector,foe.hp)
   else:
-   var types: Array=Encounters.roster(sector,id)
+   var types: Array=Encounters.roster(sector,id,difficulty)
    foe.configure(types[i],sector)
-   foe.set_elite(Encounters.elite(sector,id,i,layout.seed_value))
+   foe.set_elite(Encounters.elite(sector,id,i,layout.seed_value,difficulty))
   world.add_child(foe)
   foe.position=center+(Vector3(0,0.1,0) if foe.boss else offsets[i])
   foe.damaged.connect(on_enemy_damage)
@@ -989,6 +1065,7 @@ func discover_room() -> void:
    boss_encounter=BossEncounter.new()
    world.add_child(boss_encounter)
    boss_encounter.setup(foe,player,center,sector)
+   boss_encounter.pattern_scale=RunConfig.pattern_scale(difficulty)
    boss_encounter.auxiliary_spawned.connect(connect_boss_auxiliary)
    boss_encounter.auxiliary_defeated.connect(on_boss_auxiliary_killed)
    boss_encounter.damage.connect(on_damage)
@@ -1319,7 +1396,7 @@ func finish_run(won: bool,reason: String="failed") -> void:
  var result := Label.new()
  result.add_theme_font_size_override("font_size",20)
  var reward := 0
- var earned := 25*completed_sectors+(150 if won else 0)
+ var earned := RunConfig.xp(completed_sectors,won,difficulty)
  run_state.events.publish("run_finished",{"won":won,"class":ability.class_id,"sectors":completed_sectors})
  var record:=History.capture(self,won,reason,earned)
  var saved_progress:=false
@@ -1329,6 +1406,7 @@ func finish_run(won: bool,reason: String="failed") -> void:
   var old_checkpoint:=profile.checkpoint
   var old_history: Array[Dictionary]=profile.history.duplicate(true)
   var old_discoveries:=profile.discoveries.duplicate(true)
+  record["discoveries"]=Discoveries.difference(old_discoveries,run_state.discoveries.seen)
   new_discoveries=Discoveries.merge(profile.discoveries,run_state.discoveries.seen)
   profile.checkpoint={}
   History.append(profile.history,record)
@@ -1350,6 +1428,7 @@ func finish_run(won: bool,reason: String="failed") -> void:
  result.text+="\nShots: %d | Hit shots: %d | Accuracy %s"%[shots_fired,shots_hit,History.accuracy(shots_fired,shots_hit)]
  result.text+="\nDamage %d dealt / %d received"%[record.metrics.totals.dealt,record.metrics.totals.received]
  result.text+="\nSeed %d | %s | %s"%[run_seed,Classes.spec(ability.class_id)[0],Weapon.DATA[weapon.id][0]]
+ result.text+="\n%s difficulty | Rooms %d/%d visited/cleared | Bosses %d"%[RunConfig.name_for(difficulty),record.metrics.totals.visited,record.metrics.totals.cleared,record.metrics.totals.bosses]
  result.text+="\nNew archive discoveries: %d"%new_discoveries
  panel.add_child(result)
  if saved_progress:
@@ -2169,7 +2248,7 @@ func _physics_process(delta: float) -> void:
  if in_run:
   if current_room==3 and is_instance_valid(boss_encounter) and not boss_encounter.stopped:
    heading.text+="\n"+boss_encounter.description()
-  heading.text+="\n"+str(layout.rooms[current_room].kind).capitalize()+"  |  E interact / M map / Esc pause" if current_room>=0 else "\nE interact / M map / Esc pause"
+  heading.text+="\n"+RunConfig.name_for(difficulty)+" | "+str(layout.rooms[current_room].kind).capitalize()+"  |  E interact / M map / Esc pause" if current_room>=0 else "\nE interact / M map / Esc pause"
  else:
   heading.text+="\nWASD / mouse / T browse / E select\nWeapons: north / Card workshops: south\nEconomy: west / Locations: east"
  heading.text+="\n"+status
@@ -2294,12 +2373,12 @@ func _physics_process(delta: float) -> void:
  elif stage == -6:
   prompt.text += "\nSupply cache empty" if supply_used else "\nE: take 30 HP and 36 reserve ammo"
  elif stage == -1:
-  prompt.text += "\nE: Start expedition"
+  prompt.text += "\nE: Prepare expedition"
  else:
   prompt.text += ("\nE: Next sector" if sector<SECTORS else "\nE: Evacuate") if remaining == 0 else "\nEliminate remaining enemies"
  if Input.is_action_just_pressed("interact"):
   if stage == -1:
-   call_deferred("build_world",true)
+   show_briefing.call_deferred(true)
   elif stage == -2:
    request_exit()
   elif stage<=-30 and stage>=-39:

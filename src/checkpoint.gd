@@ -10,6 +10,7 @@ const Challenges=preload("res://src/challenges.gd")
 const Sector=preload("res://src/sector_snapshot.gd")
 const Metrics=preload("res://src/run_metrics.gd")
 const Discoveries=preload("res://src/discoveries.gd")
+const Config=preload("res://src/run_config.gd")
 const VERSION=1
 const SAFE_VERSION=2
 static func integer(d: Dictionary,key: String,lo: int,hi: int) -> bool:
@@ -57,6 +58,8 @@ static func valid(d: Variant) -> bool:
  if not integer(d,"version",VERSION,SAFE_VERSION) or not integer(d,"seed",0,9223372036854475807) or not integer(d,"sector",1,3):
   return false
  if typeof(d.get("rule_cache_enabled",false))!=TYPE_BOOL:
+  return false
+ if not Config.valid(d.get("difficulty","standard")):
   return false
  if d.has("boss_version") and not integer(d,"boss_version",1,2):
   return false
@@ -109,7 +112,7 @@ static func valid(d: Variant) -> bool:
 static func capture(scene: Node) -> Dictionary:
  var r: Run=scene.run_state
  var w: Weapon=scene.weapon
- return {"version":VERSION,"seed":scene.run_seed,"sector":scene.sector,"completed":scene.completed_sectors,"event_count":scene.layout.event_count,"event_catalog":scene.event_catalog,"boss_version":scene.boss_version,"rule_cache_enabled":scene.rule_cache_enabled,
+ return {"version":VERSION,"seed":scene.run_seed,"sector":scene.sector,"completed":scene.completed_sectors,"event_count":scene.layout.event_count,"event_catalog":scene.event_catalog,"boss_version":scene.boss_version,"difficulty":scene.difficulty,"rule_cache_enabled":scene.rule_cache_enabled,
  "credits":r.credits,"weapon":r.weapon,"allowed":r.allowed.duplicate(),"allowed_cards":r.allowed_cards.duplicate(),
  "sold":r.sold.duplicate(true),"cards":r.cards.duplicate(true),"curses":r.curses.duplicate(true),
  "second_wind_used":r.second_wind_used,"location_level":r.location_level,"starter_claimed":r.starter_claimed,

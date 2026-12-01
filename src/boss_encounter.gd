@@ -14,6 +14,7 @@ var zones: Array[MeshInstance3D]=[]
 var zone_centers: Array[Vector3]=[]
 var zone_radius: float=1.7
 var timer: float=2.8
+var pattern_scale: float=1.0
 var warning: float=0
 var active: float=0
 var pulse_clock: float=0
@@ -196,7 +197,7 @@ func tick(delta: float) -> void:
     if in_zone(player.global_position): damage.emit(12)
   if active<=0:
    clear_pattern()
-   timer=2.0 if boss.phase<3 else 1.3
+   timer=(2.0 if boss.phase<3 else 1.3)*pattern_scale
   return
  timer=maxf(0,timer-delta)
  if timer<=0: start_pattern()
