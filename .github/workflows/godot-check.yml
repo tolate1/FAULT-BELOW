@@ -22,7 +22,7 @@ jobs:
       - name: Domain and combat tests
         run: |
           set -o pipefail
-          for script in domain_test combat_test shop_test fortune_test layout_test expansion_test classes_test navigation_test grenade_test weapon_state_test card_engine_test card_research_test meta_economy_test; do
+          for script in domain_test combat_test shop_test fortune_test layout_test expansion_test classes_test navigation_test grenade_test weapon_state_test card_engine_test card_research_test meta_economy_test services_test; do
             timeout 60 Godot_v4.3-stable_linux.x86_64 --headless --path . --script res://tests/$script.gd 2>&1 | tee /tmp/$script.log
             if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' /tmp/$script.log; then exit 1; fi
           done

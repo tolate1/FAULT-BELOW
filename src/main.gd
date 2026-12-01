@@ -27,6 +27,9 @@ const Pulse=preload("res://src/pulse_projectile.gd")
 const Catalog=preload("res://src/card_catalog.gd")
 const CardEvents=preload("res://src/card_events.gd")
 const Choice=preload("res://src/card_choice.gd")
+const Services=preload("res://src/service_station.gd")
+var services: Services
+var service_bodies: Dictionary={}
 var card_choice: Choice
 var choice_pedestals: Array[Pedestal]=[]
 var regen_delay: float=5.0
@@ -157,6 +160,8 @@ func clear_scene() -> void:
  pedestals.clear()
  choice_pedestals.clear()
  card_choice=null
+ services=null
+ service_bodies.clear()
  regen_delay=5.0
  regen_clock=0.0
  shop = null
@@ -208,7 +213,7 @@ func show_menu() -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="Location research 0.2.0b  /  GRAYBOX"
+ version.text="Physical services 0.2.0c  /  GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  var info := Label.new()
@@ -371,6 +376,18 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false) ->
    stations.append(stand)
    choice_pedestals.append(stand)
   station(choice_center+Vector3(-3,0.7,-3),"Decline card group",-23)
+  services=Services.new(run_state,card_choice,seed_value+809)
+  var lab:=layout.center(7)
+  add_service("analyze",choice_center+Vector3(-4.5,0.7,-0.5))
+  add_service("recycle",lab+Vector3(-4,0.7,-3))
+  add_service("duplicate",lab+Vector3(0,0.7,-3))
+  add_service("transform",lab+Vector3(-4,0.7,3))
+  add_service("medical",lab+Vector3(0,0.7,3))
+  add_service("armory",shop_center+Vector3(-4.5,0.7,2))
+  add_service("altar",lab+Vector3(4,0.7,3))
+  add_service("ammo",shop_center+Vector3(-4.5,0.7,-1.2))
+  add_service("armor",shop_center+Vector3(4.5,0.7,-1.2))
+  add_service("grenades",shop_center+Vector3(4.5,0.7,1.2))
   station(layout.center(4)+Vector3(3,0.7,-3.0),"Next sector" if sector<SECTORS else "Evacuation",-2)
   cleanse_index=0
   room_enemies={1:2,2:3,3:1}
@@ -840,6 +857,36 @@ func research(stage: int) -> void:
  status = "Blueprint unlocked: "+profile.unlocked.back()
  for i in gates:
   update_gate(i)
+func add_service(id: String,pos: Vector3) -> void:
+ var index:=Services.IDS.find(id)
+ station(pos,Services.NAMES[index],-30-index)
+ service_bodies[id]=stations.back()
+func use_service(id: String) -> bool:
+ if not in_run or ended or services==null:
+  return false
+ var result:=services.transact(id,hp,max_hp,armor,max_armor,ability.grenades,ability.grenade_capacity)
+ if result.is_empty():
+  status="Service unavailable or insufficient credits"
+  return false
+ if result.has("weapon"):
+  weapon.equip(run_state.weapon)
+  if is_instance_valid(weapon_view):
+   weapon_view.equip(weapon.id)
+ if result.has("heal"):
+  heal(int(result.heal))
+ if result.has("ammo"):
+  weapon.reserve+=int(result.ammo)
+ if result.has("armor"):
+  armor=mini(max_armor,armor+int(result.armor))
+ if result.has("grenades"):
+  ability.refill_grenades(int(result.grenades))
+ apply_effects()
+ var body: Node3D=service_bodies.get(id)
+ if is_instance_valid(body):
+  var sign: Label3D=body.get_child(body.get_child_count()-1)
+  sign.text=Services.NAMES[Services.IDS.find(id)]+" / USED"
+ status=str(result.text)
+ return true
 func refresh_shop() -> void:
  for i in range(pedestals.size()):
   var offer: Dictionary = shop.offers[i]
@@ -1254,6 +1301,11 @@ func _physics_process(delta: float) -> void:
    prompt.text += "\nResearch complete"
   else:
    prompt.text += "\nE: %s — %d XP (%d/%d)" % [entries[index],Progression.COSTS[stage],index,entries.size()]
+ elif stage<=-30 and stage>=-39:
+  var service_id: String=Services.IDS[-30-stage]
+  if Input.is_action_just_pressed("cycle"):
+   services.cycle(service_id)
+  prompt.text+="\n"+services.describe(service_id,hp,max_hp,armor,max_armor,ability.grenades,ability.grenade_capacity)
  elif stage==-25:
   prompt.text+="\nStarter already claimed" if run_state.starter_claimed else "\nE: Free starting blueprint — "+str(Weapon.DATA[starter_offer][0])
  elif stage==-24:
@@ -1318,6 +1370,8 @@ func _physics_process(delta: float) -> void:
    call_deferred("build_world",true)
   elif stage == -2:
    request_exit()
+  elif stage<=-30 and stage>=-39:
+   use_service(Services.IDS[-30-stage])
   elif stage==-25:
    claim_starter_blueprint()
   elif stage==-24:

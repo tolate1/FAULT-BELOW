@@ -941,6 +941,55 @@ func run_test() -> void:
   if not check(scene.shop.offers[i].kind=="card","Actual card assortment"):
    return
  await capture("27-category-reroll")
+ # Medical and analyzer real E interactions.
+ scene.build_world(true,42)
+ scene.run_state.credits=500
+ await go(scene,7,Vector3(0,0.1,4.8))
+ scene.player.pitch=-0.25
+ scene.player.camera.rotation.x=-0.25
+ await physics_frame
+ await physics_frame
+ await capture("28-service-lab")
+ var service_hit: Dictionary=scene.ray(2.5)
+ if not check(not service_hit.is_empty() and service_hit.collider.get_meta("stage",0)==-34,"Medical service ray"):
+  return
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
+ if not check(scene.run_state.credits==500 and not scene.services.used.has("medical"),"Full HP rejects E"):
+  return
+ scene.hp=40
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
+ if not check(scene.hp==65 and scene.run_state.credits==470 and not scene.use_service("medical"),"Medical service E once"):
+  return
+ scene.run_state.cards={"damage":1}
+ scene.apply_effects()
+ if not check(scene.use_service("duplicate") and scene.run_state.cards.damage==2 and is_equal_approx(scene.stats.damage,1.3),"Duplicate applies stats"):
+  return
+ if not check(scene.use_service("recycle") and scene.run_state.cards.damage==1 and is_equal_approx(scene.stats.damage,1.15),"Recycle removes stats"):
+  return
+ await go(scene,8,Vector3(-4.5,0.1,1.3))
+ scene.player.pitch=-0.25
+ scene.player.camera.rotation.x=-0.25
+ await physics_frame
+ await physics_frame
+ var analyzer_hit: Dictionary=scene.ray(2.5)
+ if not check(not analyzer_hit.is_empty() and analyzer_hit.collider.get_meta("stage",0)==-30,"Analyzer ray"):
+  return
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
+ if not check(not scene.card_choice.offers[2].hidden and scene.card_choice.describe(2).contains("Curse:"),"Analyzer E reveals curse"):
+  return
+ await capture("29-analyzer")
  scene.show_menu()
  for suffix in ["",".bak",".tmp"]:
   var path: String=ProjectSettings.globalize_path(scene.store.path+suffix)

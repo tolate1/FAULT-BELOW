@@ -37,7 +37,8 @@ func describe(index: int,short: bool=false) -> String:
  if offer.id.is_empty() or not Catalog.can_add(state.cards,offer.id):
   return "SUPPLY VOUCHER\n+25 CR" if short else "Card unavailable: +25 CR\nE: Take"
  var d: Array=Catalog.DATA[offer.id]
- return "%s\n%s / FREE" % [d[0],Catalog.RARITIES[d[3]]] if short else Catalog.describe(offer.id)+"\nE: Take one free card"
+ var risk: String="" if offer.curse.is_empty() else "\nCurse: "+str(Effects.CURSES[offer.curse][0])
+ return "%s\n%s / FREE" % [d[0],Catalog.RARITIES[d[3]]]+risk if short else Catalog.describe(offer.id)+risk+("\n"+str(Effects.CURSES[offer.curse][1]) if not offer.curse.is_empty() else "")+"\nE: Take one free card"
 func tier(index: int) -> int:
  if resolved or index<0 or index>=offers.size() or offers[index].hidden or offers[index].id.is_empty():
   return -1

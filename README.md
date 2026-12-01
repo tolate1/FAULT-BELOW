@@ -5,3 +5,5 @@ Godot 4.3+, F5. Graybox. T/E at hub character terminal: browse, select or resear
 Roadmap confirmed: 14/107 groups (13.1%); product groups excluding recurring QA 14/101 (13.9%). [Latest verified CI](https://github.com/tolate1/FAULT-BELOW/actions/runs/46627603790).
 
 Economy and locations research: starting CR +10 per level (3 levels), supply bundles, bonus caches and shop reroll. Reroll locked until Locations III. Location IV adds a supply cache, V enables T assortment selection at the reroll terminal, VI grants an optional free unlocked starter blueprint in the first sector.
+
+Physical services: analyzer, recycler, duplicator, transformer, medical, blueprint exchange, risk altar, ammo, armor and grenade counters. Each limited to one successful use per sector.
