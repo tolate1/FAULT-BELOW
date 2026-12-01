@@ -448,12 +448,17 @@ func archive_entries(category: String) -> Array[Dictionary]:
    for i in range(Grenades.IDS.size()):
     var d: Array=Grenades.spec(Grenades.IDS[i])
     entries.append({"known":i<profile.grenade_level,"title":d[0],"detail":d[1]})
+  "devices":
+   for i in range(Devices.IDS.size()):
+    var id: String=Devices.IDS[i]
+    var d: Array=Devices.spec(id)
+    entries.append({"known":profile.grenade_level>=Devices.UNLOCK_LEVELS[i],"title":d[0],"detail":"%d CR / %.0f s / %s / J deploy"%[d[1],d[2],Devices.description(id)]})
  return entries
 func show_archive(category: String="weapons") -> void:
  var panel:=records_panel("FIELD ARCHIVE")
  var tabs:=HFlowContainer.new()
  panel.add_child(tabs)
- for id in ["weapons","cards","curses","classes","enemies","bosses","biomes","grenades"]:
+ for id in ["weapons","cards","curses","classes","enemies","bosses","biomes","grenades","devices"]:
   var tab:=Button.new()
   tab.text=id.capitalize()
   tab.disabled=id==category
@@ -2495,6 +2500,8 @@ func research_grenade() -> bool:
   status="Grenade research save failed"
   return false
  status="Unlocked "+str(Grenades.spec(Grenades.IDS[profile.grenade_level-1])[0])
+ var device_index:=Devices.UNLOCK_LEVELS.find(profile.grenade_level)
+ if device_index>=0: status+=" + "+str(Devices.spec(Devices.IDS[device_index])[0])
  return true
 func cycle_grenade() -> void:
  var index:=grenade_options.find(grenade_kind)
@@ -2861,6 +2868,12 @@ func _physics_process(delta: float) -> void:
   else:
    var next: Array=Grenades.spec(Grenades.IDS[profile.grenade_level])
    prompt.text+="\n%s | %s\nE: Research — %d XP (%d/8 unlocked)" % [next[0],next[1],Grenades.COSTS[profile.grenade_level],profile.grenade_level]
+  var device_count:=0
+  for level in Devices.UNLOCK_LEVELS:
+   if profile.grenade_level>=level: device_count+=1
+  prompt.text+="\nDevices %d/%d — J to deploy"%[device_count,Devices.IDS.size()]
+  if device_count<Devices.IDS.size():
+   prompt.text+="\nNext: %s (grenade research %d/8)"%[Devices.spec(Devices.IDS[device_count])[0],Devices.UNLOCK_LEVELS[device_count]]
  elif stage == -8:
   if Input.is_action_just_pressed("cycle"):
    class_index=posmod(class_index+1,Classes.IDS.size())

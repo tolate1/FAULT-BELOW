@@ -1364,12 +1364,23 @@ func run_test() -> void:
  for frame in range(20): await physics_frame
  if not check(relay_targets[0].hp==after_pulse,"EMP cannot hit every frame"):
   return
+ for frame in range(140):
+  await physics_frame
+  if relay_targets[0].hp<after_pulse: break
+ if not check(relay_targets[0].hp<after_pulse and relay_targets[1].hp==occluded_hp,"EMP repeats at a bounded interval without penetrating cover"):
+  return
  active_relay.life=0.001
  for frame in range(4): await physics_frame
  await process_frame
  if not check(not is_instance_valid(active_relay),"EMP expiry"):
   return
+ var all_devices: Array=scene.archive_entries("devices")
+ if not check(all_devices.size()==5 and all_devices[4].known,"All five device archive entries unlocked"):
+  return
  scene.profile.grenade_level=6
+ var partial_devices: Array=scene.archive_entries("devices")
+ if not check(partial_devices[2].known and not partial_devices[3].known and not partial_devices[4].known,"Archive hides locked research"):
+  return
  # Rule cards change only the next sector. Independent shops and wheels.
  scene.profile.card_level=34
  scene.build_world(true,42)

@@ -1,6 +1,7 @@
 extends RefCounted
 # Name, cost, base lifetime, effect interval, radius, effect magnitude, HUD name.
 const IDS=["portable_turret","portable_scanner","portable_medic","portable_barrier","portable_emp"]
+const UNLOCK_LEVELS=[3,5,6,7,8]
 const BARRIER_SIZE=Vector3(2.2,1.8,0.26)
 const BARRIER_DISTANCE=1.8
 const BARRIER_WALL_MARGIN=2.4
@@ -12,7 +13,10 @@ const DATA={
  "portable_emp":["Experimental EMP relay",90,8.0,2.0,6.0,14.0,"EMP"]
 }
 static func tier_for(grenade_level: int) -> int:
- return 1+int(grenade_level>=5)+int(grenade_level>=6)+int(grenade_level>=7)+int(grenade_level>=8)
+ var count:=0
+ for level in UNLOCK_LEVELS:
+  if grenade_level>=level: count+=1
+ return maxi(1,count)
 static func allowed(id: String,tier: int) -> bool:
  return id in IDS.slice(0,clampi(tier,1,IDS.size()))
 static func offer_id(tier: int,shop_namespace: int,revision: int) -> String:
