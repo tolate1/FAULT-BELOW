@@ -152,7 +152,10 @@ func run_test() -> void:
  scene.build_world(false)
  await physics_frame
  await capture("02-hub")
- if not check(scene.stations.size()==15,"Hub failed"):
+ var hub_stages: Array=[]
+ for body in scene.stations:
+  hub_stages.append(body.get_meta("stage",0))
+ if not check(not scene.in_run and not scene.practice_mode and scene.stations.size()==16 and hub_stages.count(108)==1,"Hub station regression: "+str(hub_stages)):
   return
  scene.build_world(true,42)
  await physics_frame
