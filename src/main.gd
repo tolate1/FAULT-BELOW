@@ -9,6 +9,10 @@ var archive_from_hub: bool=false
 const SectorSnapshot=preload("res://src/sector_snapshot.gd")
 const Weapon = preload("res://src/weapon.gd")
 const Enemy = preload("res://src/enemy.gd")
+const BossRules=preload("res://src/boss_rules.gd")
+const BossEncounter=preload("res://src/boss_encounter.gd")
+var boss_encounter: BossEncounter
+var boss_version: int=2
 const Run = preload("res://src/run_state.gd")
 const Shop = preload("res://src/shop.gd")
 const Pedestal = preload("res://src/pedestal.gd")
@@ -202,6 +206,7 @@ func clear_scene() -> void:
  layout=null
  floor_map=null
  boss_gate=null
+ boss_encounter=null
  visited.clear()
  cleared.clear()
  room_enemies.clear()
@@ -321,8 +326,9 @@ func archive_entries(category: String) -> Array[Dictionary]:
     var d: Array=Enemy.TYPES[id]
     entries.append({"known":known.has(id),"title":id.capitalize(),"detail":"Base HP %d / Attack %d / Speed %.1f / %s"%[d[0],d[2],d[1],"Defeated" if profile.discoveries.get("defeated",{}).has(id) else "Encountered"]})
   "bosses":
-   for id in Discoveries.BOSSES:
-    entries.append({"known":known.has(id),"title":id.capitalize(),"detail":"Defeated" if profile.discoveries.get("bosses_defeated",{}).has(id) else "Encountered"})
+   for i in range(Discoveries.BOSSES.size()):
+    var id: String=Discoveries.BOSSES[i]
+    entries.append({"known":known.has(id),"title":BossRules.NAMES[i],"detail":("Defeated" if profile.discoveries.get("bosses_defeated",{}).has(id) else "Encountered")+" | "+BossRules.DESCRIPTIONS[i]})
   "classes":
    for id in Classes.IDS:
     var d: Array=Classes.spec(id)
@@ -610,8 +616,10 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
  var previous_run: Run=run_state if keep else null
  var event_count: int=int(restored.get("event_count",0)) if resuming else (layout.event_count if keep else 2)
  var catalog_version: int=int(restored.get("event_catalog",1)) if resuming else (event_catalog if keep else 2)
+ var encounter_version: int=int(restored.get("boss_version",1)) if resuming else (boss_version if keep else 2)
  clear_scene()
  event_catalog=catalog_version
+ boss_version=encounter_version
  in_run=run
  ended=false
  results_shown=false
@@ -947,6 +955,9 @@ func discover_room() -> void:
    foe.hp=360+120*(sector-1)
    foe.boss_name=["WARDEN","OVERSEER","NULL GUARD"][sector-1]
    foe.boss_style=sector
+   if boss_version==2:
+    foe.boss_name=BossRules.NAMES[sector-1]
+    foe.boss_rules=BossRules.new(sector,foe.hp)
   else:
    var types: Array=Encounters.roster(sector,id)
    foe.configure(types[i],sector)
@@ -957,6 +968,25 @@ func discover_room() -> void:
   foe.defeated.connect(on_kill.bind(id,foe))
   foe.strike.connect(on_damage)
   run_state.events.publish("enemy_seen",{"enemy":foe.archetype,"boss":foe.boss,"boss_id":Discoveries.BOSSES[sector-1] if foe.boss else ""})
+  if foe.boss and foe.boss_rules!=null:
+   boss_encounter=BossEncounter.new()
+   world.add_child(boss_encounter)
+   boss_encounter.setup(foe,player,center,sector)
+   boss_encounter.auxiliary_spawned.connect(connect_boss_auxiliary)
+   boss_encounter.auxiliary_defeated.connect(on_boss_auxiliary_killed)
+   boss_encounter.damage.connect(on_damage)
+func connect_boss_auxiliary(foe: Enemy) -> void:
+ foe.damaged.connect(on_enemy_damage)
+ foe.strike.connect(on_damage)
+ if foe.objective_name.is_empty():
+  run_state.events.publish("enemy_seen",{"enemy":foe.archetype,"boss":false})
+func on_boss_auxiliary_killed(foe: Enemy) -> void:
+ if ended or not foe.objective_name.is_empty(): return
+ kills+=1
+ run_state.credits+=Effects.kill_credits(run_state,10)
+ heal(Effects.kill_heal(run_state))
+ weapon.reserve+=2*Catalog.count(run_state.cards,"scavenger")
+ ability.cooldown=maxf(0,ability.cooldown-Catalog.count(run_state.cards,"synchrony"))
 func update_gate(i: int) -> void:
  var gate: StaticBody3D = gates[i]
  # Lift the door; the same collision follows the visible geometry.
@@ -1029,6 +1059,12 @@ func on_enemy_damage(event: Dictionary) -> void:
  if not in_run or ended or run_state==null:
   return
  var chain:=int(event.get("chain",0))
+ if event.get("objective",false):
+  var objective_event:=event.duplicate(true)
+  objective_event["enemy"]=""
+  objective_event["lethal"]=false
+  run_state.events.publish("hit",objective_event,chain)
+  return
  var hit_id:=run_state.events.publish("hit",event,chain)
  if event.get("critical",false):
   run_state.events.publish("critical",event,chain if chain>0 else hit_id)
@@ -2007,6 +2043,7 @@ func _physics_process(delta: float) -> void:
   elapsed += delta
   discover_room()
   update_world_events(delta)
+  if is_instance_valid(boss_encounter): boss_encounter.tick(delta)
   if ended: return
   update_service_labels()
   update_regeneration(delta)
@@ -2111,6 +2148,8 @@ func _physics_process(delta: float) -> void:
  else:
   heading.text = "HUB | XP %d | Blueprints %d | Cards %d/%d | Class: %s" % [profile.xp,profile.unlocked.size(),profile.card_pool().size(),Catalog.DATA.size(),Classes.spec(profile.selected_class)[0]]
  if in_run:
+  if current_room==3 and is_instance_valid(boss_encounter) and not boss_encounter.stopped:
+   heading.text+="\n"+boss_encounter.description()
   heading.text+="\n"+str(layout.rooms[current_room].kind).capitalize()+"  |  E interact / M map / Esc pause" if current_room>=0 else "\nE interact / M map / Esc pause"
  else:
   heading.text+="\nWASD / mouse / T browse / E select\nWeapons: north / Card workshops: south\nEconomy: west / Locations: east"

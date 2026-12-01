@@ -2,6 +2,10 @@ extends CharacterBody3D
 signal defeated
 signal damaged(event: Dictionary)
 signal strike(amount: int)
+signal boss_phase_changed(phase_index: int)
+const BossRules=preload("res://src/boss_rules.gd")
+var boss_rules: BossRules
+var objective_name: String=""
 const Navigation=preload("res://src/room_navigation.gd")
 const TYPES={
  "infected":[70,2.6,12,0.45,0.9,Color(0.65,0.24,0.22)],
@@ -75,6 +79,8 @@ func apply_status(kind: String,duration: float,power: int=0) -> void:
  if is_instance_valid(label):
   update_label()
 func is_ranged() -> bool:
+ if boss and boss_rules!=null:
+  return boss_style==3
  return archetype in ["guard","shooter","drone","support"] or (boss and boss_style==2)
 func heal_ally() -> void:
  for node in get_parent().get_children():
@@ -88,6 +94,9 @@ func configure(kind: String,sector: int) -> void:
  archetype=kind if TYPES.has(kind) else "infected"
  hp=int(TYPES[archetype][0])+15*(sector-1)
 func base_color() -> Color:
+ if not objective_name.is_empty(): return Color(0.32,0.64,0.72)
+ if boss and boss_rules!=null:
+  return Color(0.25,0.57,0.78) if boss_rules.objectives>0 else [Color(0.65,0.24,0.22),Color(0.35,0.57,0.26),Color(0.54,0.34,0.76)][boss_style-1]
  return Color(0.65,0.24,0.22) if boss else TYPES[archetype][5]
 func _ready() -> void:
  max_hp=hp
@@ -120,8 +129,11 @@ func _ready() -> void:
  update_label()
 func update_label() -> void:
  if boss:
-  phase=3 if hp<=max_hp*0.35 else (2 if hp<=max_hp*0.70 else 1)
+  phase=boss_rules.phase if boss_rules!=null else (3 if hp<=max_hp*0.35 else (2 if hp<=max_hp*0.70 else 1))
   label.text="%s | Phase %d | %d HP" % [boss_name,phase,hp]
+  if boss_rules!=null and boss_rules.objectives>0: label.text+="\nSHIELDED / "+boss_rules.instructions()
+ elif not objective_name.is_empty():
+  label.text="%s | %d HP"%[objective_name,hp]
  else:
   label.text="%s%s | %d HP%s" % [archetype.to_upper(),(" / "+elite.to_upper()) if not elite.is_empty() else "",hp,(" +%d shield"%elite_shield) if elite_shield>0 else ""]
  var flags: Array[String]=[]
@@ -136,12 +148,16 @@ func paint(color: Color) -> void:
 func hurt(amount: int,source: Dictionary={}) -> bool:
  if dead or amount<=0:
   return false
+ if boss_rules!=null:
+  amount=boss_rules.limit_damage(hp,amount)
+  if amount<=0: return false
  if elite=="armored":
   amount=maxi(1,roundi(amount*0.8))
  var absorbed:=mini(elite_shield,amount)
  elite_shield-=absorbed
  var hp_before:=hp
  hp=maxi(0,hp-(amount-absorbed))
+ var changed: bool=boss_rules!=null and boss_rules.advance(hp)
  update_label()
  if hp==0:
   dead=true
@@ -152,7 +168,14 @@ func hurt(amount: int,source: Dictionary={}) -> bool:
  event["boss"]=boss
  event["boss_id"]=["warden","overseer","null_guard"][clampi(boss_style-1,0,2)] if boss else ""
  event["elite"]=elite
+ event["objective"]=not objective_name.is_empty()
  damaged.emit(event)
+ if changed:
+  attack=""
+  windup=0
+  beam.visible=false
+  cooldown=1.1
+  boss_phase_changed.emit(phase)
  if dead:
   defeated.emit()
   queue_free()
@@ -271,6 +294,8 @@ func _physics_process(delta: float) -> void:
    regen_clock=0
    hp=mini(max_hp,hp+4)
    update_label()
+ if not objective_name.is_empty():
+  return
  if archetype=="support":
   support_clock-=delta
   if support_clock<=0:
@@ -311,12 +336,14 @@ func _physics_process(delta: float) -> void:
  elif seen:
   ai_state="engaged"
   var ranged:=is_ranged()
-  if boss and boss_style!=2 and phase>=2 and cooldown==0 and distance<4.8:
+  if boss and boss_rules!=null and boss_rules.objectives>0:
+   ai_state="shielded"
+  elif boss and not ranged and phase>=2 and cooldown==0 and distance<4.8:
    begin_attack("pulse",0.85 if phase==2 else 0.6)
   elif archetype=="carrier" and cooldown==0 and distance<3.4:
    begin_attack("burst",0.9)
   elif ranged and cooldown==0 and distance<12.5:
-   begin_attack("shot",0.85 if boss else float(TYPES[archetype][3]))
+   begin_attack("shot",(0.65 if phase==3 else 0.9) if boss else float(TYPES[archetype][3]))
   elif ranged and distance<3.2:
    steer(-offset,speed)
   elif distance>(7.0 if ranged else (1.9 if boss or archetype=="brute" else 1.5)):

@@ -80,15 +80,31 @@ func kill_rooms(scene: Node) -> bool:
  for node in scene.world.get_children():
   if node is Enemy and node.boss:
    boss_count+=1
-   var chunk: int=node.max_hp/3
-   node.hurt(chunk)
-   if not check(node.phase==2,"Boss phase 2"):
+   if not await defeat_guardian(scene,node):
     return false
-   node.hurt(chunk)
-   if not check(node.phase==3,"Boss phase 3"):
-    return false
-   node.hurt(node.hp)
  return check(boss_count==1 and scene.cleared.has(3) and scene.remaining==0,"Boss completion")
+func defeat_guardian(scene: Node,foe: Enemy) -> bool:
+ foe.set_physics_process(false)
+ foe.hurt(100000)
+ if not check(foe.phase==2 and not foe.dead and foe.hp==ceili(foe.max_hp*0.7) and foe.boss_rules.objectives>0,"Large hit stops at phase two"):
+  return false
+ var saved_hp:=foe.hp
+ if not check(not foe.hurt(100000) and foe.hp==saved_hp and not scene.cleared.has(3),"Shield blocks every damage source"):
+  return false
+ var encounter=scene.boss_encounter
+ var objective_count: int=foe.boss_rules.objectives
+ if not check(encounter.minions.size()==objective_count,"Physical phase objectives"):
+  return false
+ for helper in encounter.minions:
+  helper.set_physics_process(false)
+  helper.hurt(100000)
+ if not check(foe.boss_rules.objectives==0 and not scene.cleared.has(3),"Objectives cleared without mandatory room reward"):
+  return false
+ foe.hurt(100000)
+ if not check(foe.phase==3 and not foe.dead and foe.hp==ceili(foe.max_hp*0.35),"Large hit stops at phase three"):
+  return false
+ foe.hurt(100000)
+ return check(foe.dead and encounter.stopped,"Boss defeat cleans hazards")
 func use_exit(scene: Node) -> bool:
  await go(scene,4,Vector3(3,0.1,-1.1))
  var sector: int=scene.sector
@@ -195,7 +211,7 @@ func run_test() -> void:
    if not corridor_checks(scene,false):
     return
    await capture("08-sector-%d"%scene.sector)
- if not check(scene.results_shown and scene.profile.xp==225 and scene.kills==18,"Final XP / kills"):
+ if not check(scene.results_shown and scene.profile.xp==225 and scene.kills==21,"Final XP / kills"):
   return
  scene.finish_run(true)
  if not check(scene.profile.xp==225,"Duplicate reward"):
@@ -1350,7 +1366,8 @@ func run_test() -> void:
  await go(scene,3)
  for node in scene.world.get_children():
   if node is Enemy and node.boss:
-   node.hurt(10000)
+   if not await defeat_guardian(scene,node):
+    return
  await process_frame
  await physics_frame
  if not check(scene.caches.has(3) and scene.caches[3].boss and scene.caches[3].reward!="trap","Guardian reward"):
@@ -1616,6 +1633,48 @@ func run_test() -> void:
    await physics_frame
  if not check(path_model.state=="success" and scene.remaining==6,"Ordered pads actual collision-space positions"):
   return
+ # Real arena pattern test in each distinct sector, independent of the full-run fixtures.
+ scene.build_world(true,42)
+ for sector_index in range(1,4):
+  if sector_index>1:
+   scene.completed_sectors=sector_index-1
+   scene.ended=true
+   scene.build_world(true,-1,true)
+  await go(scene,3)
+  var arena=scene.boss_encounter
+  var guardian: Enemy=arena.boss
+  guardian.set_physics_process(false)
+  guardian.hurt(100000)
+  for helper in arena.minions:
+   helper.set_physics_process(false)
+   helper.hurt(100000)
+  guardian.hurt(100000)
+  if sector_index>1:
+   scene.hp=scene.max_hp
+   scene.armor=0
+   scene.shield=0
+   scene.player.position=scene.layout.center(3)+Vector3(0,0.1,3)
+   await physics_frame
+   arena.start_pattern()
+   if not check(arena.warning>0 and arena.zones.size()>0 and arena.in_zone(scene.player.position),"Boss warning before damage"):
+    return
+   var before: int=scene.hp
+   scene.player.position=scene.layout.center(3)+Vector3(-4,0.1,-3)
+   arena.resolve_pattern()
+   if not check(scene.hp==before,"Dodge marked boss zone"):
+    return
+   arena.clear_pattern()
+   arena.start_pattern()
+   before=scene.hp
+   arena.resolve_pattern()
+   if not check(scene.hp<before,"Marked zone applies real damage"):
+    return
+   arena.clear_pattern()
+  guardian.hurt(100000)
+  if not check(arena.stopped and arena.zones.is_empty(),"Death cancels hazards"):
+   return
+  await process_frame
+  await physics_frame
  scene.show_menu()
  for suffix in ["",".bak",".tmp"]:
   var path: String=ProjectSettings.globalize_path(scene.store.path+suffix)
