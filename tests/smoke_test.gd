@@ -1192,6 +1192,84 @@ func run_test() -> void:
  await physics_frame
  await physics_frame
  await capture("33-portable-device")
+ # Support devices: actual shop transaction, safe checkpoint, J and real effects.
+ scene.build_world(true,42)
+ scene.run_state.portable_unlocked=true
+ scene.run_state.portable_tier=3
+ scene.run_state.credits=500
+ scene.shop.revision=1
+ scene.shop.generate()
+ scene.refresh_shop()
+ var support_index: int=scene.shop.offers.size()-2
+ if not check(scene.shop.offers[support_index].id=="portable_scanner" and scene.buy_offer(support_index),"Scanner shop integration"):
+  return
+ await go(scene,5,Vector3(0,0.1,3))
+ for frame in range(12): await physics_frame
+ if not check(scene.save_safe_checkpoint() and scene.profile.checkpoint.portable_id=="portable_scanner","Scanner inventory checkpoint"):
+  return
+ var scanner_cp: Dictionary=scene.profile.checkpoint.duplicate(true)
+ scene.show_menu()
+ scene.build_world(true,-1,false,scanner_cp)
+ if not check(scene.run_state.portable_id=="portable_scanner" and scene.run_state.portable_charges==1 and scene.shop.offers[support_index].sold,"Scanner and sold stock restored"):
+  return
+ await go(scene,1,Vector3(0,0.1,3))
+ var scanned: Enemy
+ for node in scene.world.get_children():
+  if node is Enemy and node.room_center==scene.layout.center(1):
+   node.set_physics_process(false)
+   if scanned==null: scanned=node
+ if not check(is_instance_valid(scanned),"Scanner target"):
+  return
+ scanned.global_position=scene.layout.center(1)+Vector3(3,0.1,-3)
+ scene.player.rotation.y=PI
+ await physics_frame
+ Input.action_press("deploy")
+ await physics_frame
+ await process_frame
+ Input.action_release("deploy")
+ for frame in range(8): await physics_frame
+ if not check(scanned.reveal_left>0 and scene.run_state.portable_charges==0 and not scene.deploy_portable(),"Scanner actually reveals enemy and consumes one charge"):
+  return
+ var scanner_device: Device
+ for node in scene.world.get_children():
+  if node is Device and node.kind=="portable_scanner": scanner_device=node
+ if not check(is_instance_valid(scanner_device),"Physical scanner spawned"):
+  return
+ scanner_device.life=0.001
+ await physics_frame
+ await process_frame
+ if not check(not is_instance_valid(scanner_device),"Scanner expires"):
+  return
+ scene.build_world(true,42)
+ scene.run_state.portable_unlocked=true
+ scene.run_state.portable_tier=3
+ scene.run_state.credits=500
+ scene.shop.revision=2
+ scene.shop.generate()
+ scene.refresh_shop()
+ support_index=scene.shop.offers.size()-2
+ if not check(scene.shop.offers[support_index].id=="portable_medic" and scene.buy_offer(support_index),"Medical beacon shop integration"):
+  return
+ await go(scene,1,Vector3(0,0.1,3))
+ for node in scene.world.get_children():
+  if node is Enemy: node.set_physics_process(false)
+ scene.hp=40
+ scene.player.rotation.y=PI
+ await physics_frame
+ if not check(scene.deploy_portable(),"Medical beacon deploy"):
+  return
+ var med_device: Device
+ for node in scene.world.get_children():
+  if node is Device and node.kind=="portable_medic": med_device=node
+ for frame in range(8): await physics_frame
+ if not check(is_instance_valid(med_device) and scene.hp>40 and scene.run_state.portable_charges==0,"Medical beacon heals actual player"):
+  return
+ await go(scene,0)
+ var distant_hp: int=scene.hp
+ med_device.interval=0
+ for frame in range(8): await physics_frame
+ if not check(scene.hp==distant_hp,"Medical beacon cannot heal through rooms"):
+  return
  # Rule cards change only the next sector. Independent shops and wheels.
  scene.profile.card_level=34
  scene.build_world(true,42)

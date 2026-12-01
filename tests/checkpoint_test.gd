@@ -20,6 +20,19 @@ func _initialize() -> void:
  var invalid:=d.duplicate(true)
  invalid.cards.damage=100
  check(not CP.valid(invalid),"Reject invalid stacks")
+ var legacy:=CP.decode_run(d)
+ check(legacy.portable_id=="portable_turret" and legacy.portable_tier==1,"Legacy device defaults")
+ var typed:=d.duplicate(true)
+ typed.portable_unlocked=true
+ typed.portable_tier=3
+ typed.portable_charges=1
+ typed.portable_id="portable_medic"
+ check(CP.valid(typed) and CP.decode_run(typed).portable_id=="portable_medic","Typed device checkpoint")
+ typed.portable_tier=1
+ check(not CP.valid(typed),"Reject unresearched device")
+ typed.portable_tier=3
+ typed.portable_charges=0
+ check(not CP.valid(typed),"Reject nonempty device ID without charge")
  p.checkpoint=d
  var store:=Store.new()
  store.path="user://checkpoint_test.cfg"

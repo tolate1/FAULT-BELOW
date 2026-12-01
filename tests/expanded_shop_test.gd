@@ -1,6 +1,8 @@
 extends SceneTree
 const Shop=preload("res://src/shop.gd")
 const Run=preload("res://src/run_state.gd")
+const Devices=preload("res://src/device_catalog.gd")
+const Sector=preload("res://src/sector_snapshot.gd")
 var failures:=0
 func check(ok: bool,msg: String) -> void:
  if not ok:
@@ -26,5 +28,25 @@ func _initialize() -> void:
  var locked:=Run.new()
  var stock:=Shop.new(locked,42)
  check(stock.offers[5].kind=="empty" and not stock.buy(5,0),"Device locked")
+ var support:=Run.new()
+ support.credits=500
+ support.portable_unlocked=true
+ support.portable_tier=3
+ var scanner:=Shop.new(support,42,2)
+ check(scanner.offers[5].id=="portable_scanner" and scanner.offers[5].price==55 and scanner.describe(5).contains("Field scanner"),"Scanner offer")
+ check(scanner.buy(5,0) and support.portable_id=="portable_scanner" and support.portable_charges==1 and support.credits==445,"Scanner purchase retains kind")
+ var medic:=Shop.new(support,42,3)
+ check(medic.offers[5].id=="portable_medic" and not medic.buy(5,0) and support.credits==445,"Shared slot blocks replacement")
+ support.portable_charges=0
+ support.portable_id="portable_turret"
+ check(medic.buy(5,0) and support.portable_id=="portable_medic" and support.credits==380,"Medical beacon purchase")
+ var stock_data:=Sector.stock(medic)
+ check(Sector.valid_stock(stock_data,support,3),"Typed device stock valid")
+ stock_data.offers[5].price=1
+ check(not Sector.valid_stock(stock_data,support,3),"Reject forged device price")
+ stock_data=Sector.stock(medic)
+ stock_data.offers[5].id="portable_scanner"
+ check(not Sector.valid_stock(stock_data,support,3),"Reject substituted device kind")
+ check(Devices.tier_for(4)==1 and Devices.tier_for(5)==2 and Devices.tier_for(6)==3,"Research tier thresholds")
  print("Expanded shop failures: ",failures)
  quit(1 if failures else 0)
