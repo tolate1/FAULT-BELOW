@@ -19,7 +19,8 @@ var boss_encounter: BossEncounter
 var boss_version: int=2
 const Modules=preload("res://src/room_modules.gd")
 const Exploration=preload("res://src/exploration.gd")
-var geometry_version: int=3
+var geometry_version: int=4
+var exploration_ladder: Ladder
 var exploration: Exploration
 var vault_gate: StaticBody3D
 var key_terminal: Node3D
@@ -246,6 +247,7 @@ func clear_scene() -> void:
  exit_gate=null
  boss_encounter=null
  exploration=null
+ exploration_ladder=null
  vault_gate=null
  key_terminal=null
  vault_terminal=null
@@ -296,7 +298,7 @@ func show_menu() -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="Vertical traversal 0.4.2c / GRAYBOX"
+ version.text="Maintenance exploration 0.4.3a / GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  var info := Label.new()
@@ -645,7 +647,7 @@ func safe_save_reason() -> String:
  var room:=layout.room_at(player.global_position)
  if room<0 or room in [1,2,3] or not visited.has(room) or (room==4 and not cleared.has(3)):
   return "Enter a safe room"
- if not player.is_on_floor() or player.crouched or player.global_position.y>0.25:
+ if is_instance_valid(player.ladder) or not player.is_on_floor() or player.crouched or player.global_position.y>0.25:
   return "Stand on the floor"
  for id in [1,2,3]:
   if visited.has(id) and not cleared.has(id):
@@ -733,7 +735,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
  var event_count: int=int(restored.get("event_count",0)) if resuming else (layout.event_count if keep else 2)
  var catalog_version: int=int(restored.get("event_catalog",1)) if resuming else (event_catalog if keep else 2)
  var encounter_version: int=int(restored.get("boss_version",1)) if resuming else (boss_version if keep else 2)
- var chosen_geometry: int=int(restored.get("geometry_version",1)) if resuming else (geometry_version if keep else 3)
+ var chosen_geometry: int=int(restored.get("geometry_version",1)) if resuming else (geometry_version if keep else 4)
  var chosen_difficulty: String=restored.get("difficulty","standard") if resuming else (difficulty if keep else requested_difficulty)
  clear_scene()
  difficulty=chosen_difficulty
@@ -1876,8 +1878,16 @@ func build_exploration(id: int) -> void:
  exploration=Exploration.new(id)
  var c:=layout.center(id)
  var steel: Color=Modules.WALLS[sector-1]
- # Side mezzanine: real walkable ramp and elevated platform, away from door axes.
- if geometry_version>=3:
+ # Geometry v4 adds a maintenance ladder; all prior save versions keep their ramp.
+ if geometry_version>=4 and sector==2:
+  box_at(c+Vector3(-4.5,0.9,-5.65),Vector3(2.8,1.8,3.1),steel)
+  exploration_ladder=Ladder.new()
+  exploration_ladder.height=1.8
+  exploration_ladder.position=c+Vector3(-4.5,0,-4.1)
+  world.add_child(exploration_ladder)
+  course_sign(c+Vector3(-4.5,3.4,-4.1),"E: MOUNT / W S: CLIMB")
+  station(c+Vector3(-4.5,2.5,-6.65),"Access key / maintenance deck",-900)
+ elif geometry_version>=3:
   box_at(c+Vector3(-4.5,0.7,-6.1),Vector3(2.8,1.4,2),steel)
   var ramp:=box_at(c+Vector3(-4.5,0.57,-3.45),Vector3(2.8,0.28,sqrt(12.85)),steel.lightened(0.12))
   ramp.rotation.x=atan2(1.4,3.3)
@@ -2644,6 +2654,14 @@ func _physics_process(delta: float) -> void:
  prompt.text=""
  prompt.position=Vector2(get_viewport().get_visible_rect().size.x*0.5-240,get_viewport().get_visible_rect().size.y*0.55)
  prompt.size.x=480
+ if is_instance_valid(player.ladder):
+  prompt.text="W / S climb | E / Space detach"
+  clear_confirmation()
+  return
+ if player.nearby_ladder()!=null:
+  prompt.text="E: Mount ladder"
+  clear_confirmation()
+  return
  var target := ray(2.5)
  if target.is_empty() or not target.collider in stations:
   clear_confirmation()
