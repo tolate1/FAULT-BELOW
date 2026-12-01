@@ -1,22 +1,32 @@
 extends SceneTree
 func _initialize() -> void:
  call_deferred("run_test")
+func capture(name: String) -> void:
+ await RenderingServer.frame_post_draw
+ var image := root.get_texture().get_image()
+ if image == null or image.is_empty() or image.save_png("res://captures/"+name+".png") != OK:
+  push_error("Capture failed: "+name)
 func run_test() -> void:
  var scene = load("res://main.tscn").instantiate()
  root.add_child(scene)
  await process_frame
+ await capture("01-menu")
  scene.build_world(false)
  await physics_frame
+ await process_frame
  if not is_instance_valid(scene.player) or scene.stations.size() != 5:
   push_error("Hub failed")
   quit(1)
   return
+ await capture("02-hub")
  scene.build_world(true)
  await physics_frame
+ await process_frame
  if scene.remaining != 3 or scene.hp != 100:
   push_error("Combat sector failed")
   quit(1)
   return
+ await capture("03-combat")
  scene.on_damage(12)
  if scene.armor != 17 or scene.hp != 96:
   push_error("Damage resolution failed")
