@@ -1730,11 +1730,38 @@ func run_test() -> void:
  await process_frame
  if not check(scene.profile.history[0].difficulty=="anomaly" and scene.profile.history[0].seed==12345,"Difficulty recorded in run history"):
   return
+ # Real shortcut: select the first deterministic seed with an extra side-room edge.
+ var shortcut_seed:=0
+ var layout_script=load("res://src/floor_layout.gd")
+ while shortcut_seed<100:
+  var candidate=layout_script.new(shortcut_seed,0,0,2,6,1)
+  if candidate.shortcut().x>=0: break
+  shortcut_seed+=1
+ if not check(shortcut_seed<100,"Find side route seed"):
+  return
+ scene.build_world(true,shortcut_seed)
+ await physics_frame
+ await physics_frame
+ var shortcut_edge: Vector2i=scene.layout.shortcut()
+ if not check(shortcut_edge.x>=5 and shortcut_edge.y>=5 and not scene.cleared.has(3),"Only pre-boss side-room shortcut"):
+  return
+ if not corridor_checks(scene,false):
+  return
+ var shortcut_direction: Vector3=(scene.layout.center(shortcut_edge.y)-scene.layout.center(shortcut_edge.x)).normalized()
+ await go(scene,shortcut_edge.x,shortcut_direction*5.0+Vector3.UP*0.1)
+ scene.player.rotation.y=atan2(-shortcut_direction.x,-shortcut_direction.z)
+ Input.action_press("forward")
+ for frame in range(220):
+  await physics_frame
+  if scene.current_room==shortcut_edge.y: break
+ Input.action_release("forward")
+ if not check(scene.current_room==shortcut_edge.y and scene.visited.has(shortcut_edge.y) and not scene.cleared.has(3),"Input-driven alternative corridor"):
+  return
  # New module and actual walkable key-vault route.
  scene.build_world(true,42)
  var explore_id: int=scene.exploration.room
  var origin: Vector3=scene.layout.center(explore_id)
- if not check(scene.layout.rooms.size()==12 and scene.geometry_version==5 and scene.layout.module(explore_id).height>4.0,"Versioned exploration geometry"):
+ if not check(scene.layout.rooms.size()==12 and scene.geometry_version==6 and scene.layout.module(explore_id).height>4.0,"Versioned exploration geometry"):
   return
  await go(scene,explore_id,Vector3(-4.5,0.1,-1.1))
  scene.player.pitch=0
@@ -1867,7 +1894,7 @@ func run_test() -> void:
  # New maintenance vault has a ladder rather than the legacy ramp.
  var maintenance_room: int=scene.exploration.room
  var maintenance_center: Vector3=scene.layout.center(maintenance_room)
- if not check(is_instance_valid(scene.exploration_ladder) and scene.geometry_version==5 and not scene.exploration.key_taken,"Maintenance vault uses versioned ladder"):
+ if not check(is_instance_valid(scene.exploration_ladder) and scene.geometry_version==6 and not scene.exploration.key_taken,"Maintenance vault uses versioned ladder"):
   return
  await go(scene,maintenance_room,Vector3(-4.5,0.10,-3.15))
  scene.player.pitch=0
@@ -1912,7 +1939,7 @@ func run_test() -> void:
  var maintenance_cp: Dictionary=scene.profile.checkpoint.duplicate(true)
  scene.show_menu()
  scene.build_world(true,-1,false,maintenance_cp)
- if not check(scene.geometry_version==5 and is_instance_valid(scene.exploration_ladder) and scene.exploration.key_taken and scene.vault_gate.position.y>4.0,"Maintenance vault restoration"):
+ if not check(scene.geometry_version==6 and is_instance_valid(scene.exploration_ladder) and scene.exploration.key_taken and scene.vault_gate.position.y>4.0,"Maintenance vault restoration"):
   return
  var circuit=scene.electrical_zones[0]
  var circuit_hp: int=scene.hp

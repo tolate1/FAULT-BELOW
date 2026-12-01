@@ -68,5 +68,27 @@ func _initialize() -> void:
  var v5:=Layout.new(42,2,2,2,5,2)
  var v4:=Layout.new(42,2,2,2,4,2)
  check(v5.geometry_version==5 and v5.valid() and v5.rooms==v4.rooms and v5.links==v4.links,"Secret geometry retains topology")
+ var loop_count:=0
+ for seed_value in range(1000):
+  var legacy:=Layout.new(seed_value,2,2,2,5,1+seed_value%3)
+  var loop:=Layout.new(seed_value,2,2,2,6,1+seed_value%3)
+  if not loop.valid() or loop.rooms!=legacy.rooms or loop.links.slice(0,legacy.links.size())!=legacy.links:
+   check(false,"Version six preserves room IDs and gated tree "+str(seed_value))
+   break
+  var edge:=loop.shortcut()
+  if edge.x>=0:
+   loop_count+=1
+   if edge.x<5 or edge.y<=edge.x or legacy.connected(edge.x,edge.y) or not loop.connected(edge.x,edge.y):
+    check(false,"Shortcut must be pre-boss and new")
+    break
+   var replay:=Layout.new(seed_value,2,2,2,6,1+seed_value%3)
+   if replay.links!=loop.links:
+    check(false,"Shortcut reproducibility")
+    break
+   loop.links.append(edge)
+   check(not loop.valid(),"Duplicate shortcut rejected")
+   loop.links.pop_back()
+ check(loop_count>0,"Optional side-room loops generated")
+ print("Side route seeds: ",loop_count,"/1000")
  print("Modules failures: ",failures)
  quit(1 if failures else 0)

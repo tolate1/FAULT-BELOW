@@ -15,7 +15,7 @@ var geometry_version: int=1
 var biome: int=1
 var rng := RandomNumberGenerator.new()
 func _init(value: int,shops: int=0,wheels: int=0,events: int=0,geometry: int=1,sector: int=1) -> void:
- geometry_version=clampi(geometry,1,5)
+ geometry_version=clampi(geometry,1,6)
  biome=clampi(sector,1,3)
  event_count=clampi(events,0,2)
  extra_shops=clampi(shops,0,2)
@@ -35,6 +35,7 @@ func _init(value: int,shops: int=0,wheels: int=0,events: int=0,geometry: int=1,s
  add_room(Vector2i(-1,-2),"cleanser",2)
  add_room(Vector2i(1,-2),"supply",2)
  append_bonus_rooms()
+ append_shortcut()
 func add_room(cell: Vector2i,kind: String,parent: int) -> void:
  var id := rooms.size()
  rooms.append({"cell":cell,"kind":kind,"variant":rng.randi_range(0,2)})
@@ -73,6 +74,7 @@ func generate() -> bool:
   var pick: Dictionary=choices[rng.randi_range(0,choices.size()-1)]
   add_room(pick.cell,kind,pick.parent)
  append_bonus_rooms()
+ append_shortcut()
  return valid()
 func append_bonus_rooms() -> void:
  var kinds: Array[String]=[]
@@ -107,6 +109,26 @@ func append_bonus_rooms() -> void:
     nearest.append(candidate)
   var pick: Dictionary=nearest[rng.randi_range(0,nearest.size()-1)]
   add_room(pick.cell,kind,pick.parent)
+# A single optional loop among pre-boss side rooms. The original tree is
+# preserved byte-for-byte, including room IDs, RNG consumption and gates.
+func expected_shortcut() -> Vector2i:
+ if geometry_version<6: return Vector2i(-1,-1)
+ var options: Array[Vector2i]=[]
+ for a in range(5,rooms.size()):
+  for b in range(a+1,rooms.size()):
+   var diff: Vector2i=rooms[a].cell-rooms[b].cell
+   if absi(diff.x)+absi(diff.y)!=1: continue
+   var edge:=Vector2i(a,b)
+   # Only consider the original tree; validation also calls this after adding the loop.
+   if edge not in links.slice(0,rooms.size()-1):
+    options.append(edge)
+ if options.is_empty(): return Vector2i(-1,-1)
+ return options[posmod(seed_value,options.size())]
+func append_shortcut() -> void:
+ var edge:=expected_shortcut()
+ if edge.x>=0: links.append(edge)
+func shortcut() -> Vector2i:
+ return links.back() if links.size()==rooms.size() else Vector2i(-1,-1)
 func center(id: int) -> Vector3:
  var cell: Vector2i=rooms[id].cell
  return Vector3(cell.x*STEP,0,cell.y*STEP)
@@ -125,15 +147,18 @@ func room_at(pos: Vector3) -> int:
    return i
  return -1
 func valid() -> bool:
- if rooms.size()!=9+extra_shops+extra_wheels+event_count+(1 if geometry_version>=2 else 0) or links.size()!=rooms.size()-1:
+ if rooms.size()!=9+extra_shops+extra_wheels+event_count+(1 if geometry_version>=2 else 0):
   return false
+ var expected:=expected_shortcut()
+ if links.size()!=rooms.size()-1+(1 if expected.x>=0 else 0): return false
+ if expected.x>=0 and links.back()!=expected: return false
  var occupied: Dictionary={}
  for room in rooms:
   if occupied.has(room.cell):
    return false
   occupied[room.cell]=true
  var seen: Dictionary={0:true}
- for edge in links:
+ for edge in links.slice(0,rooms.size()-1):
   if edge.x<0 or edge.y>=rooms.size() or edge.x>=edge.y or not seen.has(edge.x) or seen.has(edge.y):
    return false
   var diff: Vector2i=rooms[edge.x].cell-rooms[edge.y].cell
@@ -151,7 +176,7 @@ func valid() -> bool:
  var events:=0
  var exploration:=0
  var safe: Dictionary={0:true}
- for edge in links:
+ for edge in links.slice(0,rooms.size()-1):
   if safe.has(edge.x) and edge.y not in [3,4]:
    safe[edge.y]=true
  for i in range(9,rooms.size()):

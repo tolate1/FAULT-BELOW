@@ -1,4 +1,4 @@
-# FAULT BELOW — 0.4.3b Hidden reserves
+# FAULT BELOW — 0.4.3c Side routes
 Godot 4.3+, F5. Graybox. T/E at hub character terminal: browse, select or research. Six classes; three require XP and blueprint prerequisites. WASD/mouse/Shift/Space/Ctrl/E; LMB fire, RMB aim, R reload / clear jam, Q ability, G grenade / H cycle unlocked type, T curse selection, M map, Tab build dossier, Esc pause/resume and confirmed abandonment. 10 enemy archetypes, 5 elite modifiers, room-local navigation, eight grenade types, 16 weapon configurations. Five physical card workshops with sequential XP research; starter pool of 10 cards. Card catalog: 43 positive/risk cards and 12 curses; rarity/luck, elemental procs, physical choose-one-of-three free offer in supply room, unknown risk and decline. 3 sectors, shops, wheel, cleanse, caches; selected class persists. [Roadmap](docs/ROADMAP.md) • [GDD](docs/GDD.md) • [QA](docs/QA.md) • [Devlog](docs/devlog/2026-12-01-locations.md).
 
 
@@ -43,3 +43,5 @@ Choose class, difficulty and manual/random seed in briefing; high/anomalous diff
 Versioned variable room dimensions and ceilings, adaptive corridors, optional elevated key vault with one-time reserve and save support.
 
 Biomes now have different physical combat cover, open-air forest combat/exploration and lower enemy detection range, technical tunnels with telegraphed electrical hazards. Final art and additional authored modules remain.
+
+Geometry v6 adds a deterministic optional loop between adjacent pre-boss side rooms. Existing rooms and mandatory gates are unchanged; v1–5 remain supported. New CI pending.
