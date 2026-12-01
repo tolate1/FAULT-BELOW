@@ -15,7 +15,7 @@ var geometry_version: int=1
 var biome: int=1
 var rng := RandomNumberGenerator.new()
 func _init(value: int,shops: int=0,wheels: int=0,events: int=0,geometry: int=1,sector: int=1) -> void:
- geometry_version=clampi(geometry,1,7)
+ geometry_version=clampi(geometry,1,8)
  biome=clampi(sector,1,3)
  event_count=clampi(events,0,2)
  extra_shops=clampi(shops,0,2)

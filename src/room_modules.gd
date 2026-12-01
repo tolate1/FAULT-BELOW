@@ -68,6 +68,8 @@ static func cover(variant: int,biome: int,version: int) -> Array[Dictionary]:
 # spawn area and all four door approaches remain unoccupied.
 static func architecture(kind: String,variant: int,biome: int,version: int) -> Array[Dictionary]:
  var parts: Array[Dictionary]=[]
+ if version>=8 and role(kind) in ["trade","event"]:
+  return side_architecture(role(kind),variant,biome)
  if version<7 or role(kind)!="transit": return parts
  var v:=clampi(variant,0,2)
  var b:=clampi(biome,1,3)
@@ -101,3 +103,41 @@ static func architecture(kind: String,variant: int,biome: int,version: int) -> A
   var size:=Vector3(row[2],row[3],row[4])
   parts.append({"position":Vector3(row[0],size.y*0.5,row[1]),"size":size,"color":WALLS[b-1].lightened(0.10)})
  return parts
+
+# Authored trade/event structures use edge strips and overhead spans.
+# Rows: x, z, width, height, depth, base elevation.
+static func side_architecture(room_role: String,variant: int,biome: int) -> Array[Dictionary]:
+ var index:=clampi(biome-1,0,2)*3+clampi(variant,0,2)
+ var trade=[
+  [[-6.2,-4.6,0.35,2.4,2.8,0],[6.2,4.6,0.35,2.4,2.8,0],[-4.7,-5.5,3.0,0.28,1.3,2.7],[4.7,5.5,3.0,0.28,1.3,2.7]],
+  [[-6.3,4.5,0.55,3.0,0.65,0],[6.3,-4.5,0.55,3.0,0.65,0],[-4.8,4.5,3.4,0.45,0.8,3.0],[4.8,-4.5,3.4,0.45,0.8,3.0]],
+  [[-6.3,-5.6,0.4,2.8,1.2,0],[6.3,5.6,0.4,2.8,1.2,0],[-4.7,-4.7,3.1,0.55,2.7,2.75],[4.7,4.7,2.7,0.55,3.1,2.75]],
+  [[-6.2,4.7,0.5,2.6,2.6,0],[6.2,-4.7,0.5,2.6,2.6,0],[-4.7,5.1,2.8,0.6,1.1,2.8],[4.7,-5.1,2.8,0.6,1.1,2.8]],
+  [[-6.3,-5.5,0.6,3.4,0.6,0],[6.3,5.5,0.6,3.4,0.6,0],[-4.8,-5.5,3.4,0.4,0.65,3.15],[4.8,5.5,3.4,0.4,0.65,3.15]],
+  [[-6.25,4.9,0.45,2.1,2.5,0],[6.25,-4.9,0.45,2.1,2.5,0],[-4.8,4.8,3.0,0.2,2.8,2.65],[-4.8,4.8,3.0,0.2,2.8,3.25]],
+  [[-6.25,-4.7,0.45,1.25,2.6,0],[6.25,4.7,0.45,1.65,2.6,0],[-5.0,-6.15,2.5,0.9,0.4,0],[5.0,6.15,2.5,1.15,0.4,0]],
+  [[-6.25,5.5,0.65,2.8,0.8,0],[6.25,-5.5,0.65,2.8,0.8,0],[-4.8,5.5,3.4,0.6,1.2,2.8],[4.8,-5.5,3.4,0.6,1.2,2.8]],
+  [[-6.3,-5.2,0.5,2.0,1.4,0],[6.3,5.2,0.5,2.8,1.4,0],[-6.3,5.2,0.5,1.5,1.4,0],[6.3,-5.2,0.5,0.85,1.4,0]]
+ ]
+ var event=[
+  [[-5.5,5.2,0.35,2.2,2.0,0],[-4.9,6.1,1.6,2.2,0.35,0],[5.5,5.2,0.35,2.2,2.0,0],[4.9,6.1,1.6,2.2,0.35,0]],
+  [[-5.5,5.5,1.35,2.5,1.2,0],[5.6,5.6,1.1,1.0,1.1,0],[5.4,5.4,2.0,0.35,1.7,2.7]],
+  [[-5.7,4.8,0.45,1.3,1.7,0],[-4.8,5.9,2.0,1.3,0.45,0],[5.5,5.4,1.6,1.85,1.1,0]],
+  [[-5.4,5.4,1.8,1.9,1.5,0],[5.5,5.5,1.2,2.8,1.4,0]],
+  [[-5.8,5.5,0.5,3.2,1.5,0],[5.8,5.5,0.5,3.2,1.5,0],[-5.0,5.5,1.8,0.45,1.5,2.8],[5.0,5.5,1.8,0.45,1.5,2.8]],
+  [[-5.6,5.3,0.45,2.5,2.1,0],[-4.9,6.2,1.7,1.0,0.35,0],[5.4,5.4,1.7,1.6,1.7,0]],
+  [[-5.6,5.2,0.55,1.7,2.0,0],[5.2,5.6,2.0,1.45,0.55,0]],
+  [[-5.4,5.4,1.8,0.65,1.6,0],[5.5,5.5,1.15,3.0,1.25,0]],
+  [[-5.5,5.5,1.15,1.2,1.15,0],[5.8,4.8,0.5,2.0,1.8,0],[4.9,5.9,1.8,0.9,0.5,0]]
+ ]
+ var rows: Array=trade[index] if room_role=="trade" else event[index]
+ var result: Array[Dictionary]=[]
+ for row in rows:
+  var size:=Vector3(row[2],row[3],row[4])
+  result.append({"position":Vector3(row[0],float(row[5])+size.y*0.5,row[1]),"size":size,"color":WALLS[clampi(biome-1,0,2)].lightened(0.08)})
+ return result
+
+# Optional crouch shortcut across a partition within the exploration room.
+static func vent(version: int) -> Dictionary:
+ if version<8: return {}
+ return {"x":4.5,"z":3.65,"width":1.45,"height":1.28,"length":2.5,"partition_height":2.5,"end_x":6.85,"start_x":2.65}

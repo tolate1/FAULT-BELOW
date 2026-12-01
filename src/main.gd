@@ -19,11 +19,12 @@ var boss_encounter: BossEncounter
 var boss_version: int=2
 const Modules=preload("res://src/room_modules.gd")
 const Exploration=preload("res://src/exploration.gd")
-var geometry_version: int=7
+var geometry_version: int=8
 var secret_panel: StaticBody3D
 var secret_terminal: Node3D
 var exploration_ladder: Ladder
 var exploration_steps: Array[StaticBody3D]=[]
+var exploration_vent: Array[StaticBody3D]=[]
 var practice_steps: Array[StaticBody3D]=[]
 var exploration: Exploration
 var vault_gate: StaticBody3D
@@ -254,6 +255,7 @@ func clear_scene() -> void:
  exploration=null
  exploration_ladder=null
  exploration_steps.clear()
+ exploration_vent.clear()
  practice_steps.clear()
  secret_panel=null
  secret_terminal=null
@@ -307,7 +309,7 @@ func show_menu() -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="Stairways 0.4.5a / GRAYBOX"
+ version.text="Service passages 0.4.5b / GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  var info := Label.new()
@@ -749,7 +751,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
  var event_count: int=int(restored.get("event_count",0)) if resuming else (layout.event_count if keep else 2)
  var catalog_version: int=int(restored.get("event_catalog",1)) if resuming else (event_catalog if keep else 2)
  var encounter_version: int=int(restored.get("boss_version",1)) if resuming else (boss_version if keep else 2)
- var chosen_geometry: int=int(restored.get("geometry_version",1)) if resuming else (geometry_version if keep else 7)
+ var chosen_geometry: int=int(restored.get("geometry_version",1)) if resuming else (geometry_version if keep else 8)
  var chosen_difficulty: String=restored.get("difficulty","standard") if resuming else (difficulty if keep else requested_difficulty)
  clear_scene()
  difficulty=chosen_difficulty
@@ -1310,6 +1312,9 @@ func build_floor() -> void:
   for prop in Modules.architecture(kind,layout.rooms[i].variant,sector,geometry_version):
    var architecture_body:=box_at(center+prop.position,prop.size,prop.color)
    architecture_body.set_meta("module_structure",i)
+   if float(prop.position.y)-float(prop.size.y)*0.5<1.8:
+    var footprint:=Vector2(prop.size.x,prop.size.z)
+    obstacles.append(Rect2(Vector2(prop.position.x,prop.position.z)-footprint*0.5,footprint))
   if kind=="combat":
    for spec in Modules.cover(layout.rooms[i].variant,sector,geometry_version):
     var p: Vector3=spec.position
@@ -1340,7 +1345,10 @@ func build_floor() -> void:
     var footprint:=Vector2(1.0,1.0) if sector==3 else Vector2(1.25,1.2)
     obstacles.append(Rect2(Vector2(p.x,p.z)-footprint*0.5,footprint))
     box_at(center+p,Vector3(footprint.x,p.y*2,footprint.y),[Color(0.35,0.46,0.53),Color(0.35,0.44,0.29),Color(0.43,0.34,0.53)][sector-1])
-  if kind in ["combat","boss"]:
+  if geometry_version>=8 and kind=="event":
+   obstacles.append(Rect2(Vector2(2.35,-3.4),Vector2(1.3,0.8)))
+   obstacles.append(Rect2(Vector2(-5.45,-5.45),Vector2(1.3,1.3)))
+  if kind in ["combat","boss"] or (geometry_version>=8 and kind=="event"):
    navigation_rooms[i]=Navigation.new(center,obstacles,half if geometry_version>=3 else Vector2(7,7))
   for dir in Layout.DIRS:
    wall(center,dir,layout.has_opening(i,dir),half,height,wall_color)
@@ -1944,7 +1952,27 @@ func build_exploration(id: int) -> void:
  vault_terminal.set_meta("exploration","vault")
  if exploration.has_secret:
   build_secret_alcove(c,steel)
+ if geometry_version>=8:
+  build_exploration_vent(c,steel)
  refresh_exploration()
+
+func build_exploration_vent(c: Vector3,steel: Color) -> void:
+ var d:=Modules.vent(geometry_version)
+ var x: float=d.x
+ var z: float=d.z
+ var width: float=d.width
+ var h: float=d.height
+ var length: float=d.length
+ exploration_vent.append(box_at(c+Vector3(x,h+0.12,z),Vector3(width+0.3,0.24,length),steel.darkened(0.18)))
+ for side in [-1,1]:
+  exploration_vent.append(box_at(c+Vector3(x+float(side)*(width*0.5+0.075),h*0.5,z),Vector3(0.15,h,length),steel))
+ var left: float=x-width*0.5-0.15
+ var right: float=x+width*0.5+0.15
+ exploration_vent.append(box_at(c+Vector3((d.start_x+left)*0.5,d.partition_height*0.5,z),Vector3(left-d.start_x,d.partition_height,0.30),steel))
+ exploration_vent.append(box_at(c+Vector3((d.end_x+right)*0.5,d.partition_height*0.5,z),Vector3(d.end_x-right,d.partition_height,0.30),steel))
+ exploration_vent.append(box_at(c+Vector3(x,(h+d.partition_height)*0.5,z),Vector3(width+0.3,d.partition_height-h,0.30),steel))
+ for body in exploration_vent: body.set_meta("exploration_vent",true)
+ course_sign(c+Vector3(x,1.8,z+length*0.6),"CTRL / SERVICE DUCT")
 
 func build_secret_alcove(c: Vector3,steel: Color) -> void:
  # A concealed side alcove, away from central corridor axes and the key deck.
@@ -2056,6 +2084,7 @@ func spawn_event_enemies(id: int) -> void:
   foe.target=player
   foe.confined=true
   foe.room_center=center
+  foe.navigation=navigation_rooms.get(id)
   foe.configure(("runner" if i==0 else "guard") if event.kind=="defense" else "brute",sector)
   if event.kind=="hunt":
    foe.set_elite(["armored","shielded","frenzied"][event.target])
@@ -2444,7 +2473,7 @@ func deploy_portable() -> bool:
  var nav: Navigation=null
  if barrier:
   # Only arenas with explicit navigation; no door or optional event terminal blockage.
-  if not navigation_rooms.has(room) or not player.is_on_floor():
+  if not room in [1,2,3] or not navigation_rooms.has(room) or not player.is_on_floor():
    status="Barrier needs grounded arena placement"
    return false
   var half: Vector2=layout.module(room).half
