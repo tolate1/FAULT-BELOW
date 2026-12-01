@@ -26,6 +26,11 @@ func _init(run: Run,seed_value: int) -> void:
    if not possible.is_empty():
     curse=possible[rng.randi_range(0,possible.size()-1)]
   offers.append({"id":id,"curse":curse,"hidden":not curse.is_empty()})
+ reveal_information()
+func reveal_information() -> void:
+ if Catalog.count(state.cards,"magnifier")>0:
+  for offer in offers:
+   offer.hidden=false
 func describe(index: int,short: bool=false) -> String:
  if resolved:
   return "CHOSEN" if index==selected else "CLOSED"

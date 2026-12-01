@@ -7,6 +7,9 @@ var wheel_mesh: MeshInstance3D
 var from_angle: float=0.0
 var to_angle: float=0.0
 var display_weights: Array[float]=[]
+var separators: MeshInstance3D
+var sector_labels: Node3D
+const SHORT_NAMES=["RARE","CURSE","80 CR","25 HP","EMPTY","200","CLEANSE","CARD"]
 func block(parent: Node3D,pos: Vector3,size: Vector3,color: Color) -> void:
  var m := MeshInstance3D.new()
  var cube := BoxMesh.new()
@@ -36,16 +39,23 @@ func _ready() -> void:
  rotor.position=Vector3(0,1.6,0.31)
  wheel_mesh=MeshInstance3D.new()
  rotor.add_child(wheel_mesh)
+ separators=MeshInstance3D.new()
+ rotor.add_child(separators)
+ sector_labels=Node3D.new()
+ rotor.add_child(sector_labels)
  # Pointer at 12 o'clock, fixed in world space.
  block(self,Vector3(0,2.69,0.4),Vector3(0.12,0.3,0.12),Color(1,0.9,0.45))
  label=Label3D.new()
  label.position.y=3.45
- label.font_size=42
- label.pixel_size=0.007
+ label.font_size=30
+ label.pixel_size=0.004
  label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
  add_child(label)
 func rebuild(model: Fortune) -> void:
  display_weights.assign(model.weights)
+ for child in sector_labels.get_children():
+  sector_labels.remove_child(child)
+  child.queue_free()
  var mesh := ImmediateMesh.new()
  var mat := StandardMaterial3D.new()
  mat.vertex_color_use_as_albedo=true
@@ -70,6 +80,33 @@ func rebuild(model: Fortune) -> void:
   angle+=width
  mesh.surface_end()
  wheel_mesh.mesh=mesh
+ var borders:=ImmediateMesh.new()
+ var border_material:=StandardMaterial3D.new()
+ border_material.albedo_color=Color(0.10,0.15,0.16)
+ border_material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+ border_material.cull_mode=BaseMaterial3D.CULL_DISABLED
+ borders.surface_begin(Mesh.PRIMITIVE_TRIANGLES,border_material)
+ angle=0.0
+ for i in range(display_weights.size()):
+  var width:=TAU*display_weights[i]/total
+  var left:=Vector3(sin(angle-0.007)*1.02,cos(angle-0.007)*1.02,0.012)
+  var right:=Vector3(sin(angle+0.007)*1.02,cos(angle+0.007)*1.02,0.012)
+  borders.surface_add_vertex(Vector3(0,0,0.012))
+  borders.surface_add_vertex(left)
+  borders.surface_add_vertex(right)
+  var mid:=angle+width*0.5
+  if width>=0.25:
+   var sign:=Label3D.new()
+   sign.text="?" if model.hidden else SHORT_NAMES[i]
+   sign.font_size=22
+   sign.pixel_size=0.003
+   sign.outline_size=4
+   sign.position=Vector3(sin(mid)*0.68,cos(mid)*0.68,0.024)
+   sign.rotation.z=-mid
+   sector_labels.add_child(sign)
+  angle+=width
+ borders.surface_end()
+ separators.mesh=borders
 func start_animation(model: Fortune) -> void:
  rebuild(model)
  from_angle=rotor.rotation.z
@@ -81,6 +118,6 @@ func update(model: Fortune) -> void:
   rotor.rotation.z=lerpf(from_angle,to_angle,1.0-pow(1.0-progress,3.0))
   label.text="SPINNING"
  else:
-  label.text="WHEEL / %d of %d\n%s" % [model.spins,Fortune.MAX_SPINS,model.last]
+  label.text="%s WHEEL / %d of %d\n%s" % ["HIDDEN" if model.hidden else "FORTUNE",model.spins,Fortune.MAX_SPINS,model.last]
 func finish_animation() -> void:
  rotor.rotation.z=to_angle

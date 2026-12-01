@@ -957,6 +957,7 @@ func refresh_shop() -> void:
   refresh_stock(bonus_shops[id],bonus_pedestals[id])
  refresh_choice()
 func refresh_stock(model: Shop,stands: Array) -> void:
+ model.reveal_information()
  for i in range(stands.size()):
   var offer: Dictionary = model.offers[i]
   var tier:=int(Catalog.DATA[offer.id][3]) if offer.kind=="card" else -1
@@ -965,9 +966,14 @@ func refresh_stock(model: Shop,stands: Array) -> void:
    title="%s\n%s / %d CR"%[Catalog.DATA[offer.id][0],Catalog.RARITIES[tier],Effects.price(run_state,int(offer.price))]
   if not offer.sold and offer.kind=="weapon":
    title="%s\n%d CR"%[Weapon.DATA[offer.id][0],Effects.price(run_state,int(offer.price))]
+  var revealed: bool=offer.kind=="mystery" and offer.get("revealed",false)
   if not offer.sold and offer.kind in ["mystery","device","medical"]:
    title={"mystery":"UNKNOWN CARD","device":"PORTABLE TURRET","medical":"MEDICAL KIT"}[offer.kind]+"\n%d CR"%Effects.price(run_state,int(offer.price))
-  stands[i].present(title,"empty" if offer.sold else ("unknown" if offer.kind=="mystery" else offer.kind),tier)
+   if revealed:
+    tier=int(Catalog.DATA[offer.id][3])
+    title="%s / REVEALED\n%d CR"%[Catalog.DATA[offer.id][0],Effects.price(run_state,int(offer.price))]
+  var kind: String="empty" if offer.sold else (("card" if revealed else "unknown") if offer.kind=="mystery" else offer.kind)
+  stands[i].present(title,kind,tier)
 func build_bonus_room(id: int,seed_value: int) -> void:
  var center:=layout.center(id)
  if layout.rooms[id].kind=="shop":
@@ -1006,6 +1012,7 @@ func build_bonus_room(id: int,seed_value: int) -> void:
 func refresh_choice() -> void:
  if card_choice==null:
   return
+ card_choice.reveal_information()
  for i in range(choice_pedestals.size()):
   var kind: String="empty" if card_choice.resolved else ("unknown" if card_choice.offers[i].hidden else "card")
   choice_pedestals[i].present(card_choice.describe(i,true),kind,card_choice.tier(i))
@@ -1576,6 +1583,8 @@ func _physics_process(delta: float) -> void:
  elif stage == -4:
   if fortune.pending>=0:
    prompt.text += "\nSpinning..."
+  elif wheel_pending():
+   prompt.text += "\nAnother wheel is spinning"
   elif fortune.spins>=Fortune.MAX_SPINS:
    prompt.text += "\nNo spins remaining"
   else:

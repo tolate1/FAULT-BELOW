@@ -55,9 +55,15 @@ func generate() -> void:
  if run.location_level>=1:
   offers.append({"kind":"bundle","id":"supply_bundle","price":45,"sold":false})
  var mystery:=card_pick(used)
- offers.append({"kind":"mystery" if not mystery.is_empty() else "empty","id":mystery,"price":50,"sold":false})
+ offers.append({"kind":"mystery" if not mystery.is_empty() else "empty","id":mystery,"price":50,"sold":false,"revealed":Catalog.count(run.cards,"magnifier")>0})
  offers.append({"kind":"device" if run.portable_unlocked else "empty","id":"portable_turret","price":70,"sold":false})
  offers.append({"kind":"medical","id":"medical_kit","price":30,"sold":false})
+func reveal_information() -> void:
+ if Catalog.count(run.cards,"magnifier")<=0:
+  return
+ for offer in offers:
+  if offer.kind=="mystery":
+   offer["revealed"]=true
 func reroll_cost() -> int:
  return Effects.price(run,ceili((20+15*revision)*maxf(0.4,1.0-0.2*Catalog.count(run.cards,"reroll_coupon"))-0.00001))
 func reroll() -> bool:
@@ -107,6 +113,8 @@ func describe(index: int) -> String:
   var current: Array=Weapon.DATA[run.weapon]
   return "%s — %d CR\nDMG %d x%d → %d x%d | RPM %d → %d\nMAG %d → %d | replaces %s"%[s[0],Effects.price(run,int(o.price)),current[1],current[7],s[1],s[7],current[2],s[2],current[3],s[3],current[0]]
  if o.kind=="mystery":
+  if o.get("revealed",false):
+   return Catalog.describe(o.id)+"\n%d CR / REVEALED"%Effects.price(run,int(o.price))
   return "UNKNOWN CARD — %d CR\nOne researched card, identity revealed after purchase"%Effects.price(run,int(o.price))
  if o.kind=="device":
   return "Portable turret — %d CR\nDeploy with J / 10 seconds%s"%[Effects.price(run,int(o.price))," / INVENTORY FULL" if run.portable_charges>=1 else ""]

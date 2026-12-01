@@ -1149,7 +1149,7 @@ func run_test() -> void:
  await physics_frame
  await capture("33-portable-device")
  # Rule cards change only the next sector. Independent shops and wheels.
- scene.profile.card_level=32
+ scene.profile.card_level=33
  scene.build_world(true,42)
  scene.run_state.credits=10000
  if not check(scene.run_state.grant_card("gambler") and scene.run_state.grant_card("shopaholic") and scene.layout.rooms.size()==9,"No mid-sector geometry mutation"):
@@ -1198,9 +1198,39 @@ func run_test() -> void:
  if not check(extra_fortune.pending>=0 and extra_fortune.spins==1 and scene.fortune.spins==0 and not scene.start_spin(),"Independent E wheel and global pending lock"):
   return
  await capture("37-bonus-wheel")
+ var selected_angle: float=extra_fortune.center_angle(extra_fortune.pending)
  scene.advance_wheel(4)
- if not check(extra_fortune.pending==-1 and not scene.wheel_pending(),"Extra wheel settles"):
+ var bonus_visual=scene.bonus_wheels[extra_wheel_id]
+ if not check(extra_fortune.pending==-1 and not scene.wheel_pending() and absf(wrapf(bonus_visual.rotor.rotation.z-selected_angle,-PI,PI))<0.001,"Extra wheel settles at selected sector"):
   return
+ # A hidden wheel retains visible segment boundaries but never prints rewards.
+ extra_fortune.hidden=true
+ bonus_visual.rebuild(extra_fortune)
+ bonus_visual.update(extra_fortune)
+ if not check(bonus_visual.separators.mesh!=null and bonus_visual.sector_labels.get_child_count()>0,"Hidden sector separators"):
+  return
+ for sign in bonus_visual.sector_labels.get_children():
+  if not check(sign.text=="?","Hidden sector identity leakage"):
+   return
+ await go(scene,extra_wheel_id,Vector3(3,0.1,0.8))
+ scene.player.pitch=0.12
+ scene.player.camera.rotation.x=0.12
+ await physics_frame
+ await physics_frame
+ await capture("38-hidden-wheel")
+ var saved_choice: String=scene.card_choice.offers[2].id
+ var saved_curse: String=scene.card_choice.offers[2].curse
+ if not check(scene.run_state.grant_card("magnifier"),"Magnifier acquisition"):
+  return
+ scene.apply_effects()
+ if not check(not scene.card_choice.offers[2].hidden and scene.card_choice.offers[2].id==saved_choice and scene.card_choice.offers[2].curse==saved_curse and extra_stock.offers[5].revealed,"Magnifier applies across active rooms"):
+  return
+ await go(scene,extra_shop_id,Vector3(-2.2,0.1,3.9))
+ scene.player.pitch=-0.16
+ scene.player.camera.rotation.x=-0.16
+ await physics_frame
+ await physics_frame
+ await capture("39-revealed-shop-card")
  if not await kill_rooms(scene):
   return
  if not check(scene.start_spin(extra_fortune,scene.bonus_wheels[extra_wheel_id]) and not scene.request_exit(),"Pending extra wheel blocks exit"):

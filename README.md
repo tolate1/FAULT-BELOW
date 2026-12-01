@@ -1,5 +1,5 @@
 # FAULT BELOW — 0.2.0e Rule cards
-Godot 4.3+, F5. Graybox. T/E at hub character terminal: browse, select or research. Six classes; three require XP and blueprint prerequisites. WASD/mouse/Shift/Space/Ctrl/E; LMB fire, RMB aim, R reload / clear jam, Q ability, G grenade / H cycle unlocked type, T curse selection, M map, Tab build dossier, Esc pause/resume and confirmed abandonment. 10 enemy archetypes, 5 elite modifiers, room-local navigation, eight grenade types, 16 weapon configurations. Five physical card workshops with sequential XP research; starter pool of 10 cards. Card catalog: 42 positive/risk cards and 12 curses; rarity/luck, elemental procs, physical choose-one-of-three free offer in supply room, unknown risk and decline. 3 sectors, shops, wheel, cleanse, caches; selected class persists. [Roadmap](docs/ROADMAP.md) • [GDD](docs/GDD.md) • [QA](docs/QA.md) • [Devlog](docs/devlog/2026-12-01-locations.md).
+Godot 4.3+, F5. Graybox. T/E at hub character terminal: browse, select or research. Six classes; three require XP and blueprint prerequisites. WASD/mouse/Shift/Space/Ctrl/E; LMB fire, RMB aim, R reload / clear jam, Q ability, G grenade / H cycle unlocked type, T curse selection, M map, Tab build dossier, Esc pause/resume and confirmed abandonment. 10 enemy archetypes, 5 elite modifiers, room-local navigation, eight grenade types, 16 weapon configurations. Five physical card workshops with sequential XP research; starter pool of 10 cards. Card catalog: 43 positive/risk cards and 12 curses; rarity/luck, elemental procs, physical choose-one-of-three free offer in supply room, unknown risk and decline. 3 sectors, shops, wheel, cleanse, caches; selected class persists. [Roadmap](docs/ROADMAP.md) • [GDD](docs/GDD.md) • [QA](docs/QA.md) • [Devlog](docs/devlog/2026-12-01-locations.md).
 
 
 Roadmap confirmed: 16/107 groups (15.0%); product groups excluding recurring QA 16/101 (15.8%). [Latest verified CI](https://github.com/tolate1/FAULT-BELOW/actions/runs/46634250741).
@@ -11,3 +11,5 @@ Physical services: analyzer, recycler, duplicator, transformer, medical, bluepri
 Expanded shop: mystery card, medical kit, portable turret (grenade research III; J deploy), weapon comparison and two-step purchase confirmation.
 
 Gambler and Shopaholic add optional bonus wheels and shops to subsequent sectors; reroll coupon reduces reroll costs. Three additional sequential card researches.
+
+Magnifier reveals pre-generated hidden rewards without changing them; roulette has visible segment dividers and concealed labels for hidden wheels.
