@@ -17,6 +17,7 @@ jobs:
       - name: Import and parse
         run: |
           set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path . --check-only --script res://src/sector_snapshot.gd
           Godot_v4.3-stable_linux.x86_64 --headless --path . --editor --import 2>&1 | tee /tmp/import.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/import.log; then exit 1; fi
       - name: Domain and combat tests

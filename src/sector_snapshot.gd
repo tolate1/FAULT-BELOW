@@ -25,7 +25,7 @@ static func flag_map(value: Variant,keys: Array) -> bool:
  return true
 static func stock(model: Shop) -> Dictionary:
  return {"offers":model.offers.duplicate(true),"revision":model.revision,"category":model.category,"rng":model.rng.state}
-static func valid_stock(d: Variant,r: Run,namespace: int) -> bool:
+static func valid_stock(d: Variant,r: Run,shop_namespace: int) -> bool:
  if not d is Dictionary or not integer(d,"revision",0,1000000) or not integer(d,"category",0,2) or typeof(d.get("rng"))!=TYPE_INT or not d.get("offers") is Array:
   return false
  if d.offers.size()!=(8 if r.location_level>=1 else 7):
@@ -36,7 +36,7 @@ static func valid_stock(d: Variant,r: Run,namespace: int) -> bool:
    return false
   match o.get("kind"):
    "weapon":
-    if i>=4 or not o.id in r.allowed or o.price!=80 or o.sold!=r.sold.has("%d:%d:%d"%[namespace,d.revision,i]):
+    if i>=4 or not o.id in r.allowed or o.price!=80 or o.sold!=r.sold.has("%d:%d:%d"%[shop_namespace,d.revision,i]):
      return false
    "card","mystery":
     if not o.id in r.allowed_cards or (o.kind=="card" and (i>=4 or o.price!=int(Catalog.DATA[o.id][2]))) or (o.kind=="mystery" and (i!=d.offers.size()-3 or o.price!=50 or typeof(o.get("revealed"))!=TYPE_BOOL)):
