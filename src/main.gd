@@ -19,7 +19,9 @@ var boss_encounter: BossEncounter
 var boss_version: int=2
 const Modules=preload("res://src/room_modules.gd")
 const Exploration=preload("res://src/exploration.gd")
-var geometry_version: int=4
+var geometry_version: int=5
+var secret_panel: StaticBody3D
+var secret_terminal: Node3D
 var exploration_ladder: Ladder
 var exploration: Exploration
 var vault_gate: StaticBody3D
@@ -248,6 +250,8 @@ func clear_scene() -> void:
  boss_encounter=null
  exploration=null
  exploration_ladder=null
+ secret_panel=null
+ secret_terminal=null
  vault_gate=null
  key_terminal=null
  vault_terminal=null
@@ -298,7 +302,7 @@ func show_menu() -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="Maintenance exploration 0.4.3a / GRAYBOX"
+ version.text="Hidden reserves 0.4.3b / GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  var info := Label.new()
@@ -735,7 +739,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
  var event_count: int=int(restored.get("event_count",0)) if resuming else (layout.event_count if keep else 2)
  var catalog_version: int=int(restored.get("event_catalog",1)) if resuming else (event_catalog if keep else 2)
  var encounter_version: int=int(restored.get("boss_version",1)) if resuming else (boss_version if keep else 2)
- var chosen_geometry: int=int(restored.get("geometry_version",1)) if resuming else (geometry_version if keep else 4)
+ var chosen_geometry: int=int(restored.get("geometry_version",1)) if resuming else (geometry_version if keep else 5)
  var chosen_difficulty: String=restored.get("difficulty","standard") if resuming else (difficulty if keep else requested_difficulty)
  clear_scene()
  difficulty=chosen_difficulty
@@ -1875,7 +1879,7 @@ func refresh_stock(model: Shop,stands: Array) -> void:
   var kind: String="empty" if offer.sold else (("card" if revealed else "unknown") if offer.kind=="mystery" else offer.kind)
   stands[i].present(title,kind,tier)
 func build_exploration(id: int) -> void:
- exploration=Exploration.new(id)
+ exploration=Exploration.new(id,geometry_version>=5)
  var c:=layout.center(id)
  var steel: Color=Modules.WALLS[sector-1]
  # Geometry v4 adds a maintenance ladder; all prior save versions keep their ramp.
@@ -1908,16 +1912,58 @@ func build_exploration(id: int) -> void:
  station(c+Vector3(4.5,0.7,-5.7),"Sealed reserve / 70 CR + 24 ammo",-901)
  vault_terminal=stations.back()
  vault_terminal.set_meta("exploration","vault")
+ if exploration.has_secret:
+  build_secret_alcove(c,steel)
  refresh_exploration()
+
+func build_secret_alcove(c: Vector3,steel: Color) -> void:
+ # A concealed side alcove, away from central corridor axes and the key deck.
+ box_at(c+Vector3(-6,1.4,4.65),Vector3(0.3,2.8,3.7),steel)
+ box_at(c+Vector3(-3,1.4,4.65),Vector3(0.3,2.8,3.7),steel)
+ box_at(c+Vector3(-4.5,1.4,6.5),Vector3(3.3,2.8,0.3),steel)
+ box_at(c+Vector3(-4.5,2.9,4.65),Vector3(3.3,0.2,3.7),steel)
+ secret_panel=box_at(c+Vector3(-4.5,1.4,2.8),Vector3(3.0,2.8,0.25),steel.lightened(0.035))
+ secret_panel.set_meta("stage",-902)
+ secret_panel.set_meta("exploration","secret_panel")
+ stations.append(secret_panel)
+ # A subtle unlit seam rather than a marker on the minimap.
+ var seam:=MeshInstance3D.new()
+ var strip:=BoxMesh.new()
+ strip.size=Vector3(0.035,2.6,0.018)
+ seam.mesh=strip
+ var mat:=StandardMaterial3D.new()
+ mat.albedo_color=steel.darkened(0.28)
+ seam.material_override=mat
+ secret_panel.add_child(seam)
+ seam.position=Vector3(0.9,0,-0.135)
+ station(c+Vector3(-4.5,0.7,5.75),"Maintenance reserve / 45 CR + 18 ammo",-903)
+ secret_terminal=stations.back()
+ secret_terminal.set_meta("exploration","secret_reward")
 func refresh_exploration() -> void:
  if exploration==null: return
  key_terminal.get_child(key_terminal.get_child_count()-1).text="Key collected" if exploration.key_taken else "Access key / upper platform"
  vault_terminal.get_child(vault_terminal.get_child_count()-1).text="Reserve collected" if exploration.claimed else ("Reserve / 70 CR + 24 ammo" if exploration.key_taken else "Reserve locked")
  vault_gate.position.y=4.65 if exploration.key_taken else 1.45
+ if exploration.has_secret:
+  secret_panel.position.y=4.45 if exploration.secret_open else 1.4
+  secret_terminal.get_child(secret_terminal.get_child_count()-1).text="Reserve recovered" if exploration.secret_claimed else "Maintenance reserve / 45 CR + 18 ammo"
 func exploration_interaction(item: Node3D) -> bool:
  if not item.has_meta("exploration"): return false
  if exploration==null or not in_run or ended: return true
- if item==key_terminal:
+ if item==secret_panel:
+  prompt.text+="\nE: Inspect loose wall panel" if not exploration.secret_open else "\nPanel opened"
+  if Input.is_action_just_pressed("interact") and exploration.reveal_secret():
+   refresh_exploration()
+   status="Concealed maintenance alcove discovered"
+ elif item==secret_terminal:
+  prompt.text+="\nReserve recovered" if exploration.secret_claimed else ("\nE: Collect 45 CR + 18 ammo" if exploration.secret_open else "\nPanel locked")
+  if Input.is_action_just_pressed("interact") and exploration.claim_secret():
+   run_state.credits+=45
+   weapon.reserve+=18
+   refresh_exploration()
+   status="Secret reserve recovered"
+   run_state.events.publish("world_event",{"room":exploration.room,"kind":"secret","state":"success"})
+ elif item==key_terminal:
   prompt.text+="\nKey collected" if exploration.key_taken else "\nE: Collect access key"
   if Input.is_action_just_pressed("interact") and exploration.take_key():
    refresh_exploration()
