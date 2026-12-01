@@ -221,7 +221,7 @@ func run_test() -> void:
    if not corridor_checks(scene,false):
     return
    await capture("08-sector-%d"%scene.sector)
- if not check(scene.results_shown and scene.profile.xp==225 and scene.kills==21,"Final XP / kills"):
+ if not check(scene.results_shown and scene.profile.xp==225 and scene.kills==21,"Final XP / kills: results=%s xp=%d kills=%d completed=%d sector=%d"%[str(scene.results_shown),scene.profile.xp,scene.kills,scene.completed_sectors,scene.sector]):
   return
  scene.finish_run(true)
  if not check(scene.profile.xp==225,"Duplicate reward"):
