@@ -28,6 +28,8 @@ const Grenades=preload("res://src/grenade_catalog.gd")
 const Pulse=preload("res://src/pulse_projectile.gd")
 const Catalog=preload("res://src/card_catalog.gd")
 const CardEvents=preload("res://src/card_events.gd")
+const Challenges=preload("res://src/challenges.gd")
+var shot_chain: int=0
 const Choice=preload("res://src/card_choice.gd")
 const Services=preload("res://src/service_station.gd")
 var services: Services
@@ -227,7 +229,7 @@ func show_menu() -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="Loot caches 0.2.0f  /  GRAYBOX"
+ version.text="Event telemetry 0.2.0g  /  GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  var info := Label.new()
@@ -236,7 +238,55 @@ func show_menu() -> void:
   info.text += "\n" + store.error
  panel.add_child(info)
  button(panel,"Enter hub",func(): build_world(false))
+ button(panel,"Challenges",show_challenges)
  button(panel,"Quit",func(): get_tree().quit())
+func claim_challenge(id: String) -> bool:
+ if in_run or not can_save:
+  return false
+ var old_xp:=profile.xp
+ var old_claims: Array[String]=profile.challenge_claims.duplicate()
+ if not profile.claim_challenge(id):
+  return false
+ if not store.save_profile(profile):
+  profile.xp=old_xp
+  profile.challenge_claims.assign(old_claims)
+  return false
+ return true
+func show_challenges() -> void:
+ clear_scene()
+ in_run=false
+ ended=false
+ Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+ var panel:=make_ui()
+ screen_backdrop(panel)
+ var title:=Label.new()
+ title.text="FIELD CHALLENGES  /  XP %d"%profile.xp
+ title.add_theme_font_size_override("font_size",26)
+ panel.add_child(title)
+ var scroll:=ScrollContainer.new()
+ scroll.custom_minimum_size=Vector2(650,420)
+ panel.add_child(scroll)
+ var rows:=VBoxContainer.new()
+ scroll.add_child(rows)
+ for id in Challenges.DATA:
+  var data: Array=Challenges.DATA[id]
+  var count:=int(profile.challenge_progress.get(id,0))
+  var row:=HBoxContainer.new()
+  rows.add_child(row)
+  var label:=Label.new()
+  label.custom_minimum_size.x=420
+  label.text="%s   %d/%d"%[data[0],count,data[1]]
+  row.add_child(label)
+  var claim:=Button.new()
+  claim.text="CLAIM %d XP"%data[2] if not id in profile.challenge_claims else "CLAIMED"
+  claim.disabled=not can_save or id in profile.challenge_claims or count<int(data[1])
+  row.add_child(claim)
+  claim.pressed.connect(func():
+   if claim_challenge(id):
+    show_challenges.call_deferred()
+   else:
+    claim.text="SAVE FAILED")
+ button(panel,"Back",show_menu)
 func box_at(pos: Vector3,size: Vector3,color: Color) -> StaticBody3D:
  var body := StaticBody3D.new()
  world.add_child(body)
@@ -336,6 +386,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false) ->
   shot_rng.seed=seed_value
   card_events=CardEvents.new(seed_value+719)
   layout=Layout.new(seed_value,Catalog.count(run_state.cards,"shopaholic"),Catalog.count(run_state.cards,"gambler"))
+  run_state.events.publish("sector_generated",{"sector":sector,"seed":seed_value,"rooms":layout.rooms.size()})
   build_floor()
   shop=Shop.new(run_state,seed_value,sector)
   var shop_center := layout.center(5)
@@ -589,6 +640,7 @@ func discover_room() -> void:
    foe.set_elite(Encounters.elite(sector,id,i,layout.seed_value))
   world.add_child(foe)
   foe.position=center+(Vector3(0,0.1,0) if foe.boss else offsets[i])
+  foe.damaged.connect(on_enemy_damage)
   foe.defeated.connect(on_kill.bind(id,foe))
   foe.strike.connect(on_damage)
 func update_gate(i: int) -> void:
@@ -659,14 +711,25 @@ func ray(distance: float, spread: float = 0.0) -> Dictionary:
  var query := PhysicsRayQueryParameters3D.create(origin,origin+direction*distance)
  query.exclude = [player.get_rid()]
  return player.get_world_3d().direct_space_state.intersect_ray(query)
-func launch_pulse(spread: float,damage: int) -> void:
+func on_enemy_damage(event: Dictionary) -> void:
+ if not in_run or ended or run_state==null:
+  return
+ var chain:=int(event.get("chain",0))
+ var hit_id:=run_state.events.publish("hit",event,chain)
+ if event.get("critical",false):
+  run_state.events.publish("critical",event,chain if chain>0 else hit_id)
+ if event.lethal:
+  run_state.events.publish("kill",event,chain if chain>0 else hit_id)
+func shot_source(critical: bool) -> Dictionary:
+ return {"source":"weapon","weapon":weapon.id,"airborne":not player.is_on_floor(),"critical":critical,"chain":shot_chain}
+func launch_pulse(spread: float,damage: int,critical: bool=false) -> void:
  var projectile:=Pulse.new()
  projectile.owner_body=player
  projectile.direction=aim_direction(spread)
  projectile.damage=damage
  var context:=CardEvents.new(card_events.rng.randi())
  context.begin_shot()
- projectile.hit_handler=apply_card_hit.bind(context,run_state.cards.duplicate(),float(stats.technology))
+ projectile.hit_handler=apply_card_hit.bind(context,run_state.cards.duplicate(),float(stats.technology),shot_source(critical))
  projectile.impact.connect(on_pulse_impact)
  world.add_child(projectile)
  projectile.global_position=player.camera.global_position
@@ -695,14 +758,14 @@ func resolve_lethal() -> void:
   return
  ended=true
  call_deferred("finish_run",false)
-func hit_with_cards(foe: Enemy,damage: int) -> bool:
- return apply_card_hit(foe,damage,card_events,run_state.cards,float(stats.technology))
-func apply_card_hit(foe: Enemy,damage: int,context: CardEvents,deck: Dictionary,technology: float) -> bool:
+func hit_with_cards(foe: Enemy,damage: int,critical: bool=false) -> bool:
+ return apply_card_hit(foe,damage,card_events,run_state.cards,float(stats.technology),shot_source(critical))
+func apply_card_hit(foe: Enemy,damage: int,context: CardEvents,deck: Dictionary,technology: float,source: Dictionary) -> bool:
  if foe.dead or ended:
   return false
  var result:=context.hit_effects(deck,foe.slow_left>0,damage,technology)
  var origin:=foe.global_position+Vector3.UP*0.85
- if not foe.hurt(damage+int(result.thermal)):
+ if not foe.hurt(damage+int(result.thermal),source):
   return false
  if not foe.dead:
   if result.fire:
@@ -722,7 +785,7 @@ func apply_card_hit(foe: Enemy,damage: int,context: CardEvents,deck: Dictionary,
    var hit:=player.get_world_3d().direct_space_state.intersect_ray(query)
    if not hit.is_empty() and hit.collider==node:
     var boost:=1.0+0.25*Catalog.count(deck,"overload") if node.burn_left>0 else 1.0
-    node.hurt(roundi(int(result.chain_damage)*boost))
+    node.hurt(roundi(int(result.chain_damage)*boost),{"source":"chain","chain":source.get("chain",0)})
     hits+=1
     if hits>=2:
      break
@@ -760,6 +823,7 @@ func on_kill(room_id: int,foe: Enemy) -> void:
  room_enemies[room_id]=int(room_enemies[room_id])-1
  if room_enemies[room_id]==0:
   cleared[room_id]=true
+  run_state.events.publish("room_cleared",{"room":room_id,"sector":sector})
   run_state.credits+=30 if room_id!=3 else 100
   status="Room cleared — reward cache available"
   if room_id!=3:
@@ -803,6 +867,7 @@ func claim_cache(cache: Cache) -> bool:
  heal(int(result.heal))
  weapon.reserve+=int(result.ammo)
  status=str(result.text)
+ run_state.events.publish("cache",{"id":cache.cache_id,"reward":cache.reward,"room":cache.room_id})
  apply_effects()
  if int(result.damage)>0:
   on_damage(int(result.damage))
@@ -828,10 +893,12 @@ func on_damage(amount: int) -> void:
   return
  if amount<=0:
   return
+ var old_total:=hp+armor+shield
  var result:=Stats.absorb(amount,shield,armor,float(stats.get("resistance",0.0)))
  shield=int(result.shield)
  armor=int(result.armor)
  hp=maxi(0,hp-int(result.hp_loss))
+ run_state.events.publish("damage_received",{"amount":old_total-hp-armor-shield})
  regen_delay=5.0
  regen_clock=0.0
  ability.cooldown=maxf(0.0,ability.cooldown-0.1*amount*Catalog.count(run_state.cards,"absorption"))
@@ -868,15 +935,21 @@ func finish_run(won: bool) -> void:
  result.add_theme_font_size_override("font_size",20)
  var reward := 0
  var earned := 25*completed_sectors+(150 if won else 0)
- if earned>0 and can_save:
+ run_state.events.publish("run_finished",{"won":won,"class":ability.class_id,"sectors":completed_sectors})
+ var saved_progress:=false
+ if can_save:
+  var old_counts:=profile.challenge_progress.duplicate(true)
+  profile.merge_challenges(run_state.challenges.progress)
   profile.xp+=earned
   if store.save_profile(profile):
    reward=earned
+   saved_progress=true
   else:
    profile.xp-=earned
+   profile.challenge_progress=old_counts
  result.text="%s\nSectors: %d/%d | Kills: %d | Time: %.1f s\nSaved XP: +%d" % ["Expedition cleared" if won else "Expedition failed",completed_sectors,SECTORS,kills,elapsed,reward]
- if earned>0 and reward==0:
-  result.text += "\nProfile write failed or disabled; XP not saved."
+ if not saved_progress:
+  result.text += "\nProfile write failed or disabled; XP/challenges not saved."
  result.text+="\nShots: %d | Hit shots: %d" % [shots_fired,shots_hit]
  panel.add_child(result)
  button(panel,"Return to hub",func(): build_world(false))
@@ -1259,9 +1332,10 @@ func activate_ability() -> bool:
    player.move_and_collide(dash)
   "conductor":
    for foe in targets:
-    foe.hurt(roundi(50.0*float(stats.technology)+0.0000001))
+    foe.hurt(roundi(50.0*float(stats.technology)+0.0000001),{"source":"conductor"})
   "bastion":
    shield=roundi(60.0*float(stats.technology))
+ run_state.events.publish("ability",{"class":ability.class_id})
  apply_effects()
  ability_feedback(str(Classes.spec(ability.class_id)[0]).to_upper()+" / ACTIVE")
  status="Ability: "+str(Classes.spec(ability.class_id)[0])
@@ -1456,7 +1530,10 @@ func _physics_process(delta: float) -> void:
    throw_grenade()
   if Input.is_action_just_pressed("deploy"):
    deploy_portable()
+  var was_reloading:=weapon.reload_left>0
   weapon.tick(delta)
+  if was_reloading and weapon.reload_left<=0:
+   run_state.events.publish("reload",{"weapon":weapon.id,"magazine":weapon.magazine})
   dry_timer=maxf(0,dry_timer-delta)
   if fire_blocked and not Input.is_action_pressed("fire"):
    fire_blocked=false
@@ -1478,6 +1555,7 @@ func _physics_process(delta: float) -> void:
   if wants_fire and weapon.fire():
    card_events.begin_shot()
    shots_fired+=1
+   shot_chain=run_state.events.publish("shot",{"weapon":weapon.id,"airborne":not player.is_on_floor()})
    var multiplier:=float(stats.damage)
    if weapon.magazine==0 and Catalog.count(run_state.cards,"last_round")>0:
     multiplier*=3.0
@@ -1489,13 +1567,13 @@ func _physics_process(delta: float) -> void:
     var spread:=float(spec[8])*float(stats.spread)*movement_factor*(0.55 if player.aiming else 1.0)
     if weapon.id=="pulse":
      var crit: bool=float(stats.critical_chance)>0 and shot_rng.randf()<float(stats.critical_chance)
-     launch_pulse(spread,roundi(float(spec[1])*multiplier*(float(stats.critical_multiplier) if crit else 1.0)))
+     launch_pulse(spread,roundi(float(spec[1])*multiplier*(float(stats.critical_multiplier) if crit else 1.0)),crit)
     else:
      var hit:=ray(80.0,spread)
      if not hit.is_empty() and hit.collider is Enemy:
       var critical: bool=float(stats.critical_chance)>0 and shot_rng.randf()<float(stats.critical_chance)
       var damage:=roundi(float(spec[1])*multiplier*(float(stats.critical_multiplier) if critical else 1.0))
-      if hit_with_cards(hit.collider,damage):
+      if hit_with_cards(hit.collider,damage,critical):
        hit_timer=0.15
        hit_shot=true
    if hit_shot:

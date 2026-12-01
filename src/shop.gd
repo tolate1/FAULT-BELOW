@@ -69,9 +69,11 @@ func reroll_cost() -> int:
 func reroll() -> bool:
  if run.location_level<3 or run.credits < reroll_cost():
   return false
- run.credits -= reroll_cost()
+ var price:=reroll_cost()
+ run.credits -= price
  revision += 1
  generate()
+ run.events.publish("reroll",{"shop":namespace_id,"revision":revision,"price":price})
  return true
 func buy(index: int, expected_revision: int,resources: Dictionary={}) -> bool:
  if expected_revision != revision or index < 0 or index >= offers.size():
@@ -101,6 +103,7 @@ func buy(index: int, expected_revision: int,resources: Dictionary={}) -> bool:
  else:
   return false
  offer.sold = true
+ run.events.publish("purchase",{"shop":namespace_id,"revision":revision,"index":index,"kind":offer.kind,"id":offer.id,"price":price})
  return true
 func describe(index: int) -> String:
  var o: Dictionary = offers[index]

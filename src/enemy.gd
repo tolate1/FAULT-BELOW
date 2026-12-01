@@ -1,5 +1,6 @@
 extends CharacterBody3D
 signal defeated
+signal damaged(event: Dictionary)
 signal strike(amount: int)
 const Navigation=preload("res://src/room_navigation.gd")
 const TYPES={
@@ -132,17 +133,25 @@ func update_label() -> void:
   label.text+="\n"+" / ".join(flags)
 func paint(color: Color) -> void:
  material.albedo_color=color
-func hurt(amount: int) -> bool:
+func hurt(amount: int,source: Dictionary={}) -> bool:
  if dead or amount<=0:
   return false
  if elite=="armored":
   amount=maxi(1,roundi(amount*0.8))
  var absorbed:=mini(elite_shield,amount)
  elite_shield-=absorbed
+ var hp_before:=hp
  hp=maxi(0,hp-(amount-absorbed))
  update_label()
  if hp==0:
   dead=true
+ var event:=source.duplicate(true)
+ event["amount"]=hp_before-hp+absorbed
+ event["lethal"]=dead
+ event["enemy"]=archetype
+ event["boss"]=boss
+ damaged.emit(event)
+ if dead:
   defeated.emit()
   queue_free()
  return true
@@ -245,7 +254,7 @@ func _physics_process(delta: float) -> void:
   burn_clock+=delta
   if burn_clock>=0.5:
    burn_clock-=0.5
-   hurt(burn_damage)
+   hurt(burn_damage,{"source":"burn"})
    if dead:
     return
  else:

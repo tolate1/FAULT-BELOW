@@ -67,4 +67,4 @@ func _physics_process(delta: float) -> void:
   head.rotation.y=atan2(-direction.x,-direction.z)
   flash_left=0.08
   flash.visible=true
-  nearest.hurt(roundi(9.0*technology))
+  nearest.hurt(roundi(9.0*technology),{"source":"turret"})

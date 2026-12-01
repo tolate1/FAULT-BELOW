@@ -55,16 +55,16 @@ func explode() -> void:
   if hit.is_empty() or hit.collider!=node:
    continue
   match kind:
-   "frag": node.hurt(roundi(90.0*technology*(1.0-0.7*distance/radius)))
+   "frag": node.hurt(roundi(90.0*technology*(1.0-0.7*distance/radius)),{"source":"grenade","kind":kind})
    "flash": node.apply_status("stun",2.5*technology)
    "fire": node.apply_status("burn",4.0*technology,roundi(7.0*technology))
    "cryo":
     node.apply_status("slow",5.0*technology)
-    node.hurt(roundi(15.0*technology))
+    node.hurt(roundi(15.0*technology),{"source":"grenade","kind":kind})
    "emp":
     node.apply_status("stun",(4.0 if node.archetype=="drone" else 1.5)*technology)
     if node.archetype=="drone":
-     node.hurt(roundi(35.0*technology))
+     node.hurt(roundi(35.0*technology),{"source":"grenade","kind":kind})
    "gravity":
     var pull: Vector3=global_position-node.global_position
     pull.y=0

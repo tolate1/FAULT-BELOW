@@ -97,4 +97,5 @@ func tick(delta: float) -> Dictionary:
     last="No eligible curse: +25 CR"
    else:
     last="Cleansed "+str(Effects.CURSES[id][0])
+ state.events.publish("spin",{"hidden":hidden,"index":result,"spin":spins})
  return {"index":result,"heal":heal,"text":last}

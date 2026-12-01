@@ -1,5 +1,11 @@
 extends RefCounted
 const Catalog=preload("res://src/card_catalog.gd")
+const Events=preload("res://src/run_events.gd")
+const Challenges=preload("res://src/challenges.gd")
+var events: Events=Events.new()
+var challenges: Challenges=Challenges.new()
+func _init() -> void:
+ events.delivered.connect(challenges.observe)
 var credits: int = 0
 var weapon: String = "p9"
 var allowed: Array[String] = ["p9"]
@@ -7,7 +13,10 @@ var sold: Dictionary = {}
 var cards: Dictionary = {}
 var allowed_cards: Array=Catalog.STARTER.duplicate()
 func grant_card(id: String) -> bool:
- return id in allowed_cards and Catalog.add(cards,id)
+ if not id in allowed_cards or not Catalog.add(cards,id):
+  return false
+ events.publish("card_added",{"id":id,"copies":cards[id]})
+ return true
 var curses: Dictionary = {}
 var second_wind_used: bool=false
 var location_level: int=0
@@ -40,4 +49,5 @@ func remove_curse(id: String, price: int) -> bool:
   curses.erase(id)
  else:
   curses[id] = count - 1
+ events.publish("curse_removed",{"id":id,"price":price})
  return true

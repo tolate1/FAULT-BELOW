@@ -2,6 +2,7 @@ extends RefCounted
 const Progression = preload("res://src/progression.gd")
 const Classes=preload("res://src/classes.gd")
 const Catalog=preload("res://src/card_catalog.gd")
+const Challenges=preload("res://src/challenges.gd")
 const PATH := "user://profile.cfg"
 var path: String = PATH
 var error: String = ""
@@ -45,6 +46,12 @@ func decode(file: String, profile: Progression) -> bool:
  var location: Variant=cfg.get_value("profile","location_level",0)
  if typeof(economy)!=TYPE_INT or economy<0 or economy>Progression.ECONOMY_COSTS.size() or typeof(location)!=TYPE_INT or location<0 or location>Progression.LOCATION_COSTS.size():
   return false
+ var counts: Variant=cfg.get_value("profile","challenge_progress",{})
+ var claims: Variant=cfg.get_value("profile","challenge_claims",[])
+ if not Challenges.valid_progress(counts) or not Challenges.valid_claims(claims,counts):
+  return false
+ profile.challenge_progress=counts.duplicate(true)
+ profile.challenge_claims.assign(claims)
  profile.economy_level=economy
  profile.location_level=location
  profile.card_level=card_level
@@ -73,6 +80,8 @@ func save_profile(profile: Progression) -> bool:
  cfg.set_value("profile","economy_level",profile.economy_level)
  cfg.set_value("profile","location_level",profile.location_level)
  cfg.set_value("profile","unlocked",profile.unlocked)
+ cfg.set_value("profile","challenge_progress",profile.challenge_progress)
+ cfg.set_value("profile","challenge_claims",profile.challenge_claims)
  var temp := path + ".tmp"
  if cfg.save(temp) != OK:
   return false

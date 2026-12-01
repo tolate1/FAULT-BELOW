@@ -43,6 +43,7 @@ static func add_curse(state: Run, id: String) -> bool:
  if count(state,id)>=20:
   return false
  state.curses[id] = count(state,id)+1
+ state.events.publish("curse_added",{"id":id})
  return true
 static func cleanse(state: Run,id: String,free: bool=false) -> bool:
  if not CURSES.has(id):

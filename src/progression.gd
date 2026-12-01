@@ -2,6 +2,19 @@ extends RefCounted
 const Classes=preload("res://src/classes.gd")
 const Grenades=preload("res://src/grenade_catalog.gd")
 const Catalog=preload("res://src/card_catalog.gd")
+const Challenges=preload("res://src/challenges.gd")
+var challenge_progress: Dictionary={}
+var challenge_claims: Array[String]=[]
+func merge_challenges(counts: Dictionary) -> void:
+ for id in counts:
+  if Challenges.DATA.has(id):
+   challenge_progress[id]=mini(int(Challenges.DATA[id][1]),int(challenge_progress.get(id,0))+int(counts[id]))
+func claim_challenge(id: String) -> bool:
+ if not Challenges.DATA.has(id) or id in challenge_claims or int(challenge_progress.get(id,0))<int(Challenges.DATA[id][1]):
+  return false
+ xp+=int(Challenges.DATA[id][2])
+ challenge_claims.append(id)
+ return true
 const STAGES = [
  ["compact_smg", "basic_shotgun", "light_carbine"],
  ["heavy_pistol", "stable_smg", "pump_shotgun", "light_rifle"],

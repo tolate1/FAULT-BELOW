@@ -1319,6 +1319,31 @@ func run_test() -> void:
  await physics_frame
  if not check(scene.caches.has(3) and scene.caches[3].boss and scene.caches[3].reward!="trap","Guardian reward"):
   return
+ # Source provenance from actual damage, then saved challenge claim.
+ scene.build_world(true,42)
+ await go(scene,1)
+ var event_foe: Enemy
+ for node in scene.world.get_children():
+  if node is Enemy and node.room_center==scene.layout.center(1):
+   node.set_physics_process(false)
+   if event_foe==null:
+    event_foe=node
+ if not check(is_instance_valid(event_foe),"Event fixture"):
+  return
+ var event_chain: int=scene.run_state.events.publish("shot",{"weapon":"basic_shotgun"})
+ event_foe.hurt(10000,{"source":"weapon","weapon":"basic_shotgun","airborne":true,"critical":true,"chain":event_chain})
+ if not check(scene.run_state.challenges.progress.shotgun==1 and scene.run_state.challenges.progress.airborne==1 and scene.run_state.challenges.progress.damage<10000,"Actual damage and kill provenance"):
+  return
+ scene.run_state.events.publish("run_finished",{"won":true,"class":"medic"})
+ scene.finish_run(false)
+ await process_frame
+ scene.show_menu()
+ var before_claim: int=scene.profile.xp
+ if not check(scene.claim_challenge("medic_win") and scene.profile.xp==before_claim+100 and not scene.claim_challenge("medic_win"),"Persistent XP claim once"):
+  return
+ scene.show_challenges()
+ await process_frame
+ await capture("43-challenges")
  scene.show_menu()
  for suffix in ["",".bak",".tmp"]:
   var path: String=ProjectSettings.globalize_path(scene.store.path+suffix)
