@@ -1845,6 +1845,24 @@ func run_test() -> void:
    scene.completed_sectors=sector_index-1
    scene.ended=true
    scene.build_world(true,-1,true)
+  await physics_frame
+  await physics_frame
+  var arena_kit_counts: Dictionary={}
+  for node in scene.world.get_children():
+   if node is StaticBody3D and node.get_meta("module_structure",-1) in [1,2,3]:
+    var arena_room_id: int=node.get_meta("module_structure")
+    arena_kit_counts[arena_room_id]=int(arena_kit_counts.get(arena_room_id,0))+1
+    var arena_collision: CollisionShape3D=node.get_child(1)
+    var arena_top: float=arena_collision.shape.size.y*0.5
+    var arena_probe:=PhysicsRayQueryParameters3D.create(node.position+Vector3.UP*(arena_top+0.07),node.position)
+    var arena_probe_hit: Dictionary=scene.player.get_world_3d().direct_space_state.intersect_ray(arena_probe)
+    if not check(not arena_probe_hit.is_empty() and arena_probe_hit.collider==node,"Real arena structure collider sector %d room %d"%[sector_index,arena_room_id]):
+     return
+  for arena_room_id in [1,2,3]:
+   if not check(int(arena_kit_counts.get(arena_room_id,0))>=3 and scene.navigation_rooms.has(arena_room_id),"Arena module instantiated and navigable"):
+    return
+  if not corridor_checks(scene,false):
+   return
   await go(scene,3)
   var arena=scene.boss_encounter
   var guardian: Enemy=arena.boss
@@ -1956,7 +1974,7 @@ func run_test() -> void:
  scene.build_world(true,42)
  var explore_id: int=scene.exploration.room
  var origin: Vector3=scene.layout.center(explore_id)
- if not check(scene.layout.rooms.size()==12 and scene.geometry_version==8 and scene.layout.module(explore_id).height>4.0 and scene.exploration_steps.size()==7,"Versioned staircase exploration geometry"):
+ if not check(scene.layout.rooms.size()==12 and scene.geometry_version==9 and scene.layout.module(explore_id).height>4.0 and scene.exploration_steps.size()==7,"Versioned staircase exploration geometry"):
   return
  await physics_frame
  await physics_frame
@@ -2139,6 +2157,16 @@ func run_test() -> void:
   if room_kind=="event":
    if not check(scene.navigation_rooms.has(room_id),"Event enemy navigation initialized"):
     return
+ # V8 retains the duct and side kits, but omits the new arena structures.
+ var v8_checkpoint: Dictionary=secret_cp.duplicate(true)
+ v8_checkpoint.geometry_version=8
+ scene.show_menu()
+ scene.build_world(true,-1,false,v8_checkpoint)
+ if not check(scene.geometry_version==8 and scene.exploration_vent.size()==6 and scene.exploration.secret_claimed,"V8 legacy service duct restored"):
+  return
+ for node in scene.world.get_children():
+  if not check(not (node.has_meta("module_structure") and node.get_meta("module_structure") in [1,2,3]),"V8 excludes v9 arena structures"):
+   return
  # V7 retains transit structures and stairs, but omits v8 additions.
  var v7_checkpoint: Dictionary=secret_cp.duplicate(true)
  v7_checkpoint.geometry_version=7
@@ -2184,7 +2212,7 @@ func run_test() -> void:
  # New maintenance vault has a ladder rather than the legacy ramp.
  var maintenance_room: int=scene.exploration.room
  var maintenance_center: Vector3=scene.layout.center(maintenance_room)
- if not check(is_instance_valid(scene.exploration_ladder) and scene.geometry_version==8 and not scene.exploration.key_taken,"Maintenance vault uses versioned ladder"):
+ if not check(is_instance_valid(scene.exploration_ladder) and scene.geometry_version==9 and not scene.exploration.key_taken,"Maintenance vault uses versioned ladder"):
   return
  await go(scene,maintenance_room,Vector3(-4.5,0.10,-3.15))
  scene.player.pitch=0
@@ -2229,7 +2257,7 @@ func run_test() -> void:
  var maintenance_cp: Dictionary=scene.profile.checkpoint.duplicate(true)
  scene.show_menu()
  scene.build_world(true,-1,false,maintenance_cp)
- if not check(scene.geometry_version==8 and is_instance_valid(scene.exploration_ladder) and scene.exploration.key_taken and scene.vault_gate.position.y>4.0,"Maintenance vault restoration"):
+ if not check(scene.geometry_version==9 and is_instance_valid(scene.exploration_ladder) and scene.exploration.key_taken and scene.vault_gate.position.y>4.0,"Maintenance vault restoration"):
   return
  var circuit=scene.electrical_zones[0]
  var circuit_hp: int=scene.hp

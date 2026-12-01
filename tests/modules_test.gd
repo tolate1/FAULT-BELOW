@@ -154,5 +154,46 @@ func _initialize() -> void:
    check(false,"Version eight preserves topology "+str(seed_value))
    break
  print("Distinct side structural kits: ",side_signatures.size())
+ var arena_signatures: Dictionary={}
+ for b in range(1,4):
+  for v in range(3):
+   for kind in ["combat","boss"]:
+    var kit:=Modules.architecture(kind,v,b,9)
+    var envelope:=Modules.spec(kind,v,b,9)
+    var half: Vector2=envelope.half
+    check(kit.size()>=3 and Modules.architecture(kind,v,b,8).is_empty(),"Arena kit version isolation")
+    var signature: Array=[]
+    var blockers: Array=[]
+    for part in kit:
+     var pos: Vector3=part.position
+     var size: Vector3=part.size
+     var base_height:=pos.y-size.y*0.5
+     check(absf(pos.x)-size.x*0.5>=2.8 and absf(pos.z)-size.z*0.5>=2.8,"Arena structure preserves crossing")
+     check(absf(pos.x)+size.x*0.5<half.x-0.2 and absf(pos.z)+size.z*0.5<half.y-0.2 and pos.y+size.y*0.5<envelope.height,"Arena fits envelope")
+     signature.append([pos,size])
+     if base_height<2.4:
+      var footprint:=Vector2(size.x,size.z)
+      var rect:=Rect2(Vector2(pos.x,pos.z)-footprint*0.5,footprint)
+      blockers.append(rect)
+      for spawn in [Vector2(-3,-2),Vector2(3,-2),Vector2(0,3),Vector2(-4.3,-4.3),Vector2(4.3,4.3),Vector2(-4.3,4.3),Vector2(4.3,-4.3),Vector2(-4.8,2),Vector2(4.8,-2),Vector2(-4.9,0),Vector2(4.9,0)]:
+       check(not rect.grow(0.78).has_point(spawn),"Arena preserves spawn slot")
+    arena_signatures[str(signature)]=true
+    if kind=="combat":
+     for prop in Modules.cover(v,b,9):
+      var pos: Vector3=prop.position
+      var size: Vector3=prop.size
+      var footprint:=Vector2(size.x,size.z)
+      blockers.append(Rect2(Vector2(pos.x,pos.z)-footprint*0.5,footprint))
+    var nav:=Navigation.new(Vector3.ZERO,blockers,half)
+    for approach in [Vector2i(-5,0),Vector2i(5,0),Vector2i(0,-5),Vector2i(0,5),Vector2i(-3,-2),Vector2i(3,-2),Vector2i(0,3)]:
+     check(nav.valid(approach) and not nav.route(Vector3(approach.x,0,approach.y),Vector3.ZERO).is_empty(),"Arena approach navigable")
+ check(arena_signatures.size()==18,"18 distinct arena structural signatures")
+ for seed_value in range(1000):
+  var before:=Layout.new(seed_value,2,2,2,8,1+seed_value%3)
+  var after:=Layout.new(seed_value,2,2,2,9,1+seed_value%3)
+  if not after.valid() or after.geometry_version!=9 or before.rooms!=after.rooms or before.links!=after.links:
+   check(false,"Version nine preserves graph "+str(seed_value))
+   break
+ print("Distinct arena structural kits: ",arena_signatures.size())
  print("Modules failures: ",failures)
  quit(1 if failures else 0)

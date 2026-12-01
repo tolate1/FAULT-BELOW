@@ -68,6 +68,8 @@ static func cover(variant: int,biome: int,version: int) -> Array[Dictionary]:
 # spawn area and all four door approaches remain unoccupied.
 static func architecture(kind: String,variant: int,biome: int,version: int) -> Array[Dictionary]:
  var parts: Array[Dictionary]=[]
+ if version>=9 and kind in ["combat","boss"]:
+  return arena_architecture(kind,variant,biome)
  if version>=8 and role(kind) in ["trade","event"]:
   return side_architecture(role(kind),variant,biome)
  if version<7 or role(kind)!="transit": return parts
@@ -141,3 +143,38 @@ static func side_architecture(room_role: String,variant: int,biome: int) -> Arra
 static func vent(version: int) -> Dictionary:
  if version<8: return {}
  return {"x":4.5,"z":3.65,"width":1.45,"height":1.28,"length":2.5,"partition_height":2.5,"end_x":6.85,"start_x":2.65}
+
+# Arena architecture lives outside the legacy cover, enemy/objective spawn
+# slots and the four door approaches. Indoor gantries are physically solid;
+# forest variants preserve open sky over the central combat space.
+static func arena_architecture(kind: String,variant: int,biome: int) -> Array[Dictionary]:
+ var index:=clampi(biome-1,0,2)*3+clampi(variant,0,2)
+ # Rows: x, z, width, height, depth, base elevation.
+ var combat=[
+  [[-6.4,-4.7,0.4,2.6,2.4,0],[6.4,4.7,0.4,2.6,2.4,0],[-5.0,-6.3,2.5,0.9,0.35,0],[5.0,6.3,2.5,0.9,0.35,0]],
+  [[-6.35,4.9,0.5,3.0,2.2,0],[6.35,-4.9,0.5,3.0,2.2,0],[-5.0,5.1,2.9,0.3,1.3,2.9],[5.0,-5.1,2.9,0.3,1.3,2.9]],
+  [[-6.35,-5.6,0.45,2.0,1.1,0],[6.35,-5.6,0.45,2.0,1.1,0],[-5.0,-6.35,2.2,1.6,0.35,0],[5.0,-6.35,2.2,1.6,0.35,0],[6.35,5.6,0.45,1.2,1.1,0]],
+  [[-6.35,4.7,0.55,2.8,2.7,0],[6.35,-4.7,0.55,2.8,2.7,0],[-4.9,6.35,2.3,2.4,0.35,0]],
+  [[-6.4,-5.2,0.45,3.4,1.15,0],[6.4,5.2,0.45,3.4,1.15,0],[-4.9,-5.2,3.0,0.45,1.0,3.1],[4.9,5.2,3.0,0.45,1.0,3.1]],
+  [[-6.4,-4.5,0.45,1.25,2.5,0],[6.4,4.5,0.45,1.9,2.5,0],[5.0,-6.35,2.6,2.7,0.35,0],[-5.0,6.35,2.6,2.7,0.35,0]],
+  [[-6.4,-5.1,0.45,1.5,2.3,0],[6.4,5.1,0.45,0.9,2.3,0],[-5.1,-6.35,2.0,1.15,0.4,0]],
+  [[-6.3,5.3,0.7,3.2,0.85,0],[6.3,-5.3,0.7,2.4,0.85,0],[-4.9,-6.35,2.2,0.65,0.4,0],[4.9,6.35,2.2,0.65,0.4,0]],
+  [[-6.35,-5.1,0.55,2.2,1.5,0],[6.35,-5.1,0.55,1.2,1.5,0],[6.35,5.1,0.55,2.6,1.5,0],[-5.0,6.35,2.4,0.8,0.4,0]]
+ ]
+ var boss=[
+  [[-6.5,-4.8,0.45,3.2,2.6,0],[6.5,4.8,0.45,3.2,2.6,0],[-5.0,-6.5,2.7,0.5,0.45,3.2],[5.0,6.5,2.7,0.5,0.45,3.2]],
+  [[-6.5,5.5,0.6,3.6,0.8,0],[6.5,-5.5,0.6,3.6,0.8,0],[-4.9,5.5,3.2,0.45,0.85,3.6],[4.9,-5.5,3.2,0.45,0.85,3.6]],
+  [[-6.4,-5.0,0.45,2.9,1.8,0],[6.4,-5.0,0.45,2.9,1.8,0],[-5.1,6.45,2.4,2.3,0.45,0],[5.1,6.45,2.4,2.3,0.45,0]],
+  [[-6.5,4.7,0.55,2.5,2.8,0],[6.5,-4.7,0.55,2.5,2.8,0],[-5.0,-6.5,2.6,0.7,0.5,3.05],[5.0,6.5,2.6,0.7,0.5,3.05]],
+  [[-6.5,-5.4,0.7,3.8,0.9,0],[6.5,5.4,0.7,3.8,0.9,0],[-4.9,-5.4,3.2,0.6,0.9,3.25],[4.9,5.4,3.2,0.6,0.9,3.25]],
+  [[-6.35,5.0,0.55,3.5,1.65,0],[6.35,5.0,0.55,3.5,1.65,0],[-4.8,-6.5,2.3,1.7,0.4,0],[4.8,-6.5,2.3,1.7,0.4,0]],
+  [[-6.5,-5.1,0.55,2.5,2.4,0],[6.5,5.1,0.55,1.5,2.4,0],[-4.8,-6.5,2.5,0.95,0.4,0]],
+  [[-6.45,5.3,0.75,3.8,1.0,0],[6.45,-5.3,0.75,2.7,1.0,0],[-5.0,-6.45,2.5,1.35,0.45,0],[5.0,6.45,2.5,0.8,0.45,0]],
+  [[-6.35,-5.1,0.55,3.1,1.4,0],[6.35,-5.1,0.55,2.2,1.4,0],[-6.35,5.1,0.55,1.35,1.4,0],[5.0,6.5,2.5,1.6,0.5,0]]
+ ]
+ var rows: Array=combat[index] if kind=="combat" else boss[index]
+ var result: Array[Dictionary]=[]
+ for row in rows:
+  var size:=Vector3(row[2],row[3],row[4])
+  result.append({"position":Vector3(row[0],float(row[5])+size.y*0.5,row[1]),"size":size,"color":WALLS[clampi(biome-1,0,2)].lightened(0.13)})
+ return result
