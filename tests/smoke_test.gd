@@ -1193,9 +1193,10 @@ func run_test() -> void:
  await physics_frame
  await capture("33-portable-device")
  # Support devices: actual shop transaction, safe checkpoint, J and real effects.
+ scene.profile.grenade_level=6
  scene.build_world(true,42)
- scene.run_state.portable_unlocked=true
- scene.run_state.portable_tier=3
+ if not check(scene.run_state.portable_unlocked and scene.run_state.portable_tier==3,"Device tier derived from research"):
+  return
  scene.run_state.credits=500
  scene.shop.revision=1
  scene.shop.generate()
@@ -1241,8 +1242,6 @@ func run_test() -> void:
  if not check(not is_instance_valid(scanner_device),"Scanner expires"):
   return
  scene.build_world(true,42)
- scene.run_state.portable_unlocked=true
- scene.run_state.portable_tier=3
  scene.run_state.credits=500
  scene.shop.revision=2
  scene.shop.generate()

@@ -4,6 +4,7 @@ const Classes=preload("res://src/classes.gd")
 const Catalog=preload("res://src/card_catalog.gd")
 const Challenges=preload("res://src/challenges.gd")
 const Checkpoint=preload("res://src/checkpoint.gd")
+const Devices=preload("res://src/device_catalog.gd")
 const History=preload("res://src/run_history.gd")
 const Discoveries=preload("res://src/discoveries.gd")
 const Effects=preload("res://src/effects.gd")
@@ -64,7 +65,7 @@ func decode(file: String, profile: Progression) -> bool:
  if not Checkpoint.valid(checkpoint):
   return false
  if not checkpoint.is_empty():
-  if not Classes.available(checkpoint["class"],effective_classes) or checkpoint.location_level>location or checkpoint.portable_unlocked and grenade_level<3:
+  if not Classes.available(checkpoint["class"],effective_classes) or checkpoint.location_level>location or (checkpoint.portable_unlocked and grenade_level<3) or int(checkpoint.get("portable_tier",1))>Devices.tier_for(grenade_level):
    return false
   var pool:=Progression.new()
   pool.card_level=card_level

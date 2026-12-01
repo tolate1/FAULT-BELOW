@@ -40,6 +40,12 @@ func _initialize() -> void:
   var path:=ProjectSettings.globalize_path(store.path+suffix)
   if FileAccess.file_exists(path):
    DirAccess.remove_absolute(path)
+ typed.portable_charges=1
+ p.grenade_level=3
+ p.checkpoint=typed
+ check(not store.save_profile(p),"Reject device tier beyond persistent research")
+ p.grenade_level=1
+ p.checkpoint=d
  check(store.save_profile(p),"Atomic checkpoint save")
  var loaded:=P.new()
  check(store.load_profile(loaded) and loaded.checkpoint==d,"Checkpoint roundtrip")
