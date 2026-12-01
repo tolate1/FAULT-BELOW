@@ -1,0 +1,28 @@
+extends RefCounted
+var credits: int = 0
+var weapon: String = "p9"
+var allowed: Array[String] = ["p9"]
+var sold: Dictionary = {}
+var cards: Dictionary = {}
+var curses: Dictionary = {}
+func buy_blueprint(offer_id: String, id: String, price: int) -> bool:
+ if offer_id.is_empty() or price < 0 or credits < price or sold.has(offer_id) or id == weapon or not id in allowed:
+  return false
+ credits -= price
+ sold[offer_id] = true
+ weapon = id
+ return true
+func remove_curse(id: String, price: int) -> bool:
+ if price < 0 or credits < price or not curses.has(id):
+  return false
+ if id != "lock" and int(curses.get("lock", 0)) > 0:
+  return false
+ var count := int(curses[id])
+ if count <= 0:
+  return false
+ credits -= price
+ if count == 1:
+  curses.erase(id)
+ else:
+  curses[id] = count - 1
+ return true
