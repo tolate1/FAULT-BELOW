@@ -3,6 +3,7 @@ const Enemy=preload("res://src/enemy.gd")
 const Effects=preload("res://src/effects.gd")
 const Cache=preload("res://src/reward_cache.gd")
 const Device=preload("res://src/combat_device.gd")
+const Grenade=preload("res://src/grenade.gd")
 func _initialize() -> void:
  call_deferred("run_test")
 func capture(name: String) -> void:
@@ -300,6 +301,53 @@ func run_test() -> void:
    count+=1
  if not check(count==1 and not scene.activate_ability(),"One turret"):
   return
+ # Exercise a device against a real collision target with an unobstructed ray.
+ var turret: Device
+ for node in scene.world.get_children():
+  if node is Device:
+   turret=node
+ var dummy:=Enemy.new()
+ dummy.target=scene.player
+ scene.world.add_child(dummy)
+ dummy.position=Vector3(0,0.1,-1.0)
+ dummy.set_physics_process(false)
+ await physics_frame
+ await physics_frame
+ var initial_hp:=dummy.hp
+ turret.interval=0.0
+ await physics_frame
+ await physics_frame
+ if not check(dummy.hp<initial_hp,"Turret causes actual damage"):
+  return
+ await capture("14-engineer-turret")
+ # Controlled frag fixture: one target exposed, one behind solid geometry.
+ scene.build_world(true,42)
+ await physics_frame
+ scene.player.position=Vector3(0,0.1,5)
+ var exposed:=Enemy.new()
+ exposed.target=scene.player
+ scene.world.add_child(exposed)
+ exposed.position=Vector3(-2,0.1,0)
+ exposed.set_physics_process(false)
+ var protected:=Enemy.new()
+ protected.target=scene.player
+ scene.world.add_child(protected)
+ protected.position=Vector3(2,0.1,0)
+ protected.set_physics_process(false)
+ scene.box_at(Vector3(1,1.0,0),Vector3(0.3,2,2),Color(0.2,0.3,0.3))
+ var frag:=Grenade.new()
+ frag.owner_body=scene.player
+ scene.world.add_child(frag)
+ frag.position=Vector3(0,0.85,0)
+ frag.set_physics_process(false)
+ await physics_frame
+ await physics_frame
+ frag.explode()
+ var after_blast:=exposed.hp
+ frag.explode()
+ if not check(after_blast<70 and exposed.hp==after_blast and protected.hp==70,"Frag LOS and single explosion"):
+  return
+ await process_frame
  scene.build_world(false)
  if not check(scene.select_class("operator"),"Operator select"):
   return
