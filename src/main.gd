@@ -1584,7 +1584,7 @@ func refresh_stock(model: Shop,stands: Array) -> void:
 func build_exploration(id: int) -> void:
  exploration=Exploration.new(id)
  var c:=layout.center(id)
- var steel:=Modules.WALLS[sector-1]
+ var steel: Color=Modules.WALLS[sector-1]
  # Side mezzanine: real walkable ramp and elevated platform, away from door axes.
  box_at(c+Vector3(-4.5,0.7,-4),Vector3(2.8,1.4,3),steel)
  var ramp:=box_at(c+Vector3(-4.5,0.55,-0.5),Vector3(2.8,0.28,sqrt(17.96)),steel.lightened(0.12))
