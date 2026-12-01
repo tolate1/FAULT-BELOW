@@ -2,6 +2,7 @@ extends SceneTree
 const Enemy=preload("res://src/enemy.gd")
 const Effects=preload("res://src/effects.gd")
 const Cache=preload("res://src/reward_cache.gd")
+const Device=preload("res://src/combat_device.gd")
 func _initialize() -> void:
  call_deferred("run_test")
 func capture(name: String) -> void:
@@ -295,7 +296,7 @@ func run_test() -> void:
   return
  var count:=0
  for node in scene.world.get_children():
-  if node is preload("res://src/combat_device.gd"):
+  if node is Device:
    count+=1
  if not check(count==1 and not scene.activate_ability(),"One turret"):
   return
