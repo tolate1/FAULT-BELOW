@@ -1,0 +1,57 @@
+extends RefCounted
+const Progression = preload("res://src/progression.gd")
+const PATH := "user://profile.cfg"
+var path: String = PATH
+var error: String = ""
+func decode(file: String, profile: Progression) -> bool:
+ var cfg := ConfigFile.new()
+ if cfg.load(file) != OK or cfg.get_value("profile","version",0) != 1:
+  return false
+ var points: Variant = cfg.get_value("profile","xp",-1)
+ var ids: Variant = cfg.get_value("profile","unlocked",[])
+ if typeof(points) != TYPE_INT or points < 0 or not ids is Array:
+  return false
+ var ordered: Array[String] = ["p9"]
+ for stage in Progression.STAGES:
+  for id in stage:
+   ordered.append(id)
+ if ids.is_empty() or ids.size() > ordered.size():
+  return false
+ for i in range(ids.size()):
+  if ids[i] != ordered[i]:
+   return false
+ profile.xp = points
+ profile.unlocked.assign(ids)
+ return true
+func load_profile(profile: Progression) -> bool:
+ error = ""
+ if not FileAccess.file_exists(path) and not FileAccess.file_exists(path + ".bak"):
+  return true
+ if decode(path,profile) or decode(path + ".bak",profile):
+  return true
+ error = "Profile and backup unreadable; writes disabled."
+ return false
+func save_profile(profile: Progression) -> bool:
+ var cfg := ConfigFile.new()
+ cfg.set_value("profile","version",1)
+ cfg.set_value("profile","xp",profile.xp)
+ cfg.set_value("profile","unlocked",profile.unlocked)
+ var temp := path + ".tmp"
+ if cfg.save(temp) != OK:
+  return false
+ var check := Progression.new()
+ if not decode(temp,check):
+  return false
+ var dst := ProjectSettings.globalize_path(path)
+ var backup := dst + ".bak"
+ var source := ProjectSettings.globalize_path(temp)
+ if FileAccess.file_exists(path):
+  # Preserve only a validated previous generation, never overwrite a good backup with corrupt data.
+  if decode(path,Progression.new()):
+   if DirAccess.copy_absolute(dst,backup) != OK:
+    return false
+ if DirAccess.rename_absolute(source,dst) == OK:
+  return true
+ # Some platforms do not replace an existing destination on rename.
+ # Do not delete the previous profile; keep it intact on failure.
+ return false

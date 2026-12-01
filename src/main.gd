@@ -1,22 +1,44 @@
 extends Node
 const Player = preload("res://src/player.gd")
 const Progression = preload("res://src/progression.gd")
+const Store = preload("res://src/profile_store.gd")
+const Weapon = preload("res://src/weapon.gd")
+const Enemy = preload("res://src/enemy.gd")
 var profile = Progression.new()
+var store = Store.new()
+var can_save: bool = true
 var world: Node3D
-var player: CharacterBody3D
+var player: Player
 var ui: CanvasLayer
 var prompt: Label
-var paused_panel: VBoxContainer
+var heading: Label
+var crosshair: Label
 var stations: Array[Node3D] = []
 var status: String = ""
 var in_run: bool = false
+var ended: bool = false
+var weapon = Weapon.new()
+var hp: int = 100
+var armor: int = 25
+var kills: int = 0
+var remaining: int = 0
+var elapsed: float = 0.0
+var hit_timer: float = 0.0
+var gates: Dictionary = {}
 func _ready() -> void:
- for pair in [["left",KEY_A],["right",KEY_D],["forward",KEY_W],["back",KEY_S],["sprint",KEY_SHIFT],["jump",KEY_SPACE],["interact",KEY_E]]:
+ can_save = store.load_profile(profile)
+ for pair in [["left",KEY_A],["right",KEY_D],["forward",KEY_W],["back",KEY_S],["sprint",KEY_SHIFT],["jump",KEY_SPACE],["interact",KEY_E],["reload",KEY_R]]:
   var action: String = pair[0]
-  InputMap.add_action(action)
+  if not InputMap.has_action(action):
+   InputMap.add_action(action)
   var event := InputEventKey.new()
   event.physical_keycode = pair[1]
   InputMap.action_add_event(action,event)
+ if not InputMap.has_action("fire"):
+  InputMap.add_action("fire")
+ var click := InputEventMouseButton.new()
+ click.button_index = MOUSE_BUTTON_LEFT
+ InputMap.action_add_event("fire",click)
  show_menu()
 func clear_scene() -> void:
  if is_instance_valid(world):
@@ -28,8 +50,10 @@ func clear_scene() -> void:
  world = null
  player = null
  prompt = null
- paused_panel = null
+ crosshair = null
+ heading = null
  stations.clear()
+ gates.clear()
 func make_ui() -> VBoxContainer:
  ui = CanvasLayer.new()
  add_child(ui)
@@ -37,23 +61,30 @@ func make_ui() -> VBoxContainer:
  panel.position = Vector2(32,32)
  ui.add_child(panel)
  return panel
-func button(panel: VBoxContainer, title: String, callback: Callable) -> void:
+func button(panel: VBoxContainer,title: String,callback: Callable) -> void:
  var b := Button.new()
  b.text = title
- b.custom_minimum_size = Vector2(240,42)
+ b.custom_minimum_size = Vector2(260,42)
  b.pressed.connect(callback)
  panel.add_child(b)
 func show_menu() -> void:
  clear_scene()
+ in_run = false
+ ended = false
  Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
  var panel := make_ui()
  var title := Label.new()
- title.text = "FAULT BELOW | Foundation 0.1.0"
+ title.text = "FAULT BELOW | Combat foundation 0.1.1"
  title.add_theme_font_size_override("font_size",32)
  panel.add_child(title)
+ var info := Label.new()
+ info.text = "XP: %d | Blueprints: %d" % [profile.xp,profile.unlocked.size()]
+ if not can_save:
+  info.text += "\n" + store.error
+ panel.add_child(info)
  button(panel,"Enter hub",func(): build_world(false))
  button(panel,"Quit",func(): get_tree().quit())
-func box_at(pos: Vector3, size: Vector3, color: Color) -> StaticBody3D:
+func box_at(pos: Vector3,size: Vector3,color: Color) -> StaticBody3D:
  var body := StaticBody3D.new()
  world.add_child(body)
  body.position = pos
@@ -71,12 +102,12 @@ func box_at(pos: Vector3, size: Vector3, color: Color) -> StaticBody3D:
  collision.shape = shape
  body.add_child(collision)
  return body
-func station(pos: Vector3, title: String, stage: int) -> void:
- var body := box_at(pos,Vector3(1.3,1.1,0.8),Color(0.25,0.45,0.42))
+func station(pos: Vector3,title: String,stage: int) -> void:
+ var body := box_at(pos,Vector3(1.3,1.4,0.8),Color(0.25,0.45,0.42))
  body.set_meta("stage",stage)
  var label := Label3D.new()
  label.text = title
- label.position.y = 1.1
+ label.position.y = 1.05
  label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
  label.font_size = 48
  label.pixel_size = 0.008
@@ -85,7 +116,14 @@ func station(pos: Vector3, title: String, stage: int) -> void:
 func build_world(run: bool) -> void:
  clear_scene()
  in_run = run
+ ended = false
  status = ""
+ elapsed = 0.0
+ kills = 0
+ remaining = 0
+ hp = 100
+ armor = 25
+ weapon = Weapon.new()
  world = Node3D.new()
  add_child(world)
  var env := WorldEnvironment.new()
@@ -102,62 +140,163 @@ func build_world(run: bool) -> void:
  light.shadow_enabled = true
  world.add_child(light)
  var grey := Color(0.36,0.40,0.39)
- box_at(Vector3(0,-0.25,0),Vector3(20,0.5,20),grey)
- box_at(Vector3(0,2,-10),Vector3(20,4,0.5),grey)
- box_at(Vector3(0,2,10),Vector3(20,4,0.5),grey)
- box_at(Vector3(-10,2,0),Vector3(0.5,4,20),grey)
- box_at(Vector3(10,2,0),Vector3(0.5,4,20),grey)
- if run:
-  station(Vector3(0,0.55,-6),"Return to hub",-2)
- else:
-  for i in range(4):
-   station(Vector3(-6+i*4,0.55,-6),"Research %d" % (i+1),i)
-  station(Vector3(0,0.55,5),"Test sector",-1)
+ box_at(Vector3(0,-0.25,0),Vector3(24,0.5,24),grey)
+ box_at(Vector3(0,2,-12),Vector3(24,4,0.5),grey)
+ box_at(Vector3(0,2,12),Vector3(24,4,0.5),grey)
+ box_at(Vector3(-12,2,0),Vector3(0.5,4,24),grey)
+ box_at(Vector3(12,2,0),Vector3(0.5,4,24),grey)
  player = Player.new()
  world.add_child(player)
- player.position = Vector3(0,0.1,0)
+ player.position = Vector3(0,0.1,3)
+ if run:
+  for pos in [Vector3(-5,0.1,-5),Vector3(0,0.1,-8),Vector3(5,0.1,-5)]:
+   var foe := Enemy.new()
+   foe.target = player
+   world.add_child(foe)
+   foe.position = pos
+   foe.defeated.connect(on_kill)
+   foe.strike.connect(on_damage)
+   remaining += 1
+  station(Vector3(0,0.7,9),"Evacuation",-2)
+ else:
+  for i in range(4):
+   var x := -7.5+i*5.0
+   station(Vector3(x,0.7,-8),"Research %d" % (i+1),i)
+   box_at(Vector3(x-2.2,1.5,-8),Vector3(0.3,3,5),grey)
+   box_at(Vector3(x+2.2,1.5,-8),Vector3(0.3,3,5),grey)
+   gates[i] = box_at(Vector3(x,1.5,-5.7),Vector3(4.0,3,0.3),Color(0.44,0.49,0.46))
+   update_gate(i)
+  station(Vector3(0,0.7,0),"Test expedition",-1)
  var panel := make_ui()
- var heading := Label.new()
- heading.text = "TEST SECTOR — no combat yet" if run else "HUB — research prototypes"
+ heading = Label.new()
  panel.add_child(heading)
  prompt = Label.new()
  panel.add_child(prompt)
- var crosshair := Label.new()
+ crosshair = Label.new()
  crosshair.text = "+"
- crosshair.set_anchors_preset(Control.PRESET_CENTER)
- crosshair.position = get_viewport().get_visible_rect().size / 2.0 - Vector2(5,10)
+ crosshair.add_theme_font_size_override("font_size",24)
+ crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+ crosshair.size = Vector2(24,32)
+ crosshair.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+ crosshair.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
  ui.add_child(crosshair)
+ crosshair.position = get_viewport().get_visible_rect().size/2.0-crosshair.size/2.0
  Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-func target() -> Node3D:
- if not is_instance_valid(player):
-  return null
+func update_gate(i: int) -> void:
+ var gate: StaticBody3D = gates[i]
+ # Lift the door; the same collision follows the visible geometry.
+ gate.position.y = 4.5 if profile.available(i) else 1.5
+func ray(distance: float) -> Dictionary:
  var cam: Camera3D = player.camera
  var origin := cam.global_position
- var query := PhysicsRayQueryParameters3D.create(origin, origin - cam.global_transform.basis.z * 2.5)
+ var query := PhysicsRayQueryParameters3D.create(origin,origin-cam.global_transform.basis.z*distance)
  query.exclude = [player.get_rid()]
- var hit := player.get_world_3d().direct_space_state.intersect_ray(query)
- if not hit.is_empty() and hit.collider in stations:
-  return hit.collider
- return null
-func _physics_process(_delta: float) -> void:
- if not is_instance_valid(player) or not player.active:
+ return player.get_world_3d().direct_space_state.intersect_ray(query)
+func on_kill() -> void:
+ if ended:
   return
- var item := target()
- prompt.text = "WASD / Space / Shift / E / Esc\nXP: %d | %s" % [profile.xp,status]
- if item == null:
+ kills += 1
+ remaining -= 1
+ if remaining == 0:
+  status = "Sector cleared. Evacuate to earn 75 XP."
+func on_damage(amount: int) -> void:
+ if ended:
   return
+ var absorbed := mini(armor,int(ceil(amount*0.6)))
+ armor -= absorbed
+ hp = maxi(0,hp-(amount-absorbed))
+ if hp == 0:
+  ended = true
+  call_deferred("finish_run",false)
+func finish_run(won: bool) -> void:
+ ended = true
+ player.active = false
+ world.process_mode = Node.PROCESS_MODE_DISABLED
+ Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+ remove_child(ui)
+ ui.queue_free()
+ var panel := make_ui()
+ var result := Label.new()
+ var reward := 0
+ if won and can_save:
+  profile.xp += 75
+  if store.save_profile(profile):
+   reward = 75
+  else:
+   profile.xp -= 75
+ result.text = ("%s\nKills: %d | Time: %.1f s\nSaved XP: +%d" % ["Expedition cleared" if won else "Expedition failed",kills,elapsed,reward])
+ if won and reward == 0:
+  result.text += "\nProfile write failed or disabled; XP not saved."
+ panel.add_child(result)
+ button(panel,"Return to hub",func(): build_world(false))
+ button(panel,"Main menu",show_menu)
+func research(stage: int) -> void:
+ if not can_save:
+  status = store.error
+  return
+ var before := profile.xp
+ var ids := profile.unlocked.duplicate()
+ if not profile.purchase(stage):
+  status = "Completed or insufficient XP"
+  return
+ if not store.save_profile(profile):
+  profile.xp = before
+  profile.unlocked.assign(ids)
+  status = "Save failed; purchase rolled back"
+  return
+ status = "Blueprint unlocked: "+profile.unlocked.back()
+ for i in gates:
+  update_gate(i)
+func _physics_process(delta: float) -> void:
+ if not is_instance_valid(player) or not player.active or ended:
+  return
+ crosshair.position = get_viewport().get_visible_rect().size/2.0-crosshair.size/2.0
+ hit_timer = maxf(0.0,hit_timer-delta)
+ crosshair.modulate = Color(1,0.5,0.3) if hit_timer > 0.0 else Color.WHITE
+ if in_run:
+  elapsed += delta
+  weapon.tick(delta)
+  if Input.is_action_just_pressed("reload"):
+   weapon.reload()
+  if Input.is_action_just_pressed("fire") and weapon.fire():
+   var hit := ray(80.0)
+   if not hit.is_empty() and hit.collider is Enemy:
+    hit.collider.hurt(Weapon.DAMAGE)
+    hit_timer = 0.15
+  heading.text = "HP %d | Armor %d | P9 %d / %d | Enemies %d" % [hp,armor,weapon.magazine,weapon.reserve,remaining]
+  if weapon.reload_left > 0:
+   heading.text += " | Reloading"
+ else:
+  heading.text = "HUB | XP %d | Blueprints %d" % [profile.xp,profile.unlocked.size()]
+ prompt.text = "WASD / Space / Shift / E / Esc" + (" / LMB / R" if in_run else "") + "\n" + status
+ var target := ray(2.5)
+ if target.is_empty() or not target.collider in stations:
+  return
+ var item: Node3D = target.collider
  var stage: int = item.get_meta("stage")
  if stage >= 0:
-  prompt.text += "\nE: Research %d — %d/%d — %d XP" % [stage+1,profile.level(stage),Progression.STAGES[stage].size(),Progression.COSTS[stage]]
+  var index := profile.level(stage)
+  var entries: Array = Progression.STAGES[stage]
+  if index == entries.size():
+   prompt.text += "\nResearch complete"
+  else:
+   prompt.text += "\nE: %s — %d XP (%d/%d)" % [entries[index],Progression.COSTS[stage],index,entries.size()]
+ elif stage == -1:
+  prompt.text += "\nE: Start test expedition"
  else:
-  prompt.text += "\nE: Enter" if stage == -1 else "\nE: Return"
+  prompt.text += "\nE: Evacuate" if remaining == 0 else "\nEliminate remaining enemies"
  if Input.is_action_just_pressed("interact"):
   if stage == -1:
    call_deferred("build_world",true)
-  elif stage == -2:
-   call_deferred("build_world",false)
-  else:
-   status = "Unlocked" if profile.purchase(stage) else "Unavailable or insufficient XP"
+  elif stage == -2 and remaining == 0:
+   ended = true
+   call_deferred("finish_run",true)
+  elif stage >= 0:
+   research(stage)
 func _unhandled_input(event: InputEvent) -> void:
- if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and is_instance_valid(player):
-  show_menu.call_deferred()
+ if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and is_instance_valid(player) and not ended:
+  if in_run:
+   ended = true
+   call_deferred("finish_run",false)
+  else:
+   show_menu.call_deferred()
