@@ -1831,6 +1831,36 @@ func run_test() -> void:
  sky_query.exclude=[scene.player.get_rid()]
  if not check(scene.player.get_world_3d().direct_space_state.intersect_ray(sky_query).is_empty(),"Forest combat room open sky"):
   return
+ # Training uses the real 3D weapon controller but never writes expedition progress.
+ var practice_xp: int=scene.profile.xp
+ var practice_cp: Dictionary=scene.profile.checkpoint.duplicate(true)
+ var practice_history: Array=scene.profile.history.duplicate(true)
+ var practice_challenges: Dictionary=scene.profile.challenge_progress.duplicate(true)
+ scene.show_menu()
+ scene.open_practice()
+ await physics_frame
+ await physics_frame
+ if not check(scene.practice_mode and not scene.in_run and scene.run_state==null and scene.practice_targets.size()==3,"Isolated training scene"):
+  return
+ scene.player.pitch=-0.08
+ scene.player.camera.rotation.x=-0.08
+ await physics_frame
+ var training_ammo: int=scene.weapon.magazine
+ Input.action_press("fire")
+ await physics_frame
+ await process_frame
+ Input.action_release("fire")
+ await physics_frame
+ if not check(scene.shots_fired==1 and scene.shots_hit==1 and scene.practice_damage==24 and scene.weapon.magazine==training_ammo-1,"Input-driven training shot and damage"):
+  return
+ if not check(scene.weapon.reload() and not scene.weapon.reload(),"Training reload state"):
+  return
+ scene.weapon.tick(3.0)
+ if not check(scene.weapon.magazine==training_ammo and scene.practice_reset("p9") and scene.shots_fired==0 and scene.practice_damage==0 and not scene.practice_reset("invalid_weapon"),"Training reset and invalid blueprint"):
+  return
+ scene.show_menu()
+ if not check(not scene.practice_mode and scene.profile.xp==practice_xp and scene.profile.checkpoint==practice_cp and scene.profile.history==practice_history and scene.profile.challenge_progress==practice_challenges,"Training leaves profile and checkpoint untouched"):
+  return
  scene.show_menu()
  for suffix in ["",".bak",".tmp"]:
   var path: String=ProjectSettings.globalize_path(scene.store.path+suffix)
