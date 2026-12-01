@@ -1370,7 +1370,7 @@ func build_floor() -> void:
    stair_landing.set_meta("arena_landing",true)
    stair_landing.set_meta("module_structure",i)
    stair_landing.set_meta("walk_step",true)
-   obstacles.append(Rect2(Vector2(route_x,landing_z)-Vector2(stair_width*0.5,landing_depth*0.5),Vector2(stair_width,landing_depth))))
+   obstacles.append(Rect2(Vector2(route_x,landing_z)-Vector2(stair_width*0.5,landing_depth*0.5),Vector2(stair_width,landing_depth)))
   if geometry_version>=8 and kind=="event":
    obstacles.append(Rect2(Vector2(2.35,-3.4),Vector2(1.3,0.8)))
    obstacles.append(Rect2(Vector2(-5.45,-5.45),Vector2(1.3,1.3)))
