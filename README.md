@@ -1,8 +1,8 @@
-# FAULT BELOW — 0.4.2c Vertical traversal
+# FAULT BELOW — 0.4.3a Maintenance exploration
 Godot 4.3+, F5. Graybox. T/E at hub character terminal: browse, select or research. Six classes; three require XP and blueprint prerequisites. WASD/mouse/Shift/Space/Ctrl/E; LMB fire, RMB aim, R reload / clear jam, Q ability, G grenade / H cycle unlocked type, T curse selection, M map, Tab build dossier, Esc pause/resume and confirmed abandonment. 10 enemy archetypes, 5 elite modifiers, room-local navigation, eight grenade types, 16 weapon configurations. Five physical card workshops with sequential XP research; starter pool of 10 cards. Card catalog: 43 positive/risk cards and 12 curses; rarity/luck, elemental procs, physical choose-one-of-three free offer in supply room, unknown risk and decline. 3 sectors, shops, wheel, cleanse, caches; selected class persists. [Roadmap](docs/ROADMAP.md) • [GDD](docs/GDD.md) • [QA](docs/QA.md) • [Devlog](docs/devlog/2026-12-01-locations.md).
 
 
-Roadmap confirmed: 25/107 groups (23.4%); product groups excluding recurring QA 25/101 (24.8%). [Latest verified CI](https://github.com/tolate1/FAULT-BELOW/actions/runs/46655127706). New biome geometry v3 pending CI; old geometry 1/2 remains reconstructible.
+Roadmap confirmed: 25/107 groups (23.4%); product groups excluding recurring QA 25/101 (24.8%). [Latest verified CI](https://github.com/tolate1/FAULT-BELOW/actions/runs/46655127706). New geometry v4 retains existing topology and adds a ladder-access elevated key platform in maintenance-sector exploration rooms. Versions 1–3 remain reconstructible. CI confirmation pending.
 
 Training range: enter from the main menu or hub. Three stationary targets, researched blueprint cycling, ammo reset, shot metrics, and a separate timed movement lane (jump hurdle, crouch tunnel, raised platform). No XP or expedition state changes. Falling below the facility returns hub/practice players to spawn; an expedition ends with a recorded failure instead of hanging. West-side vertical training lane: E mounts a ladder, W/S climb or descend, E/Space detach; a physical shuttle platform moves back and forth. New training features await CI.
 
