@@ -1914,6 +1914,35 @@ func run_test() -> void:
   guardian.hurt(100000)
   if not check(arena.stopped and arena.zones.is_empty() and arena.pending_objectives.is_empty(),"Death cancels hazards"):
    return
+  # Prove the new arena stairs can be climbed and descended without jumping.
+  # Exercise both a combat room and the boss room in each biome.
+  for stair_room_id in [1,3]:
+   var stair_origin: Vector3=scene.layout.center(stair_room_id)
+   await go(scene,stair_room_id,Vector3(1.5,0.1,-5.55))
+   scene.player.pitch=0.0
+   scene.player.camera.rotation.x=0.0
+   Input.action_press("back")
+   for frame in range(100):
+    await physics_frame
+    var climb_local: Vector3=scene.player.global_position-stair_origin
+    if climb_local.y>0.95 and climb_local.z>-0.45:
+     break
+   Input.action_release("back")
+   for frame in range(3): await physics_frame
+   var climbed: Vector3=scene.player.global_position-stair_origin
+   if not check(scene.player.is_on_floor() and climbed.y>0.95 and climbed.z>-0.45,"Arena stair climb without jumping, sector %d room %d: %s"%[sector_index,stair_room_id,str(climbed)]):
+    return
+   Input.action_press("forward")
+   for frame in range(100):
+    await physics_frame
+    var descent_local: Vector3=scene.player.global_position-stair_origin
+    if descent_local.y<0.15 and descent_local.z<-5.05:
+     break
+   Input.action_release("forward")
+   for frame in range(12): await physics_frame
+   var descended: Vector3=scene.player.global_position-stair_origin
+   if not check(scene.player.is_on_floor() and descended.y<0.15 and descended.z<-5.05,"Arena stair descent to floor, sector %d room %d: %s"%[sector_index,stair_room_id,str(descended)]):
+    return
   await process_frame
   await physics_frame
  # New expedition preparation, manual seed and difficulty persistence.

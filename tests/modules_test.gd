@@ -184,9 +184,22 @@ func _initialize() -> void:
       var size: Vector3=prop.size
       var footprint:=Vector2(size.x,size.z)
       blockers.append(Rect2(Vector2(pos.x,pos.z)-footprint*0.5,footprint))
+    # The physical stair is a player route, not a shortcut for ground-bound enemies.
+    # Keep its true footprint in AI navigation while preserving all spawn/door cells.
+    var stair_spawns=[Vector2(-3,-2),Vector2(3,-2),Vector2(0,3),Vector2(-4.3,-4.3),Vector2(4.3,4.3),Vector2(-4.3,4.3),Vector2(4.3,-4.3),Vector2(-4.8,2),Vector2(4.8,-2),Vector2(-4.9,0),Vector2(4.9,0)]
+    for stair_index in range(6):
+     var stair_z: float=-5.0+(float(stair_index)+0.5)*0.58
+     var stair_rect:=Rect2(Vector2(1.5,stair_z)-Vector2(0.65,0.29),Vector2(1.3,0.58))
+     blockers.append(stair_rect)
+     for spawn in stair_spawns:
+      check(not stair_rect.grow(0.78).has_point(spawn),"Arena stair preserves spawn slot")
+    var landing_rect:=Rect2(Vector2(1.5,-0.65)-Vector2(0.65,0.9),Vector2(1.3,1.8))
+    blockers.append(landing_rect)
+    for spawn in stair_spawns:
+     check(not landing_rect.grow(0.78).has_point(spawn),"Arena landing preserves spawn slot")
     var nav:=Navigation.new(Vector3.ZERO,blockers,half)
     for approach in [Vector2i(-5,0),Vector2i(5,0),Vector2i(0,-5),Vector2i(0,5),Vector2i(-3,-2),Vector2i(3,-2),Vector2i(0,3)]:
-     check(nav.valid(approach) and not nav.route(Vector3(approach.x,0,approach.y),Vector3.ZERO).is_empty(),"Arena approach navigable")
+     check(nav.valid(approach) and not nav.route(Vector3(approach.x,0,approach.y),Vector3.ZERO).is_empty(),"Arena approach navigable around stairs")
  check(arena_signatures.size()==18,"18 distinct arena structural signatures")
  for seed_value in range(1000):
   var before:=Layout.new(seed_value,2,2,2,8,1+seed_value%3)
@@ -203,12 +216,13 @@ func _initialize() -> void:
     var stairs:=6
     var rise:=0.18
     var tread:=0.58
-    var width:=1.8
+    var width:=1.3
     var total_rise:=float(stairs)*rise
     var total_run:=float(stairs)*tread
     check(total_rise>1.0 and total_rise<1.2 and total_run>3.4 and total_run<3.6,"Arena stair proportions")
-    check(width>1.6 and absf(-5.0)+width*0.5<envelope.half.x-0.2,"Arena stair width and envelope")
+    check(width>1.2 and absf(1.5)+width*0.5<envelope.half.x-0.2,"Arena stair width and envelope")
     check(envelope.height>total_rise+1.5,"Arena vertical headroom")
+    check(is_equal_approx(total_rise,1.08),"Arena landing aligns with final tread")
     vertical_signatures[str([kind,b,v,stairs,rise,tread,width])]=true
  check(vertical_signatures.size()==18,"18 biome/variant vertical traversal configurations")
  for seed_value in range(1000):

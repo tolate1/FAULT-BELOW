@@ -1057,11 +1057,11 @@ func build_practice_room() -> void:
  build_vertical_training()
  status="Practice only: no XP, discoveries or run progress"
 
-func stair_flight(start: Vector3,count: int,rise: float,tread: float,width: float,color: Color) -> Array[StaticBody3D]:
+func stair_flight(start: Vector3,count: int,rise: float,tread: float,width: float,color: Color,z_direction: float=-1.0) -> Array[StaticBody3D]:
  var steps: Array[StaticBody3D]=[]
  for i in range(count):
   var h:=float(i+1)*rise
-  var body:=box_at(start+Vector3(0,h*0.5,-(float(i)+0.5)*tread),Vector3(width,h,tread),color.lightened(0.06 if i%2==0 else 0.0))
+  var body:=box_at(start+Vector3(0,h*0.5,(float(i)+0.5)*tread*z_direction),Vector3(width,h,tread),color.lightened(0.06 if i%2==0 else 0.0))
   body.set_meta("walk_step",true)
   steps.append(body)
  return steps
@@ -1346,16 +1346,19 @@ func build_floor() -> void:
     obstacles.append(Rect2(Vector2(p.x,p.z)-footprint*0.5,footprint))
     box_at(center+p,Vector3(footprint.x,p.y*2,footprint.y),[Color(0.35,0.46,0.53),Color(0.35,0.44,0.29),Color(0.43,0.34,0.53)][sector-1])
   if geometry_version>=10 and kind in ["combat","boss"]:
-   var stair_parts:=stair_flight(center+Vector3(-5.0,0,1.8),6,0.18,0.58,1.8,wall_color.lightened(0.10))
+   # A compact south-east stair route preserves the south doorway and every reserved spawn.
+   var stair_parts:=stair_flight(center+Vector3(1.5,0,-5.0),6,0.18,0.58,1.3,wall_color.lightened(0.10),1.0)
    for stair_index in range(stair_parts.size()):
     var stair: StaticBody3D=stair_parts[stair_index]
     stair.set_meta("arena_vertical",i)
     stair.set_meta("module_structure",i)
-    var stair_h:=float(stair_index+1)*0.18
-    obstacles.append(Rect2(Vector2(-5.0,1.8-(float(stair_index)+0.5)*0.58)-Vector2(0.9,0.29),Vector2(1.8,0.58)))
-   var stair_landing:=box_at(center+Vector3(-5.0,1.17,-2.05),Vector3(2.0,0.18,1.5),wall_color)
+    var stair_z: float=-5.0+(float(stair_index)+0.5)*0.58
+    obstacles.append(Rect2(Vector2(1.5,stair_z)-Vector2(0.65,0.29),Vector2(1.3,0.58)))
+   var stair_landing:=box_at(center+Vector3(1.5,0.99,-0.65),Vector3(1.3,0.18,1.8),wall_color)
    stair_landing.set_meta("arena_vertical",i)
-   obstacles.append(Rect2(Vector2(-5.0,-2.05)-Vector2(1.0,0.75),Vector2(2.0,1.5)))
+   stair_landing.set_meta("module_structure",i)
+   stair_landing.set_meta("walk_step",true)
+   obstacles.append(Rect2(Vector2(1.5,-0.65)-Vector2(0.65,0.9),Vector2(1.3,1.8)))
   if geometry_version>=8 and kind=="event":
    obstacles.append(Rect2(Vector2(2.35,-3.4),Vector2(1.3,0.8)))
    obstacles.append(Rect2(Vector2(-5.45,-5.45),Vector2(1.3,1.3)))
