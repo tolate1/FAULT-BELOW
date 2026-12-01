@@ -1269,6 +1269,107 @@ func run_test() -> void:
  for frame in range(8): await physics_frame
  if not check(scene.hp==distant_hp,"Medical beacon cannot heal through rooms"):
   return
+ # Physical barrier: paid stock, safe-room refusal, doorway refusal, collision and cleanup.
+ scene.profile.grenade_level=7
+ scene.build_world(true,42)
+ scene.run_state.credits=500
+ scene.shop.revision=3
+ scene.shop.generate()
+ scene.refresh_shop()
+ support_index=scene.shop.offers.size()-2
+ if not check(scene.run_state.portable_tier==4 and scene.shop.offers[support_index].id=="portable_barrier" and scene.buy_offer(support_index) and not scene.deploy_portable(),"Barrier research and purchase"):
+  return
+ var barrier_center: Vector3=scene.layout.center(1)
+ var arena_half: Vector2=scene.layout.module(1).half
+ await go(scene,1,Vector3(0,0.1,arena_half.y-3.0))
+ for node in scene.world.get_children():
+  if node is Enemy:
+   node.set_physics_process(false)
+ scene.player.rotation.y=PI
+ for frame in range(12): await physics_frame
+ if not check(not scene.deploy_portable() and scene.run_state.portable_charges==1,"Barrier rejects doorway placement without consumption"):
+  return
+ await go(scene,1,Vector3(0,0.1,1.0))
+ scene.player.rotation.y=PI
+ for frame in range(12): await physics_frame
+ Input.action_press("deploy")
+ await physics_frame
+ await process_frame
+ Input.action_release("deploy")
+ for frame in range(8): await physics_frame
+ var placed_barrier: Device
+ for node in scene.world.get_children():
+  if node is Device and node.kind=="portable_barrier": placed_barrier=node
+ if not check(is_instance_valid(placed_barrier) and scene.run_state.portable_charges==0 and not scene.deploy_portable(),"Barrier deploy J once: "+scene.status):
+  return
+ var barrier_id: int=placed_barrier.get_instance_id()
+ var room_nav=scene.navigation_rooms[1]
+ var wall_pos: Vector3=placed_barrier.global_position
+ var wall_start: Vector3=wall_pos+Vector3(0,0.06,-1.1)
+ var wall_motion:=Vector3(0,0,2.2)
+ var barrier_ray:=PhysicsRayQueryParameters3D.create(wall_pos+Vector3(0,0.85,-1.1),wall_pos+Vector3(0,0.85,1.1))
+ barrier_ray.exclude=[scene.player.get_rid()]
+ var wall_hit: Dictionary=scene.player.get_world_3d().direct_space_state.intersect_ray(barrier_ray)
+ if not check(not wall_hit.is_empty() and wall_hit.collider==placed_barrier.barrier_body and scene.player.test_move(Transform3D(Basis.IDENTITY,wall_start),wall_motion,null,0.001) and room_nav.temporary.has(barrier_id),"Barrier blocks real ray and player sweep, registers navigation"):
+  return
+ placed_barrier.life=0.001
+ for frame in range(4): await physics_frame
+ await process_frame
+ if not check(not is_instance_valid(placed_barrier) and not room_nav.temporary.has(barrier_id) and not scene.player.test_move(Transform3D(Basis.IDENTITY,wall_start),wall_motion,null,0.001),"Barrier expiry restores collision and navigation"):
+  return
+ # Experimental relay: preserved purchased kind, actual LOS pulse, repeated ticks and cover.
+ scene.profile.grenade_level=8
+ scene.build_world(true,42)
+ scene.run_state.credits=500
+ scene.shop.revision=4
+ scene.shop.generate()
+ scene.refresh_shop()
+ support_index=scene.shop.offers.size()-2
+ if not check(scene.run_state.portable_tier==5 and scene.shop.offers[support_index].id=="portable_emp" and scene.buy_offer(support_index),"Experimental relay shop"):
+  return
+ await go(scene,5,Vector3(0,0.1,3))
+ for frame in range(12): await physics_frame
+ if not check(scene.save_safe_checkpoint() and scene.profile.checkpoint.portable_id=="portable_emp","Relay safe inventory checkpoint"):
+  return
+ var emp_cp: Dictionary=scene.profile.checkpoint.duplicate(true)
+ scene.show_menu()
+ scene.build_world(true,-1,false,emp_cp)
+ if not check(scene.run_state.portable_id=="portable_emp" and scene.run_state.portable_charges==1 and scene.shop.offers[support_index].sold,"Relay inventory and stock restore"):
+  return
+ await go(scene,1,Vector3(0,0.1,3))
+ var relay_targets: Array[Enemy]=[]
+ for node in scene.world.get_children():
+  if node is Enemy and node.room_center==scene.layout.center(1):
+   node.set_physics_process(false)
+   relay_targets.append(node)
+ if not check(relay_targets.size()==2,"Relay visible and occluded target fixtures"):
+  return
+ var relay_center: Vector3=scene.layout.center(1)
+ relay_targets[0].global_position=relay_center+Vector3(2,0.1,4.2)
+ relay_targets[1].global_position=relay_center+Vector3(-2,0.1,4.2)
+ scene.box_at(relay_center+Vector3(-1,0.9,4.2),Vector3(0.35,1.8,1.2),Color(0.3,0.4,0.4))
+ var visible_hp: int=relay_targets[0].hp
+ var occluded_hp: int=relay_targets[1].hp
+ scene.player.rotation.y=PI
+ for frame in range(4): await physics_frame
+ if not check(scene.deploy_portable(),"Relay actual deployment: "+scene.status):
+  return
+ var active_relay: Device
+ for node in scene.world.get_children():
+  if node is Device and node.kind=="portable_emp": active_relay=node
+ for frame in range(8): await physics_frame
+ if not check(is_instance_valid(active_relay) and scene.run_state.portable_charges==0 and relay_targets[0].hp<visible_hp and relay_targets[0].stun_left>0 and relay_targets[1].hp==occluded_hp and relay_targets[1].stun_left==0,"EMP damages/stuns visible enemy only"):
+  return
+ var after_pulse: int=relay_targets[0].hp
+ for frame in range(20): await physics_frame
+ if not check(relay_targets[0].hp==after_pulse,"EMP cannot hit every frame"):
+  return
+ active_relay.life=0.001
+ for frame in range(4): await physics_frame
+ await process_frame
+ if not check(not is_instance_valid(active_relay),"EMP expiry"):
+  return
+ scene.profile.grenade_level=6
  # Rule cards change only the next sector. Independent shops and wheels.
  scene.profile.card_level=34
  scene.build_world(true,42)

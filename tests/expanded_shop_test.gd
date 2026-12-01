@@ -47,6 +47,23 @@ func _initialize() -> void:
  stock_data=Sector.stock(medic)
  stock_data.offers[5].id="portable_scanner"
  check(not Sector.valid_stock(stock_data,support,3),"Reject substituted device kind")
- check(Devices.tier_for(4)==1 and Devices.tier_for(5)==2 and Devices.tier_for(6)==3,"Research tier thresholds")
+ check(Devices.tier_for(4)==1 and Devices.tier_for(5)==2 and Devices.tier_for(6)==3 and Devices.tier_for(7)==4 and Devices.tier_for(8)==5,"Research tier thresholds")
+ var advanced:=Run.new()
+ advanced.portable_unlocked=true
+ advanced.portable_tier=5
+ advanced.credits=500
+ var wall_shop:=Shop.new(advanced,42,4)
+ check(wall_shop.offers[5].id=="portable_barrier" and wall_shop.buy(5,0) and advanced.portable_id=="portable_barrier" and advanced.credits==420,"Barrier transaction")
+ var relay_shop:=Shop.new(advanced,42,5)
+ check(relay_shop.offers[5].id=="portable_emp" and not relay_shop.buy(5,0),"EMP shares one-slot capacity")
+ advanced.portable_charges=0
+ advanced.portable_id="portable_turret"
+ check(relay_shop.buy(5,0) and advanced.portable_id=="portable_emp" and advanced.credits==330,"EMP transaction")
+ check(Sector.valid_stock(Sector.stock(relay_shop),advanced,5),"EMP stock valid")
+ var forged:=Sector.stock(relay_shop)
+ forged.offers[5].id="portable_barrier"
+ forged.offers[5].price=80
+ check(not Sector.valid_stock(forged,advanced,5),"Reject wrong device rotation")
+ check(not Devices.allowed("portable_emp",4) and not Devices.allowed("portable_barrier",3) and Devices.offer_id(3,3,0)=="portable_medic","Legacy tiers preserve their rotation")
  print("Expanded shop failures: ",failures)
  quit(1 if failures else 0)

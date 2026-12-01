@@ -33,6 +33,14 @@ func _initialize() -> void:
  typed.portable_tier=3
  typed.portable_charges=0
  check(not CP.valid(typed),"Reject nonempty device ID without charge")
+ typed.portable_charges=1
+ typed.portable_tier=4
+ typed.portable_id="portable_barrier"
+ check(CP.valid(typed) and CP.decode_run(typed).portable_id=="portable_barrier","Barrier save kind")
+ typed.portable_id="portable_emp"
+ check(not CP.valid(typed),"EMP requires tier five")
+ typed.portable_tier=5
+ check(CP.valid(typed) and CP.decode_run(typed).portable_id=="portable_emp","EMP save kind")
  p.checkpoint=d
  var store:=Store.new()
  store.path="user://checkpoint_test.cfg"
