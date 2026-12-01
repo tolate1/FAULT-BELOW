@@ -61,7 +61,7 @@ static func valid(d: Variant) -> bool:
   return false
  if not Config.valid(d.get("difficulty","standard")):
   return false
- if d.has("geometry_version") and not integer(d,"geometry_version",1,3):
+ if d.has("geometry_version") and not integer(d,"geometry_version",1,4):
   return false
  if d.has("boss_version") and not integer(d,"boss_version",1,2):
   return false
