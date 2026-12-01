@@ -4,6 +4,7 @@ const Weapon = preload("res://src/weapon.gd")
 const Effects = preload("res://src/effects.gd")
 const Catalog=preload("res://src/card_catalog.gd")
 const CARDS=Catalog.DATA
+const Devices=preload("res://src/device_catalog.gd")
 var run: Run
 var rng := RandomNumberGenerator.new()
 var offers: Array[Dictionary] = []
@@ -56,7 +57,8 @@ func generate() -> void:
   offers.append({"kind":"bundle","id":"supply_bundle","price":45,"sold":false})
  var mystery:=card_pick(used)
  offers.append({"kind":"mystery" if not mystery.is_empty() else "empty","id":mystery,"price":50,"sold":false,"revealed":Catalog.count(run.cards,"magnifier")>0})
- offers.append({"kind":"device" if run.portable_unlocked else "empty","id":"portable_turret","price":70,"sold":false})
+ var device_id: String=Devices.offer_id(run.portable_tier,namespace_id,revision) if run.portable_unlocked else "portable_turret"
+ offers.append({"kind":"device" if run.portable_unlocked else "empty","id":device_id,"price":int(Devices.spec(device_id)[1]),"sold":false})
  offers.append({"kind":"medical","id":"medical_kit","price":30,"sold":false})
 func reveal_information() -> void:
  if Catalog.count(run.cards,"magnifier")<=0:
@@ -92,8 +94,9 @@ func buy(index: int, expected_revision: int,resources: Dictionary={}) -> bool:
  elif offer.kind=="bundle" and run.location_level>=1:
   run.credits-=price
  elif offer.kind=="device":
-  if not run.portable_unlocked or run.portable_charges>=1:
+  if not run.portable_unlocked or run.portable_charges>=1 or not Devices.allowed(offer.id,run.portable_tier) or offer.price!=int(Devices.spec(offer.id)[1]):
    return false
+  run.portable_id=offer.id
   run.portable_charges+=1
   run.credits-=price
  elif offer.kind=="medical":
@@ -120,7 +123,8 @@ func describe(index: int) -> String:
    return Catalog.describe(o.id)+"\n%d CR / REVEALED"%Effects.price(run,int(o.price))
   return "UNKNOWN CARD — %d CR\nOne researched card, identity revealed after purchase"%Effects.price(run,int(o.price))
  if o.kind=="device":
-  return "Portable turret — %d CR\nDeploy with J / 10 seconds%s"%[Effects.price(run,int(o.price))," / INVENTORY FULL" if run.portable_charges>=1 else ""]
+  var d: Array=Devices.spec(o.id)
+  return "%s — %d CR\nJ / %.0f seconds / %s%s"%[d[0],Effects.price(run,int(o.price)),d[2],Devices.description(o.id)," / INVENTORY FULL" if run.portable_charges>=1 else ""]
  if o.kind=="medical":
   return "Medical kit — %d CR\nRestores 25 HP (before modifiers)"%Effects.price(run,int(o.price))
  if o.kind=="bundle":

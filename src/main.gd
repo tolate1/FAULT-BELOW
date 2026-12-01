@@ -53,6 +53,7 @@ const Classes=preload("res://src/classes.gd")
 const Stats=preload("res://src/combat_stats.gd")
 const Ability=preload("res://src/ability_state.gd")
 const Device=preload("res://src/combat_device.gd")
+const Devices=preload("res://src/device_catalog.gd")
 const Grenade=preload("res://src/grenade.gd")
 const AbilityHud=preload("res://src/ability_hud.gd")
 const WeaponView=preload("res://src/weapon_view.gd")
@@ -302,7 +303,7 @@ func show_menu() -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="Side routes 0.4.3c / GRAYBOX"
+ version.text="Field support 0.4.4a / GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  var info := Label.new()
@@ -814,6 +815,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
    run_state.allowed_cards=profile.card_pool()
    run_state.location_level=profile.location_level
    run_state.portable_unlocked=profile.grenade_level>=3
+   run_state.portable_tier=Devices.tier_for(profile.grenade_level)
    run_state.credits=profile.starting_credits()
    run_state.events.publish("weapon_equipped",{"weapon":"p9"})
    if difficulty=="anomaly": Effects.add_curse(run_state,RunConfig.starting_curse(run_seed))
@@ -1872,7 +1874,7 @@ func refresh_stock(model: Shop,stands: Array) -> void:
    title="%s\n%d CR"%[Weapon.DATA[offer.id][0],Effects.price(run_state,int(offer.price))]
   var revealed: bool=offer.kind=="mystery" and offer.get("revealed",false)
   if not offer.sold and offer.kind in ["mystery","device","medical"]:
-   title={"mystery":"UNKNOWN CARD","device":"PORTABLE TURRET","medical":"MEDICAL KIT"}[offer.kind]+"\n%d CR"%Effects.price(run_state,int(offer.price))
+   title={"mystery":"UNKNOWN CARD","device":str(Devices.spec(offer.id)[0]).to_upper(),"medical":"MEDICAL KIT"}[offer.kind]+"\n%d CR"%Effects.price(run_state,int(offer.price))
    if revealed:
     tier=int(Catalog.DATA[offer.id][3])
     title="%s / REVEALED\n%d CR"%[Catalog.DATA[offer.id][0],Effects.price(run_state,int(offer.price))]
@@ -2390,7 +2392,7 @@ func activate_ability() -> bool:
  status="Ability: "+str(Classes.spec(ability.class_id)[0])
  return true
 func deploy_portable() -> bool:
- if not in_run or ended or run_state.portable_charges<=0:
+ if not in_run or ended or run_state.portable_charges<=0 or not run_state.portable_unlocked or not Devices.allowed(run_state.portable_id,run_state.portable_tier):
   return false
  var pos:=player.global_position-player.global_transform.basis.z*1.2
  var room:=layout.room_at(pos)
@@ -2412,16 +2414,23 @@ func deploy_portable() -> bool:
  if not player.get_world_3d().direct_space_state.intersect_shape(clearance,1).is_empty():
   status="Device footprint blocked"
   return false
+ var device_id: String=run_state.portable_id
+ var d: Array=Devices.spec(device_id)
  var device:=Device.new()
+ device.kind=device_id
  device.owner_body=player
  device.technology=float(stats.technology)
- device.life=10.0*float(stats.duration)
+ device.life=float(d[2])*float(stats.duration)
  device.room_id=room
  device.room_center=layout.center(room)
+ device.room_half=layout.module(room).half
+ device.heal_requested.connect(func(amount: int):
+  if in_run and not ended: heal(amount))
  world.add_child(device)
  device.global_position=pos
  run_state.portable_charges-=1
- status="Portable turret deployed"
+ run_state.portable_id="portable_turret"
+ status=str(d[0])+" deployed"
  return true
 func has_live_pulse() -> bool:
  for node in world.get_children():
@@ -2676,6 +2685,7 @@ func _physics_process(delta: float) -> void:
   ability_hud.cooldown_total=float(Classes.spec(ability.class_id)[4])*float(stats.cooldown)
   ability_hud.charges=ability.grenades
   ability_hud.devices=run_state.portable_charges
+  ability_hud.device_name=str(Devices.spec(run_state.portable_id)[6]) if run_state.portable_charges>0 else "—"
   ability_hud.grenade_name=str(Grenades.spec(grenade_kind)[0])
   ability_hud.gun_name=str(spec[0])
   ability_hud.ammo="%d / %d  %s" % [weapon.magazine,weapon.reserve,weapon.ammo_type()]

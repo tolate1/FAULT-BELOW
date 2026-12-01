@@ -11,6 +11,7 @@ const Sector=preload("res://src/sector_snapshot.gd")
 const Metrics=preload("res://src/run_metrics.gd")
 const Discoveries=preload("res://src/discoveries.gd")
 const Config=preload("res://src/run_config.gd")
+const Devices=preload("res://src/device_catalog.gd")
 const VERSION=1
 const SAFE_VERSION=2
 static func integer(d: Dictionary,key: String,lo: int,hi: int) -> bool:
@@ -42,6 +43,8 @@ static func decode_run(d: Dictionary) -> Run:
  r.starter_claimed=d.starter_claimed
  r.portable_unlocked=d.portable_unlocked
  r.portable_charges=d.portable_charges
+ r.portable_tier=int(d.get("portable_tier",1))
+ r.portable_id=str(d.get("portable_id","portable_turret"))
  r.challenges.progress=d.challenges.duplicate(true)
  r.events.serial=d.event_serial
  r.discoveries.seen=d.get("discoveries",{}).duplicate(true)
@@ -94,6 +97,10 @@ static func valid(d: Variant) -> bool:
    return false
  if not integer(d,"location_level",0,6) or not integer(d,"portable_charges",0,1) or (d.portable_charges>0 and not d.portable_unlocked):
   return false
+ var tier: Variant=d.get("portable_tier",1)
+ var device_id: Variant=d.get("portable_id","portable_turret")
+ if typeof(tier)!=TYPE_INT or tier<1 or tier>Devices.IDS.size() or (tier>1 and not d.portable_unlocked) or typeof(device_id)!=TYPE_STRING or not Devices.allowed(device_id,tier) or (d.portable_charges==0 and device_id!="portable_turret"):
+  return false
  if not integer(d,"credits",0,100000000) or not integer(d,"reserve",0,100000000) or not integer(d,"kills",0,1000000) or not integer(d,"shots",0,100000000) or not integer(d,"hits",0,d.shots) or not integer(d,"event_serial",0,1000000000):
   return false
  if not number(d,"elapsed",0,10000000) or not Challenges.valid_progress(d.challenges):
@@ -118,7 +125,7 @@ static func capture(scene: Node) -> Dictionary:
  "credits":r.credits,"weapon":r.weapon,"allowed":r.allowed.duplicate(),"allowed_cards":r.allowed_cards.duplicate(),
  "sold":r.sold.duplicate(true),"cards":r.cards.duplicate(true),"curses":r.curses.duplicate(true),
  "second_wind_used":r.second_wind_used,"location_level":r.location_level,"starter_claimed":r.starter_claimed,
- "portable_unlocked":r.portable_unlocked,"portable_charges":r.portable_charges,"challenges":r.challenges.progress.duplicate(true),"event_serial":r.events.serial,"metrics":r.metrics.snapshot(),"discoveries":r.discoveries.seen.duplicate(true),
+ "portable_unlocked":r.portable_unlocked,"portable_charges":r.portable_charges,"portable_tier":r.portable_tier,"portable_id":r.portable_id,"challenges":r.challenges.progress.duplicate(true),"event_serial":r.events.serial,"metrics":r.metrics.snapshot(),"discoveries":r.discoveries.seen.duplicate(true),
  "class":scene.ability.class_id,"ability_cooldown":scene.ability.cooldown,"grenades":scene.ability.grenades,"grenade":scene.grenade_kind,"grenade_options":scene.grenade_options.duplicate(),
  "hp":scene.hp,"armor":scene.armor,"magazine":w.magazine,"reserve":w.reserve,"cooldown":w.cooldown,"reload_left":w.reload_left,"clear_left":w.clear_left,"equip_left":w.equip_left,"jammed":w.jammed,
  "elapsed":scene.elapsed,"kills":scene.kills,"shots":scene.shots_fired,"hits":scene.shots_hit}

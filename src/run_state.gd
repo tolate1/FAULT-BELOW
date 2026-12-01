@@ -29,6 +29,8 @@ var location_level: int=0
 var starter_claimed: bool=false
 var portable_unlocked: bool=false
 var portable_charges: int=0
+var portable_tier: int=1
+var portable_id: String="portable_turret"
 func claim_starter(id: String) -> bool:
  if location_level<6 or starter_claimed or id==weapon or not id in allowed:
   return false

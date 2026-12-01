@@ -11,6 +11,7 @@ const Fortune=preload("res://src/fortune.gd")
 const Wheel=preload("res://src/wheel.gd")
 const Services=preload("res://src/service_station.gd")
 const Cache=preload("res://src/reward_cache.gd")
+const Devices=preload("res://src/device_catalog.gd")
 const ROOM_COUNTS={1:2,2:3,3:1}
 static func integer(d: Dictionary,key: String,lo: int,hi: int) -> bool:
  var v: Variant=d.get(key)
@@ -47,7 +48,7 @@ static func valid_stock(d: Variant,r: Run,shop_namespace: int) -> bool:
     if r.location_level<1 or i!=4 or o.id!="supply_bundle" or o.price!=45:
      return false
    "device":
-    if not r.portable_unlocked or i!=d.offers.size()-2 or o.id!="portable_turret" or o.price!=70:
+    if not r.portable_unlocked or i!=d.offers.size()-2 or o.id!=Devices.offer_id(r.portable_tier,shop_namespace,d.revision) or o.price!=int(Devices.spec(o.id)[1]):
      return false
    "medical":
     if i!=d.offers.size()-1 or o.id!="medical_kit" or o.price!=30:
