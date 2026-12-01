@@ -1996,7 +1996,7 @@ func run_test() -> void:
    var room_center: Vector3=scene.layout.center(room_id)
    var nav=scene.navigation_rooms[room_id]
    for spawn in [Vector3(-3,0,-2),Vector3(3,0,-2),Vector3(0,0,3)]:
-    if not check(not nav.route(room_center+spawn,room_center).is_empty(),"Seed %d room %d AI route from %s"%(sweep_seed,room_id,str(spawn))):
+    if not check(not nav.route(room_center+spawn,room_center).is_empty(),"Seed %d room %d AI route from %s"%[sweep_seed,room_id,str(spawn)]):
      return
    if not check(is_instance_valid(stair_probe),"Seed %d room %d landing body"%[sweep_seed,room_id]):
     return
