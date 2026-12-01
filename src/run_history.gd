@@ -7,7 +7,7 @@ const Effects=preload("res://src/effects.gd")
 const Config=preload("res://src/run_config.gd")
 const Discoveries=preload("res://src/discoveries.gd")
 const LIMIT=50
-const REASONS=["evacuated","combat","curse","cache_trap","anomaly","electrical","abandoned","failed"]
+const REASONS=["evacuated","combat","curse","cache_trap","anomaly","electrical","fall","abandoned","failed"]
 static func integer(d: Dictionary,key: String,lo: int,hi: int) -> bool:
  var n: Variant=d.get(key)
  return typeof(n)==TYPE_INT and n>=lo and n<=hi
@@ -71,7 +71,7 @@ static func favorite(counts: Dictionary) -> String:
 static func accuracy(shots: int,hits: int) -> String:
  return "—" if shots==0 else "%.1f%%"%(100.0*hits/shots)
 static func reason_name(reason: String) -> String:
- return {"evacuated":"Evacuated","combat":"Combat death","curse":"Curse backlash","cache_trap":"Cache trap","anomaly":"Hazardous salvage","electrical":"Electrical hazard","abandoned":"Abandoned","failed":"Failed"}[reason]
+ return {"evacuated":"Evacuated","combat":"Combat death","curse":"Curse backlash","cache_trap":"Cache trap","anomaly":"Hazardous salvage","electrical":"Electrical hazard","fall":"Fell outside the facility","abandoned":"Abandoned","failed":"Failed"}[reason]
 static func duration(seconds: float) -> String:
  return "%d:%02d"%[floori(seconds/60.0),int(seconds)%60]
 static func build_text(d: Dictionary) -> String:
