@@ -18,6 +18,8 @@ func _initialize() -> void:
  check(CP.valid(latest_geometry),"V7 geometry checkpoint")
  latest_geometry.geometry_version=8
  check(CP.valid(latest_geometry),"V8 geometry checkpoint")
+ latest_geometry.geometry_version=9
+ check(CP.valid(latest_geometry),"V9 geometry checkpoint")
  latest_geometry.geometry_version=10
  check(CP.valid(latest_geometry),"V10 geometry checkpoint")
  var geometry_store:=Store.new()

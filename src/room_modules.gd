@@ -144,6 +144,22 @@ static func vent(version: int) -> Dictionary:
  if version<8: return {}
  return {"x":4.5,"z":3.65,"width":1.45,"height":1.28,"length":2.5,"partition_height":2.5,"end_x":6.85,"start_x":2.65}
 
+# Nine biome/variant route patterns keep the optional upper combat route away
+# from reserved spawns, objective zones and all four doorway approaches.
+static func vertical_route(variant: int,biome: int) -> Dictionary:
+ var routes=[
+  {"x":1.5,"start_z":-5.0,"direction":1.0,"id":"east-south"},
+  {"x":-1.5,"start_z":-5.0,"direction":1.0,"id":"west-south"},
+  {"x":1.5,"start_z":5.0,"direction":-1.0,"id":"east-north"},
+  {"x":-1.5,"start_z":5.0,"direction":-1.0,"id":"west-north"},
+  {"x":1.5,"start_z":-5.4,"direction":1.0,"id":"east-south-deep"},
+  {"x":-1.5,"start_z":-5.4,"direction":1.0,"id":"west-south-deep"},
+  {"x":1.5,"start_z":5.4,"direction":-1.0,"id":"east-north-deep"},
+  {"x":-1.5,"start_z":5.4,"direction":-1.0,"id":"west-north-deep"},
+  {"x":1.5,"start_z":-4.6,"direction":1.0,"id":"east-south-inner"}
+ ]
+ return routes[clampi(biome-1,0,2)*3+clampi(variant,0,2)]
+
 # Arena architecture lives outside the legacy cover, enemy/objective spawn
 # slots and the four door approaches. Indoor gantries are physically solid;
 # forest variants preserve open sky over the central combat space.

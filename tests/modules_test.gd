@@ -155,6 +155,7 @@ func _initialize() -> void:
    break
  print("Distinct side structural kits: ",side_signatures.size())
  var arena_signatures: Dictionary={}
+ var route_signatures: Dictionary={}
  for b in range(1,4):
   for v in range(3):
    for kind in ["combat","boss"]:
@@ -184,16 +185,25 @@ func _initialize() -> void:
       var size: Vector3=prop.size
       var footprint:=Vector2(size.x,size.z)
       blockers.append(Rect2(Vector2(pos.x,pos.z)-footprint*0.5,footprint))
-    # The physical stair is a player route, not a shortcut for ground-bound enemies.
-    # Keep its true footprint in AI navigation while preserving all spawn/door cells.
+    # Each biome/variant gets a distinct route; enemies stay on the ground grid.
+    var route: Dictionary=Modules.vertical_route(v,b)
+    route_signatures[str(route)]=true
+    var route_x: float=route.x
+    var route_start_z: float=route.start_z
+    var route_direction: float=route.direction
+    var stair_count:=6
+    var stair_tread:=0.58
+    var stair_width:=1.3
+    var landing_depth:=1.8
+    var landing_z: float=route_start_z+route_direction*(float(stair_count)*stair_tread+landing_depth*0.5-0.03)
     var stair_spawns=[Vector2(-3,-2),Vector2(3,-2),Vector2(0,3),Vector2(-4.3,-4.3),Vector2(4.3,4.3),Vector2(-4.3,4.3),Vector2(4.3,-4.3),Vector2(-4.8,2),Vector2(4.8,-2),Vector2(-4.9,0),Vector2(4.9,0)]
-    for stair_index in range(6):
-     var stair_z: float=-5.0+(float(stair_index)+0.5)*0.58
-     var stair_rect:=Rect2(Vector2(1.5,stair_z)-Vector2(0.65,0.29),Vector2(1.3,0.58))
+    for stair_index in range(stair_count):
+     var stair_z: float=route_start_z+route_direction*(float(stair_index)+0.5)*stair_tread
+     var stair_rect:=Rect2(Vector2(route_x,stair_z)-Vector2(stair_width*0.5,stair_tread*0.5),Vector2(stair_width,stair_tread))
      blockers.append(stair_rect)
      for spawn in stair_spawns:
       check(not stair_rect.grow(0.78).has_point(spawn),"Arena stair preserves spawn slot")
-    var landing_rect:=Rect2(Vector2(1.5,-0.65)-Vector2(0.65,0.9),Vector2(1.3,1.8))
+    var landing_rect:=Rect2(Vector2(route_x,landing_z)-Vector2(stair_width*0.5,landing_depth*0.5),Vector2(stair_width,landing_depth))
     blockers.append(landing_rect)
     for spawn in stair_spawns:
      check(not landing_rect.grow(0.78).has_point(spawn),"Arena landing preserves spawn slot")
@@ -217,14 +227,19 @@ func _initialize() -> void:
     var rise:=0.18
     var tread:=0.58
     var width:=1.3
+    var landing_depth:=1.8
+    var route: Dictionary=Modules.vertical_route(v,b)
+    var landing_z: float=route.start_z+route.direction*(float(stairs)*tread+landing_depth*0.5-0.03)
     var total_rise:=float(stairs)*rise
     var total_run:=float(stairs)*tread
     check(total_rise>1.0 and total_rise<1.2 and total_run>3.4 and total_run<3.6,"Arena stair proportions")
-    check(width>1.2 and absf(1.5)+width*0.5<envelope.half.x-0.2,"Arena stair width and envelope")
+    check(width>1.2 and absf(float(route.x))+width*0.5<envelope.half.x-0.2,"Arena stair width and envelope")
+    check(absf(float(route.start_z))+tread*0.5<envelope.half.y-0.2 and absf(landing_z)+landing_depth*0.5<envelope.half.y-0.2,"Arena route remains inside room")
     check(envelope.height>total_rise+1.5,"Arena vertical headroom")
     check(is_equal_approx(total_rise,1.08),"Arena landing aligns with final tread")
-    vertical_signatures[str([kind,b,v,stairs,rise,tread,width])]=true
+    vertical_signatures[str([kind,b,v,stairs,rise,tread,width,route.id])]=true
  check(vertical_signatures.size()==18,"18 biome/variant vertical traversal configurations")
+ check(route_signatures.size()==9,"Nine distinct biome/variant vertical route patterns")
  for seed_value in range(1000):
   var before:=Layout.new(seed_value,2,2,2,9,1+seed_value%3)
   var after:=Layout.new(seed_value,2,2,2,10,1+seed_value%3)

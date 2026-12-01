@@ -1347,20 +1347,30 @@ func build_floor() -> void:
     obstacles.append(Rect2(Vector2(p.x,p.z)-footprint*0.5,footprint))
     box_at(center+p,Vector3(footprint.x,p.y*2,footprint.y),[Color(0.35,0.46,0.53),Color(0.35,0.44,0.29),Color(0.43,0.34,0.53)][sector-1])
   if geometry_version>=10 and kind in ["combat","boss"]:
-   # A compact south-east stair route preserves the south doorway and every reserved spawn.
-   var stair_parts:=stair_flight(center+Vector3(1.5,0,-5.0),6,0.18,0.58,1.3,wall_color.lightened(0.10),1.0)
+   var route: Dictionary=Modules.vertical_route(layout.rooms[i].variant,sector)
+   var route_x: float=route.x
+   var route_start_z: float=route.start_z
+   var route_direction: float=route.direction
+   var stair_count:=6
+   var stair_rise:=0.18
+   var stair_tread:=0.58
+   var stair_width:=1.3
+   var landing_depth:=1.8
+   var landing_z: float=route_start_z+route_direction*(float(stair_count)*stair_tread+landing_depth*0.5-0.03)
+   var stair_parts:=stair_flight(center+Vector3(route_x,0,route_start_z),stair_count,stair_rise,stair_tread,stair_width,wall_color.lightened(0.10),route_direction)
    for stair_index in range(stair_parts.size()):
     var stair: StaticBody3D=stair_parts[stair_index]
     stair.set_meta("arena_vertical",i)
     stair.set_meta("module_structure",i)
-    var stair_z: float=-5.0+(float(stair_index)+0.5)*0.58
-    obstacles.append(Rect2(Vector2(1.5,stair_z)-Vector2(0.65,0.29),Vector2(1.3,0.58)))
-   var stair_landing:=box_at(center+Vector3(1.5,0.99,-0.65),Vector3(1.3,0.18,1.8),wall_color)
+    var stair_z: float=route_start_z+route_direction*(float(stair_index)+0.5)*stair_tread
+    obstacles.append(Rect2(Vector2(route_x,stair_z)-Vector2(stair_width*0.5,stair_tread*0.5),Vector2(stair_width,stair_tread)))
+   var landing_y: float=stair_rise*float(stair_count)-0.09
+   var stair_landing:=box_at(center+Vector3(route_x,landing_y,landing_z),Vector3(stair_width,0.18,landing_depth),wall_color)
    stair_landing.set_meta("arena_vertical",i)
    stair_landing.set_meta("arena_landing",true)
    stair_landing.set_meta("module_structure",i)
    stair_landing.set_meta("walk_step",true)
-   obstacles.append(Rect2(Vector2(1.5,-0.65)-Vector2(0.65,0.9),Vector2(1.3,1.8)))
+   obstacles.append(Rect2(Vector2(route_x,landing_z)-Vector2(stair_width*0.5,landing_depth*0.5),Vector2(stair_width,landing_depth))))
   if geometry_version>=8 and kind=="event":
    obstacles.append(Rect2(Vector2(2.35,-3.4),Vector2(1.3,0.8)))
    obstacles.append(Rect2(Vector2(-5.45,-5.45),Vector2(1.3,1.3)))

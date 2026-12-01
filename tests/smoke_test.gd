@@ -5,6 +5,7 @@ const Cache=preload("res://src/reward_cache.gd")
 const CP=preload("res://src/checkpoint.gd")
 const Device=preload("res://src/combat_device.gd")
 const Grenade=preload("res://src/grenade.gd")
+const Modules=preload("res://src/room_modules.gd")
 func _initialize() -> void:
  call_deferred("run_test")
 func capture(name: String) -> void:
@@ -1922,48 +1923,59 @@ func run_test() -> void:
   # Exercise both a combat room and the boss room in each biome.
   for stair_room_id in [1,3]:
    var stair_origin: Vector3=scene.layout.center(stair_room_id)
-   await go(scene,stair_room_id,Vector3(1.5,0.1,-5.55))
+   var route: Dictionary=Modules.vertical_route(scene.layout.rooms[stair_room_id].variant,sector_index)
+   var route_x: float=route.x
+   var route_start_z: float=route.start_z
+   var route_direction: float=route.direction
+   var route_tread:=0.58
+   var route_rise:=0.18
+   var route_landing_z: float=route_start_z+route_direction*(6.0*route_tread+0.9-0.03)
+   var landing_target_z: float=route_landing_z-route_direction*0.2
+   var approach_z: float=route_start_z-route_direction*0.55
+   var climb_action: String="back" if route_direction>0.0 else "forward"
+   var descent_action: String="forward" if route_direction>0.0 else "back"
+   await go(scene,stair_room_id,Vector3(route_x,0.1,approach_z))
    scene.player.pitch=0.0
    scene.player.camera.rotation.x=0.0
-   Input.action_press("back")
+   Input.action_press(climb_action)
    for frame in range(100):
     await physics_frame
     var climb_local: Vector3=scene.player.global_position-stair_origin
-    if climb_local.y>0.95 and climb_local.z>-0.45:
+    if climb_local.y>0.95 and absf(climb_local.z-landing_target_z)<0.25:
      break
-   Input.action_release("back")
+   Input.action_release(climb_action)
    for frame in range(3): await physics_frame
    var climbed: Vector3=scene.player.global_position-stair_origin
-   if not check(scene.player.is_on_floor() and climbed.y>0.95 and climbed.z>-0.45,"Arena stair climb without jumping, sector %d room %d: %s"%[sector_index,stair_room_id,str(climbed)]):
+   if not check(scene.player.is_on_floor() and climbed.y>0.95 and absf(climbed.z-landing_target_z)<0.25,"Arena stair climb without jumping, sector %d room %d route=%s: %s"%[sector_index,stair_room_id,str(route.id),str(climbed)]):
     return
    # Check contact on each successive tread; a fall from the balcony must not pass.
    for stair_index in range(5,-1,-1):
-    var target_z: float=-5.0+(float(stair_index)+0.5)*0.58-0.12
-    Input.action_press("forward")
+    var target_z: float=route_start_z+route_direction*(float(stair_index)+0.5)*route_tread-route_direction*0.12
+    Input.action_press(descent_action)
     for frame in range(24):
      await physics_frame
      var descent_local: Vector3=scene.player.global_position-stair_origin
-     if descent_local.z<=target_z:
+     if (descent_local.z-target_z)*route_direction<=0.0:
       break
-    Input.action_release("forward")
+    Input.action_release(descent_action)
     for settle_frame in range(12):
      await physics_frame
      if scene.player.is_on_floor():
       break
     var tread_local: Vector3=scene.player.global_position-stair_origin
-    var expected_tread_y: float=0.015+float(stair_index+1)*0.18
-    if not check(scene.player.is_on_floor() and absf(tread_local.y-expected_tread_y)<0.09,"Arena stair descent contact at tread %d, sector %d room %d: %s expected y=%.3f"%[stair_index,sector_index,stair_room_id,str(tread_local),expected_tread_y]):
+    var expected_tread_y: float=0.015+float(stair_index+1)*route_rise
+    if not check(scene.player.is_on_floor() and absf(tread_local.y-expected_tread_y)<0.09,"Arena stair descent contact at tread %d, sector %d room %d route=%s: %s expected y=%.3f"%[stair_index,sector_index,stair_room_id,str(route.id),str(tread_local),expected_tread_y]):
      return
-   Input.action_press("forward")
+   Input.action_press(descent_action)
    for frame in range(30):
     await physics_frame
     var ground_local: Vector3=scene.player.global_position-stair_origin
-    if ground_local.y<0.15 and ground_local.z<-5.35:
+    if ground_local.y<0.15 and (ground_local.z-route_start_z)*route_direction<-0.35:
      break
-   Input.action_release("forward")
+   Input.action_release(descent_action)
    for frame in range(12): await physics_frame
    var descended: Vector3=scene.player.global_position-stair_origin
-   if not check(scene.player.is_on_floor() and descended.y<0.15 and descended.z<-5.35,"Arena stair descent returns to ground, sector %d room %d: %s"%[sector_index,stair_room_id,str(descended)]):
+   if not check(scene.player.is_on_floor() and descended.y<0.15 and (descended.z-route_start_z)*route_direction<-0.35,"Arena stair descent returns to ground, sector %d room %d route=%s: %s"%[sector_index,stair_room_id,str(route.id),str(descended)]):
     return
   await process_frame
   await physics_frame
@@ -2217,6 +2229,22 @@ func run_test() -> void:
  scene.show_menu()
  scene.build_world(true,-1,false,secret_cp)
  if not check(scene.exploration.secret_open and scene.exploration.secret_claimed and scene.secret_panel.position.y>4.0 and scene.run_state.credits==secret_before+45 and not scene.exploration.claim_secret(),"Secret save restores open panel and consumed reward"):
+  return
+ # V9 retains the 45 structural kits but excludes geometry-v10 vertical routes.
+ var v9_checkpoint: Dictionary=secret_cp.duplicate(true)
+ v9_checkpoint.geometry_version=9
+ scene.show_menu()
+ scene.build_world(true,-1,false,v9_checkpoint)
+ if not check(scene.geometry_version==9 and scene.exploration_vent.size()==6 and scene.exploration.secret_claimed,"V9 legacy geometry restored"):
+  return
+ var v9_arena_structures:=0
+ var v9_vertical_pieces:=0
+ for node in scene.world.get_children():
+  if node is StaticBody3D and node.get_meta("module_structure",-1) in [1,2,3]:
+   v9_arena_structures+=1
+  if node.has_meta("arena_vertical"):
+   v9_vertical_pieces+=1
+ if not check(v9_arena_structures>=9 and v9_vertical_pieces==0,"V9 arena structures retained without V10 stairs"):
   return
  # V8 service duct: standing player cannot enter, crouched player crosses.
  if not check(scene.exploration_vent.size()==6,"Physical exploration service duct"):
