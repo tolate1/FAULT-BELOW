@@ -14,6 +14,25 @@ func _initialize() -> void:
    push_error("Route enters obstacle")
    quit(1)
    return
+ # A full-height barrier in a wide module has a route along the extra row.
+ var wide:=Nav.new(Vector3.ZERO,[Rect2(-0.2,-6.0,0.4,12.0)],Vector2(7.0,8.2))
+ var narrow:=Nav.new(Vector3.ZERO,[Rect2(-0.2,-6.0,0.4,12.0)])
+ var wide_path:=wide.route(Vector3(-3,0,0),Vector3(3,0,0))
+ if wide.bounds!=Vector2i(6,7) or not wide.valid(Vector2i(0,7)) or wide.valid(Vector2i(7,0)) or wide_path.is_empty() or wide_path.back()!=Vector3(3,0,0) or not narrow.route(Vector3(-3,0,0),Vector3(3,0,0)).is_empty():
+  push_error("Rectangular module bounds or legacy routing")
+  quit(1)
+  return
+ for point in wide_path:
+  if not wide.valid(Vector2i(roundi(point.x),roundi(point.z))):
+   push_error("Wide module route crosses obstacle or wall")
+   quit(1)
+   return
+ var offset:=Vector3(20,0,-40)
+ var long_room:=Nav.new(offset,[],Vector2(8.2,7.0))
+ if long_room.bounds!=Vector2i(7,6) or long_room.nearest(offset+Vector3(20,0,20))!=Vector2i(7,6) or long_room.route(offset,offset+Vector3(7,0,0)).back()!=offset+Vector3(7,0,0):
+  push_error("Rectangular bounds at translated room")
+  quit(1)
+  return
  var types: Dictionary={}
  for sector in range(1,4):
   for room in [1,2]:
