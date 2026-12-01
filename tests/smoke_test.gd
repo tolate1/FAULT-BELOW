@@ -1243,7 +1243,11 @@ func run_test() -> void:
  if not await use_exit(scene):
   return
  # Deterministic cache fixtures use real E input and exact object confirmation.
+ # Previous class tests leave Bastion selected; isolate the base damage fixture.
+ scene.profile.selected_class="operator"
  scene.build_world(true,42)
+ if not check(scene.ability.class_id=="operator" and is_zero_approx(float(scene.stats.resistance)),"Trap fixture uses base resistance"):
+  return
  scene.run_state.credits=500
  await go(scene,1)
  for node in scene.world.get_children():
@@ -1304,7 +1308,7 @@ func run_test() -> void:
   await process_frame
   Input.action_release("interact")
   await physics_frame
- if not check(trap_cache.claimed and scene.hp==88 and not scene.claim_cache(trap_cache),"Trap exact damage once"):
+ if not check(trap_cache.claimed and scene.hp==88 and not scene.claim_cache(trap_cache),"Trap exact damage once: HP="+str(scene.hp)+" claimed="+str(trap_cache.claimed)):
   return
  await capture("42-cache-trap")
  await go(scene,3)

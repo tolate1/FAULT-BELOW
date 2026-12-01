@@ -3,6 +3,7 @@ const Loot=preload("res://src/cache_loot.gd")
 const Cache=preload("res://src/reward_cache.gd")
 const Run=preload("res://src/run_state.gd")
 const Catalog=preload("res://src/card_catalog.gd")
+const Stats=preload("res://src/combat_stats.gd")
 var failures:=0
 func check(ok: bool,msg: String) -> void:
  if not ok:
@@ -31,6 +32,8 @@ func _initialize() -> void:
  trap.reward="trap"
  check(trap.claim(r).damage==12 and trap.claim(r).is_empty(),"Trap once")
  trap.free()
+ check(Stats.absorb(12,0,0,float(Stats.snapshot("operator",r).resistance)).hp_loss==12,"Operator receives base trap damage")
+ check(Stats.absorb(12,0,0,float(Stats.snapshot("bastion",r).resistance)).hp_loss==11,"Bastion resistance applies to trap")
  var refused:=Cache.new()
  check(refused.decline() and refused.claim(r).is_empty() and not refused.decline(),"Permanent decline")
  refused.free()
