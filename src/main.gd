@@ -30,6 +30,9 @@ const Choice=preload("res://src/card_choice.gd")
 const Services=preload("res://src/service_station.gd")
 var services: Services
 var service_bodies: Dictionary={}
+var confirmation_stage: int=0
+var confirmation_terms: String=""
+var confirmation_left: float=0.0
 var card_choice: Choice
 var choice_pedestals: Array[Pedestal]=[]
 var regen_delay: float=5.0
@@ -162,6 +165,7 @@ func clear_scene() -> void:
  card_choice=null
  services=null
  service_bodies.clear()
+ clear_confirmation()
  regen_delay=5.0
  regen_clock=0.0
  shop = null
@@ -378,7 +382,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false) ->
   station(choice_center+Vector3(-3,0.7,-3),"Decline card group",-23)
   services=Services.new(run_state,card_choice,seed_value+809)
   var lab:=layout.center(7)
-  add_service("analyze",choice_center+Vector3(-4.5,0.7,-0.5))
+  add_service("analyze",choice_center+Vector3(-4.5,0.7,-1.7))
   add_service("recycle",lab+Vector3(-4,0.7,-3))
   add_service("duplicate",lab+Vector3(0,0.7,-3))
   add_service("transform",lab+Vector3(-4,0.7,3))
@@ -857,6 +861,30 @@ func research(stage: int) -> void:
  status = "Blueprint unlocked: "+profile.unlocked.back()
  for i in gates:
   update_gate(i)
+func clear_confirmation() -> void:
+ confirmation_stage=0
+ confirmation_terms=""
+ confirmation_left=0
+func needs_service_confirmation(id: String) -> bool:
+ return id in ["recycle","transform","armory","altar"]
+func service_terms(id: String) -> String:
+ return services.describe(id,hp,max_hp,armor,max_armor,ability.grenades,ability.grenade_capacity)
+func confirm_service(stage: int,id: String) -> bool:
+ if not needs_service_confirmation(id):
+  return use_service(id)
+ var terms:=service_terms(id)
+ if not terms.contains("E:"):
+  clear_confirmation()
+  status="Service unavailable"
+  return false
+ if confirmation_left>0 and confirmation_stage==stage and confirmation_terms==terms:
+  clear_confirmation()
+  return use_service(id)
+ confirmation_stage=stage
+ confirmation_terms=terms
+ confirmation_left=4.0
+ status="Press E again to confirm"
+ return false
 func add_service(id: String,pos: Vector3) -> void:
  var index:=Services.IDS.find(id)
  station(pos,Services.NAMES[index],-30-index)
@@ -1165,6 +1193,9 @@ func cleanse_selected() -> bool:
 func _physics_process(delta: float) -> void:
  if paused or not is_instance_valid(player) or not player.active or ended:
   return
+ confirmation_left=maxf(0.0,confirmation_left-delta)
+ if confirmation_left<=0:
+  clear_confirmation()
  crosshair.position = get_viewport().get_visible_rect().size/2.0-crosshair.size/2.0
  hit_timer = maxf(0.0,hit_timer-delta)
  crosshair.modulate = Color(1,0.5,0.3) if hit_timer > 0.0 else Color.WHITE
@@ -1273,9 +1304,12 @@ func _physics_process(delta: float) -> void:
  prompt.size.x=480
  var target := ray(2.5)
  if target.is_empty() or not target.collider in stations:
+  clear_confirmation()
   return
  var item: Node3D = target.collider
  var stage: int = item.get_meta("stage")
+ if confirmation_stage!=stage:
+  clear_confirmation()
  if stage==105:
   var n:=profile.economy_level
   prompt.text+="\nEconomy %d/3 | Starting %d CR"%[n,profile.starting_credits()]
@@ -1305,7 +1339,13 @@ func _physics_process(delta: float) -> void:
   var service_id: String=Services.IDS[-30-stage]
   if Input.is_action_just_pressed("cycle"):
    services.cycle(service_id)
-  prompt.text+="\n"+services.describe(service_id,hp,max_hp,armor,max_armor,ability.grenades,ability.grenade_capacity)
+   clear_confirmation()
+  var terms:=service_terms(service_id)
+  if confirmation_left>0 and confirmation_terms!=terms:
+   clear_confirmation()
+  prompt.text+="\n"+terms
+  if needs_service_confirmation(service_id) and terms.contains("E:"):
+   prompt.text+="\nE again: confirm" if confirmation_left>0 else "\nRequires confirmation"
  elif stage==-25:
   prompt.text+="\nStarter already claimed" if run_state.starter_claimed else "\nE: Free starting blueprint — "+str(Weapon.DATA[starter_offer][0])
  elif stage==-24:
@@ -1371,7 +1411,7 @@ func _physics_process(delta: float) -> void:
   elif stage == -2:
    request_exit()
   elif stage<=-30 and stage>=-39:
-   use_service(Services.IDS[-30-stage])
+   confirm_service(stage,Services.IDS[-30-stage])
   elif stage==-25:
    claim_starter_blueprint()
   elif stage==-24:
@@ -1505,6 +1545,7 @@ func set_paused(value: bool) -> void:
  if ended or not is_instance_valid(world) or paused==value:
   return
  paused=value
+ clear_confirmation()
  if paused:
   world.process_mode=Node.PROCESS_MODE_DISABLED
   player.active=false

@@ -972,9 +972,39 @@ func run_test() -> void:
  scene.apply_effects()
  if not check(scene.use_service("duplicate") and scene.run_state.cards.damage==2 and is_equal_approx(scene.stats.damage,1.3),"Duplicate applies stats"):
   return
- if not check(scene.use_service("recycle") and scene.run_state.cards.damage==1 and is_equal_approx(scene.stats.damage,1.15),"Recycle removes stats"):
+ await go(scene,7,Vector3(-4,0.1,-1.2))
+ scene.player.pitch=-0.25
+ scene.player.camera.rotation.x=-0.25
+ await physics_frame
+ await physics_frame
+ var recycle_hit: Dictionary=scene.ray(2.5)
+ if not check(not recycle_hit.is_empty() and recycle_hit.collider.get_meta("stage",0)==-31,"Recycler ray"):
   return
- await go(scene,8,Vector3(-4.5,0.1,1.3))
+ var before_recycle: int=scene.run_state.credits
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
+ if not check(scene.confirmation_left>0 and scene.run_state.cards.damage==2 and scene.run_state.credits==before_recycle,"First E only previews"):
+  return
+ scene.player.rotation.y=PI
+ await physics_frame
+ await physics_frame
+ if not check(scene.confirmation_left==0 and scene.run_state.cards.damage==2,"Look away cancels confirmation"):
+  return
+ scene.player.rotation.y=0
+ await physics_frame
+ await physics_frame
+ for i in range(2):
+  Input.action_press("interact")
+  await physics_frame
+  await process_frame
+  Input.action_release("interact")
+  await physics_frame
+ if not check(scene.services.used.has("recycle") and scene.run_state.cards.damage==1 and scene.run_state.credits==before_recycle+22 and is_equal_approx(scene.stats.damage,1.15),"Two E recycle removes stats once"):
+  return
+ await go(scene,8,Vector3(-4.5,0.1,0.1))
  scene.player.pitch=-0.25
  scene.player.camera.rotation.x=-0.25
  await physics_frame
