@@ -33,7 +33,7 @@ jobs:
           set -o pipefail
           mkdir -p captures
           command -v xvfb-run || (sudo apt-get update && sudo apt-get install -y xvfb xauth)
-          timeout 90 xvfb-run -a Godot_v4.3-stable_linux.x86_64 --path . --audio-driver Dummy --rendering-method gl_compatibility --script res://tests/smoke_test.gd 2>&1 | tee /tmp/scene.log
+          timeout 180 xvfb-run -a Godot_v4.3-stable_linux.x86_64 --path . --audio-driver Dummy --rendering-method gl_compatibility --script res://tests/smoke_test.gd 2>&1 | tee /tmp/scene.log
           if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' /tmp/scene.log; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()

@@ -11,8 +11,10 @@ var run: Run
 var rng := RandomNumberGenerator.new()
 var offers: Array[Dictionary] = []
 var revision: int = 0
-func _init(state: Run, seed_value: int) -> void:
+var namespace_id: int=1
+func _init(state: Run, seed_value: int, shop_namespace: int=1) -> void:
  run = state
+ namespace_id=shop_namespace
  rng.seed = seed_value
  generate()
 func card_pick() -> String:
@@ -60,7 +62,7 @@ func buy(index: int, expected_revision: int) -> bool:
  if offer.sold or offer.kind == "empty" or run.credits < price:
   return false
  if offer.kind == "weapon":
-  if not run.buy_blueprint("%d:%d" % [revision,index],offer.id,price):
+  if not run.buy_blueprint("%d:%d:%d" % [namespace_id,revision,index],offer.id,price):
    return false
  elif offer.kind == "card":
   if not CARDS.has(offer.id):

@@ -25,7 +25,7 @@ func _init(value: int) -> void:
  add_room(Vector2i(1,-2),"supply",2)
 func add_room(cell: Vector2i,kind: String,parent: int) -> void:
  var id := rooms.size()
- rooms.append({"cell":cell,"kind":kind})
+ rooms.append({"cell":cell,"kind":kind,"variant":rng.randi_range(0,2)})
  if parent>=0:
   links.append(Vector2i(parent,id))
 func free_neighbors(cell: Vector2i) -> Array[Vector2i]:

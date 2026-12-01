@@ -33,5 +33,12 @@ func _initialize() -> void:
  for stage in Progression.STAGES:
   for id in stage:
    check(Weapon.DATA.has(id),"catalog missing "+id)
+ var shared := Run.new()
+ shared.credits=500
+ shared.allowed.append("compact_smg")
+ var first := Shop.new(shared,42,1)
+ check(first.buy(0,0),"first sector blueprint")
+ var second := Shop.new(shared,42,2)
+ check(second.buy(0,0) and shared.weapon=="p9","cross-sector purchase must not collide")
  print("Shop failures: ",failures)
  quit(1 if failures else 0)

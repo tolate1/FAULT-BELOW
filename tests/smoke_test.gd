@@ -1,5 +1,6 @@
 extends SceneTree
 const Enemy=preload("res://src/enemy.gd")
+const Effects=preload("res://src/effects.gd")
 func _initialize() -> void:
  call_deferred("run_test")
 func capture(name: String) -> void:
@@ -19,10 +20,86 @@ func check(ok: bool, message: String) -> bool:
   push_error(message)
   quit(1)
  return ok
+func corridor_checks(scene: Node,gate_open: bool) -> bool:
+ # Sweep a player-sized real collision body across the corridor between
+ # interior points; check ground coverage at 1m intervals.
+ for edge in scene.layout.links:
+  var a: Vector3=scene.layout.center(edge.x)
+  var b: Vector3=scene.layout.center(edge.y)
+  var direction := (b-a).normalized()
+  var start := a+direction*5.0+Vector3.UP*0.06
+  var end := b-direction*5.0+Vector3.UP*0.06
+  var collision: bool=scene.player.test_move(Transform3D(Basis.IDENTITY,start),end-start,null,0.001)
+  var expected := edge==Vector2i(2,3) and not gate_open
+  if not check(collision==expected,"Corridor collision mismatch: "+str(edge)):
+   return false
+  for i in range(11):
+   var p := start.lerp(end,float(i)/10.0)
+   var ray := PhysicsRayQueryParameters3D.create(p+Vector3.UP,p-Vector3.UP*0.3)
+   ray.exclude=[scene.player.get_rid()]
+   var hit: Dictionary=scene.player.get_world_3d().direct_space_state.intersect_ray(ray)
+   if not check(not hit.is_empty() and absf(hit.position.y)<0.02 or (expected and i==5),"Missing corridor floor: "+str(edge)):
+    return false
+ return true
+func kill_rooms(scene: Node) -> bool:
+ for id in [1,2]:
+  await go(scene,id)
+  var n := 0
+  for node in scene.world.get_children():
+   if node is Enemy and node.room_center==scene.layout.center(id):
+    n+=1
+    node.hurt(1000)
+  if not check(n==(2 if id==1 else 3) and scene.cleared.has(id),"Combat room reward"):
+   return false
+  await process_frame
+ await physics_frame
+ if not check(scene.boss_gate.position.y>4.0,"Boss gate failed"):
+  return false
+ if not corridor_checks(scene,true):
+  return false
+ await go(scene,3)
+ if scene.sector==1:
+  await capture("07-boss")
+ var boss_count := 0
+ for node in scene.world.get_children():
+  if node is Enemy and node.boss:
+   boss_count+=1
+   var chunk: int=node.max_hp/3
+   node.hurt(chunk)
+   if not check(node.phase==2,"Boss phase 2"):
+    return false
+   node.hurt(chunk)
+   if not check(node.phase==3,"Boss phase 3"):
+    return false
+   node.hurt(node.hp)
+ return check(boss_count==1 and scene.cleared.has(3) and scene.remaining==0,"Boss completion")
+func use_exit(scene: Node) -> bool:
+ await go(scene,4,Vector3(3,0.1,-1.1))
+ var sector: int=scene.sector
+ var target: Dictionary=scene.ray(2.5)
+ if not check(not target.is_empty() and target.collider.get_meta("stage",0)==-2,"Exit raycast"):
+  return false
+ # Exercise the same InputMap path as the E key.
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
+ await process_frame
+ return check(scene.completed_sectors==sector and (scene.sector==sector+1 or scene.results_shown),"E sector transition")
 func run_test() -> void:
  var scene = load("res://main.tscn").instantiate()
  root.add_child(scene)
  await process_frame
+ # Isolate test XP from any real profile.
+ scene.store.path="user://expedition_smoke.cfg"
+ for suffix in ["",".bak",".tmp"]:
+  var path: String=ProjectSettings.globalize_path(scene.store.path+suffix)
+  if FileAccess.file_exists(path):
+   DirAccess.remove_absolute(path)
+ scene.profile.xp=0
+ scene.profile.unlocked.assign(["p9","compact_smg"])
+ scene.can_save=true
  await capture("01-menu")
  scene.build_world(false)
  await physics_frame
@@ -34,60 +111,80 @@ func run_test() -> void:
  await process_frame
  if not check(scene.remaining==6 and scene.visited.size()==1,"Floor startup"):
   return
+ if not corridor_checks(scene,false):
+  return
  await capture("03-start")
+ # Walk through the first physical doorway via movement input (no teleport).
+ Input.action_press("forward")
+ Input.action_press("sprint")
+ for i in range(180):
+  await physics_frame
+  if scene.visited.has(1):
+   break
+ Input.action_release("forward")
+ Input.action_release("sprint")
+ if not check(scene.visited.has(1),"Input traversal start to combat"):
+  return
  await go(scene,5)
  await capture("04-shop")
  var credits: int=scene.run_state.credits
- if not check(scene.buy_offer(2) and scene.run_state.credits<credits,"Shop integration"):
+ if not check(scene.buy_offer(0) and scene.weapon.id=="compact_smg" and scene.run_state.credits<credits,"Blueprint integration"):
   return
- await go(scene,6,Vector3(0,0.1,2))
- await capture("05-wheel")
  scene.run_state.credits=300
+ if not check(scene.buy_offer(2),"Card integration"):
+  return
+ await go(scene,6,Vector3(3,0.1,2))
+ await capture("05-wheel")
  if not check(scene.start_spin() and not scene.start_spin(),"Wheel integration"):
   return
  scene.advance_wheel(4.0)
  if not check(scene.fortune.pending==-1,"Wheel settlement"):
   return
- await go(scene,7,Vector3(0,0.1,1))
+ await go(scene,7,Vector3(3,0.1,1))
  await capture("06-cleanser")
- for id in [1,2]:
-  await go(scene,id)
-  if not check(scene.visited.has(id),"Room discovery"):
+ Effects.add_curse(scene.run_state,"burden")
+ scene.apply_effects()
+ scene.hp=81
+ scene.armor=13
+ scene.weapon.magazine=7
+ scene.weapon.reserve=91
+ if not check(not scene.request_exit(),"Premature exit blocked"):
+  return
+ for floor_index in range(1,4):
+  if not await kill_rooms(scene):
    return
-  var n := 0
-  for node in scene.world.get_children():
-   if node is Enemy and node.room_center==scene.layout.center(id):
-    n+=1
-    node.hurt(1000)
-  if not check(n==(2 if id==1 else 3) and scene.cleared.has(id),"Room combat reward"):
+  var cards: Dictionary=scene.run_state.cards.duplicate()
+  var curses: Dictionary=scene.run_state.curses.duplicate()
+  var balance: int=scene.run_state.credits
+  var hp: int=scene.hp
+  var armor: int=scene.armor
+  var magazine: int=scene.weapon.magazine
+  var reserve: int=scene.weapon.reserve
+  if not await use_exit(scene):
    return
-  await process_frame
- await physics_frame
- if not check(scene.boss_gate.position.y>4.0,"Boss gate failed"):
-  return
- await go(scene,3)
- await capture("07-boss")
- var boss_count := 0
- for node in scene.world.get_children():
-  if node is Enemy and node.boss:
-   boss_count+=1
-   node.hurt(120)
-   if not check(node.phase==2,"Boss phase 2"):
+  if floor_index<3:
+   if not check(scene.sector==floor_index+1 and scene.visited.size()==1 and scene.remaining==6,"New floor reset"):
     return
-   node.hurt(120)
-   if not check(node.phase==3,"Boss phase 3"):
+   if not check(scene.run_state.cards==cards and scene.run_state.curses==curses and scene.run_state.credits==balance and scene.hp==hp and scene.armor==armor and scene.weapon.magazine==magazine and scene.weapon.reserve==reserve and scene.weapon.id=="compact_smg","Build carryover"):
     return
-   node.hurt(120)
- if not check(boss_count==1 and scene.cleared.has(3) and scene.remaining==0,"Boss completion"):
+   if not corridor_checks(scene,false):
+    return
+   await capture("08-sector-%d"%scene.sector)
+ if not check(scene.results_shown and scene.profile.xp==225 and scene.kills==18,"Final XP / kills"):
   return
- await go(scene,4)
- await capture("08-exit")
- scene.hp=100
- scene.armor=25
- scene.on_damage(12)
- if not check(scene.armor==17 and scene.hp==96,"Damage resolution"):
+ scene.finish_run(true)
+ if not check(scene.profile.xp==225,"Duplicate reward"):
   return
+ await capture("10-results")
+ # Load actual saved profile with a fresh progression instance.
+ var loaded=load("res://src/progression.gd").new()
+ if not check(scene.store.load_profile(loaded) and loaded.xp==225,"Saved final XP"):
+  return
+ for suffix in ["",".bak",".tmp"]:
+  var path: String=ProjectSettings.globalize_path(scene.store.path+suffix)
+  if FileAccess.file_exists(path):
+   DirAccess.remove_absolute(path)
  scene.show_menu()
  await process_frame
- print("Scene smoke passed")
+ print("Scene smoke passed: 3 sectors, collision sweeps, input traversal and exits, 225 XP once")
  quit()

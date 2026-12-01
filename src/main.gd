@@ -12,6 +12,12 @@ const Fortune = preload("res://src/fortune.gd")
 const Wheel = preload("res://src/wheel.gd")
 const Layout = preload("res://src/floor_layout.gd")
 const FloorMap = preload("res://src/floor_map.gd")
+const SECTORS := 3
+const SECTOR_NAMES = ["Research complex","Maintenance tunnels","Dead zone"]
+var sector: int=0
+var completed_sectors: int=0
+var run_seed: int=0
+var results_shown: bool=false
 var layout: Layout
 var floor_map: FloorMap
 var visited: Dictionary={}
@@ -110,7 +116,7 @@ func show_menu() -> void:
  Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
  var panel := make_ui()
  var title := Label.new()
- title.text = "FAULT BELOW | World 0.1.4"
+ title.text = "FAULT BELOW | Expedition 0.1.5"
  title.add_theme_font_size_override("font_size",32)
  panel.add_child(title)
  var info := Label.new()
@@ -149,17 +155,30 @@ func station(pos: Vector3,title: String,stage: int) -> void:
  label.pixel_size = 0.008
  body.add_child(label)
  stations.append(body)
-func build_world(run: bool, requested_seed: int = -1) -> void:
+func build_world(run: bool, requested_seed: int = -1, continuing: bool=false) -> void:
+ var keep := run and continuing and in_run and ended and run_state!=null and sector<SECTORS and completed_sectors==sector
+ if continuing and not keep:
+  return
+ var previous_run: Run=run_state if keep else null
  clear_scene()
- in_run = run
- ended = false
- status = ""
- elapsed = 0.0
- kills = 0
- remaining = 0
- hp = 100
- armor = 25
- weapon = Weapon.new()
+ in_run=run
+ ended=false
+ results_shown=false
+ status=""
+ remaining=0
+ hit_timer=0.0
+ if keep:
+  sector+=1
+  run_state=previous_run
+ else:
+  sector=1 if run else 0
+  completed_sectors=0
+  run_seed=(randi() if requested_seed<0 else requested_seed) if run else 0
+  elapsed=0.0
+  kills=0
+  hp=100
+  armor=25
+  weapon=Weapon.new()
  world = Node3D.new()
  add_child(world)
  var env := WorldEnvironment.new()
@@ -180,14 +199,15 @@ func build_world(run: bool, requested_seed: int = -1) -> void:
  world.add_child(player)
  player.position=Vector3(0,0.1,3)
  if run:
-  run_state=Run.new()
-  run_state.allowed.assign(profile.unlocked)
-  run_state.credits=100
-  var seed_value := randi() if requested_seed<0 else requested_seed
+  if not keep:
+   run_state=Run.new()
+   run_state.allowed.assign(profile.unlocked)
+   run_state.credits=100
+  var seed_value := run_seed+(sector-1)*100003
   shot_rng.seed=seed_value
   layout=Layout.new(seed_value)
   build_floor()
-  shop=Shop.new(run_state,seed_value)
+  shop=Shop.new(run_state,seed_value,sector)
   var shop_center := layout.center(5)
   for i in range(4):
    var pedestal := Pedestal.new()
@@ -196,24 +216,26 @@ func build_world(run: bool, requested_seed: int = -1) -> void:
    pedestal.set_meta("stage",-10-i)
    stations.append(pedestal)
    pedestals.append(pedestal)
-  station(shop_center+Vector3(0,0.7,4.0),"Reroll",-3)
+  station(shop_center+Vector3(4,0.7,4.0),"Reroll",-3)
   refresh_shop()
   fortune=Fortune.new(run_state,seed_value+103)
   wheel=Wheel.new()
   world.add_child(wheel)
-  wheel.position=layout.center(6)+Vector3(0,0,-3.0)
+  wheel.position=layout.center(6)+Vector3(3,0,-3.0)
   wheel.set_meta("stage",-4)
   stations.append(wheel)
   wheel.rebuild(fortune)
   wheel.update(fortune)
-  station(layout.center(7)+Vector3(0,0.7,-3.0),"Cleanser",-5)
-  station(layout.center(8)+Vector3(0,0.7,-3.0),"Supply cache",-6)
-  station(layout.center(4)+Vector3(0,0.7,-3.0),"Evacuation",-2)
+  station(layout.center(7)+Vector3(3,0.7,-3.0),"Cleanser",-5)
+  station(layout.center(8)+Vector3(3,0.7,-3.0),"Supply cache",-6)
+  station(layout.center(4)+Vector3(3,0.7,-3.0),"Next sector" if sector<SECTORS else "Evacuation",-2)
   cleanse_index=0
   room_enemies={1:2,2:3,3:1}
   remaining=6
   visited[0]=true
   current_room=0
+  apply_effects()
+  status="Sector %d / %d: %s" % [sector,SECTORS,SECTOR_NAMES[sector-1]]
  else:
   box_at(Vector3(0,-0.25,0),Vector3(24,0.5,24),grey)
   box_at(Vector3(0,2,-12),Vector3(24,4,0.5),grey)
@@ -276,7 +298,23 @@ func build_floor() -> void:
    color=Color(0.28,0.43,0.38)
   elif kind=="boss":
    color=Color(0.44,0.31,0.31)
+  color=color.lerp([Color(0.35,0.40,0.39),Color(0.44,0.36,0.28),Color(0.35,0.31,0.43)][sector-1],0.3)
   box_at(center+Vector3(0,-0.25,0),Vector3(14.4,0.5,14.4),color)
+  box_at(center+Vector3.UP*4.15,Vector3(14.4,0.3,14.4),Color(0.26,0.30,0.30))
+  var lamp := OmniLight3D.new()
+  lamp.omni_range=13.0
+  lamp.light_energy=1.1
+  lamp.light_color=[Color(0.89,0.95,1.0),Color(1.0,0.82,0.62),Color(0.83,0.79,1.0)][sector-1]
+  world.add_child(lamp)
+  lamp.position=center+Vector3.UP*3.5
+  if kind=="combat":
+   # Keep both central axes clear for every possible doorway and spawn.
+   var variant: int=layout.rooms[i].variant
+   var corners := [Vector3(-4.8,0.65,-4.8),Vector3(4.8,0.65,4.8)] if variant==0 else [Vector3(-4.8,0.65,4.8),Vector3(4.8,0.65,-4.8)]
+   for corner in corners:
+    box_at(center+corner,Vector3(1.5,1.3,1.5),Color(0.28,0.32,0.34))
+   if variant==2:
+    box_at(center+Vector3(4.8,0.65,4.8),Vector3(1.5,1.3,1.5),Color(0.28,0.32,0.34))
   for dir in Layout.DIRS:
    wall(center,dir,layout.has_opening(i,dir))
   var label := Label3D.new()
@@ -293,6 +331,7 @@ func build_floor() -> void:
   var along_x := absf(first.x-second.x)>1.0
   var size := Vector3(6.4,0.5,3.8) if along_x else Vector3(3.8,0.5,6.4)
   box_at(middle+Vector3.DOWN*0.25,size,Color(0.33,0.38,0.37))
+  box_at(middle+Vector3.UP*4.15,Vector3(size.x,0.3,size.z),Color(0.26,0.30,0.30))
   var side := Vector3(0,0,1.9) if along_x else Vector3(1.9,0,0)
   var wall_size := Vector3(6.4,4,0.4) if along_x else Vector3(0.4,4,6.4)
   for sign_value in [-1,1]:
@@ -321,7 +360,10 @@ func discover_room() -> void:
   foe.room_center=center
   foe.boss=kind=="boss"
   if foe.boss:
-   foe.hp=360
+   foe.hp=360+120*(sector-1)
+   foe.boss_name=["WARDEN","OVERSEER","NULL GUARD"][sector-1]
+  else:
+   foe.hp=70+15*(sector-1)
   world.add_child(foe)
   foe.position=center+(Vector3(0,0.1,0) if foe.boss else offsets[i])
   foe.defeated.connect(on_kill.bind(id))
@@ -340,7 +382,7 @@ func ray(distance: float, spread: float = 0.0) -> Dictionary:
  query.exclude = [player.get_rid()]
  return player.get_world_3d().direct_space_state.intersect_ray(query)
 func on_kill(room_id: int) -> void:
- if ended:
+ if ended or not room_enemies.has(room_id) or int(room_enemies[room_id])<=0:
   return
  kills += 1
  run_state.credits += 15
@@ -353,9 +395,9 @@ func on_kill(room_id: int) -> void:
   if room_id!=3 and cleared.has(1) and cleared.has(2) and is_instance_valid(boss_gate):
    boss_gate.set_deferred("position",boss_gate.position+Vector3.UP*4.0)
   if room_id==3:
-   status="Warden defeated. Find evacuation."
+   status="Guardian defeated. Find sector exit."
  if remaining==0:
-  status="Sector cleared. Evacuate to earn 75 XP."
+  status="Sector cleared. Find exit."
 func on_damage(amount: int) -> void:
  if ended:
   return
@@ -365,7 +407,26 @@ func on_damage(amount: int) -> void:
  if hp == 0:
   ended = true
   call_deferred("finish_run",false)
+func request_exit() -> bool:
+ if not in_run or ended or remaining!=0 or not cleared.has(3):
+  return false
+ if fortune.pending>=0:
+  status="Wait for wheel to settle before leaving"
+  return false
+ if completed_sectors>=sector:
+  return false
+ completed_sectors=sector
+ ended=true
+ if sector<SECTORS:
+  call_deferred("build_world",true,-1,true)
+ else:
+  call_deferred("finish_run",true)
+ return true
 func finish_run(won: bool) -> void:
+ if results_shown or not in_run:
+  return
+ results_shown=true
+ won=won and completed_sectors==SECTORS
  ended = true
  player.active = false
  world.process_mode = Node.PROCESS_MODE_DISABLED
@@ -375,14 +436,15 @@ func finish_run(won: bool) -> void:
  var panel := make_ui()
  var result := Label.new()
  var reward := 0
- if won and can_save:
-  profile.xp += 75
+ var earned := 25*completed_sectors+(150 if won else 0)
+ if earned>0 and can_save:
+  profile.xp+=earned
   if store.save_profile(profile):
-   reward = 75
+   reward=earned
   else:
-   profile.xp -= 75
- result.text = ("%s\nKills: %d | Time: %.1f s\nSaved XP: +%d" % ["Expedition cleared" if won else "Expedition failed",kills,elapsed,reward])
- if won and reward == 0:
+   profile.xp-=earned
+ result.text="%s\nSectors: %d/%d | Kills: %d | Time: %.1f s\nSaved XP: +%d" % ["Expedition cleared" if won else "Expedition failed",completed_sectors,SECTORS,kills,elapsed,reward]
+ if earned>0 and reward==0:
   result.text += "\nProfile write failed or disabled; XP not saved."
  panel.add_child(result)
  button(panel,"Return to hub",func(): build_world(false))
@@ -485,7 +547,7 @@ func _physics_process(delta: float) -> void:
   heading.text += " | Curses %d | Damage x%.2f" % [Effects.total_curses(run_state),Effects.damage(run_state)]
   if weapon.reload_left > 0:
    heading.text += " | Reloading"
-  heading.text+="\nSector 01 | Seed %d | %s" % [layout.seed_value,"Evacuate" if cleared.has(3) else ("Defeat Warden" if cleared.has(1) and cleared.has(2) else "Clear two combat rooms")]
+  heading.text+="\nSector %d/%d | Seed %d | %s" % [sector,SECTORS,run_seed,"Find exit" if cleared.has(3) else ("Defeat guardian" if cleared.has(1) and cleared.has(2) else "Clear two combat rooms")]
  else:
   heading.text = "HUB | XP %d | Blueprints %d" % [profile.xp,profile.unlocked.size()]
  prompt.text = "WASD / Space / Shift / E / Esc" + (" / LMB / R" if in_run else "") + "\n" + status
@@ -533,13 +595,12 @@ func _physics_process(delta: float) -> void:
  elif stage == -1:
   prompt.text += "\nE: Start expedition"
  else:
-  prompt.text += "\nE: Evacuate" if remaining == 0 else "\nEliminate remaining enemies"
+  prompt.text += ("\nE: Next sector" if sector<SECTORS else "\nE: Evacuate") if remaining == 0 else "\nEliminate remaining enemies"
  if Input.is_action_just_pressed("interact"):
   if stage == -1:
    call_deferred("build_world",true)
-  elif stage == -2 and remaining == 0 and cleared.has(3):
-   ended = true
-   call_deferred("finish_run",true)
+  elif stage == -2:
+   request_exit()
   elif stage <= -10:
    buy_offer(-10-stage)
   elif stage == -3:

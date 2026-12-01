@@ -3,6 +3,8 @@ signal defeated
 signal strike(amount: int)
 var hp: int = 70
 var boss: bool=false
+var boss_name: String="WARDEN"
+var max_hp: int=70
 var room_center: Vector3=Vector3.ZERO
 var confined: bool=false
 var phase: int=1
@@ -14,6 +16,7 @@ var dead: bool = false
 var mesh: MeshInstance3D
 var label: Label3D
 func _ready() -> void:
+ max_hp=hp
  var collider := CollisionShape3D.new()
  var shape := CapsuleShape3D.new()
  shape.radius = 0.65 if boss else 0.4
@@ -38,8 +41,8 @@ func _ready() -> void:
  update_label()
 func update_label() -> void:
  if boss:
-  phase=3 if hp<=126 else (2 if hp<=252 else 1)
-  label.text="WARDEN | Phase %d | %d HP" % [phase,hp]
+  phase=3 if hp<=max_hp*0.35 else (2 if hp<=max_hp*0.70 else 1)
+  label.text="%s | Phase %d | %d HP" % [boss_name,phase,hp]
  else:
   label.text=str(hp)
 func paint(color: Color) -> void:
