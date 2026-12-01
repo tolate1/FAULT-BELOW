@@ -303,7 +303,7 @@ func show_menu() -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="Field support 0.4.4a / GRAYBOX"
+ version.text="Field systems 0.4.4b / GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  var info := Label.new()
@@ -1878,7 +1878,7 @@ func refresh_stock(model: Shop,stands: Array) -> void:
    if revealed:
     tier=int(Catalog.DATA[offer.id][3])
     title="%s / REVEALED\n%d CR"%[Catalog.DATA[offer.id][0],Effects.price(run_state,int(offer.price))]
-  var kind: String="empty" if offer.sold else (("card" if revealed else "unknown") if offer.kind=="mystery" else offer.kind)
+  var kind: String="empty" if offer.sold else (("card" if revealed else "unknown") if offer.kind=="mystery" else (str(offer.id) if offer.kind=="device" else offer.kind))
   stands[i].present(title,kind,tier)
 func build_exploration(id: int) -> void:
  exploration=Exploration.new(id,geometry_version>=5)
@@ -2394,7 +2394,13 @@ func activate_ability() -> bool:
 func deploy_portable() -> bool:
  if not in_run or ended or run_state.portable_charges<=0 or not run_state.portable_unlocked or not Devices.allowed(run_state.portable_id,run_state.portable_tier):
   return false
- var pos:=player.global_position-player.global_transform.basis.z*1.2
+ var device_id: String=run_state.portable_id
+ var barrier:=device_id=="portable_barrier"
+ var forward: Vector3=-player.global_transform.basis.z
+ var yaw:=roundf(player.rotation.y/(PI*0.5))*(PI*0.5)
+ if barrier:
+  forward=-Basis(Vector3.UP,yaw).z
+ var pos:=player.global_position+forward*(Devices.BARRIER_DISTANCE if barrier else 1.2)
  var room:=layout.room_at(pos)
  var active_combat: bool=(room in [1,2,3] and visited.has(room) and not cleared.has(room)) or (world_events.has(room) and world_events[room].state=="active" and world_events[room].kind in ["defense","hunt"])
  if not active_combat or layout.room_at(player.global_position)!=room:
@@ -2406,17 +2412,50 @@ func deploy_portable() -> bool:
   status="Device placement blocked"
   return false
  var clearance:=PhysicsShapeQueryParameters3D.new()
- var shape:=SphereShape3D.new()
- shape.radius=0.32
- clearance.shape=shape
- clearance.transform=Transform3D(Basis.IDENTITY,pos+Vector3.UP*0.35)
- clearance.exclude=[player.get_rid()]
+ var footprint:=Rect2()
+ var nav: Navigation=null
+ if barrier:
+  # Only arenas with explicit navigation; no door or optional event terminal blockage.
+  if not navigation_rooms.has(room) or not player.is_on_floor():
+   status="Barrier needs grounded arena placement"
+   return false
+  var half: Vector2=layout.module(room).half
+  var local: Vector3=pos-layout.center(room)
+  if absf(local.x)>half.x-Devices.BARRIER_WALL_MARGIN or absf(local.z)>half.y-Devices.BARRIER_WALL_MARGIN:
+   status="Keep barrier away from doorways"
+   return false
+  var floor_query:=PhysicsRayQueryParameters3D.create(pos+Vector3.UP*0.25,pos-Vector3.UP*0.65)
+  floor_query.exclude=[player.get_rid()]
+  var floor_hit:=player.get_world_3d().direct_space_state.intersect_ray(floor_query)
+  if floor_hit.is_empty() or not floor_hit.collider is StaticBody3D or floor_hit.normal.y<0.9 or absf(floor_hit.position.y-layout.center(room).y)>0.05:
+   status="Barrier requires level arena floor"
+   return false
+  pos.y=float(floor_hit.position.y)+0.02
+  var box:=BoxShape3D.new()
+  box.size=Devices.BARRIER_SIZE+Vector3(0.10,0.0,0.10)
+  clearance.shape=box
+  clearance.transform=Transform3D(Basis(Vector3.UP,yaw),pos+Vector3.UP*(Devices.BARRIER_SIZE.y*0.5))
+  var extent:=Vector2(Devices.BARRIER_SIZE.x,Devices.BARRIER_SIZE.z) if absf(forward.z)>0.5 else Vector2(Devices.BARRIER_SIZE.z,Devices.BARRIER_SIZE.x)
+  footprint=Rect2(Vector2(local.x,local.z)-extent*0.5,extent)
+  nav=navigation_rooms[room]
+ else:
+  var shape:=SphereShape3D.new()
+  shape.radius=0.32
+  clearance.shape=shape
+  clearance.transform=Transform3D(Basis.IDENTITY,pos+Vector3.UP*0.35)
+  clearance.exclude=[player.get_rid()]
  if not player.get_world_3d().direct_space_state.intersect_shape(clearance,1).is_empty():
   status="Device footprint blocked"
   return false
- var device_id: String=run_state.portable_id
  var d: Array=Devices.spec(device_id)
  var device:=Device.new()
+ if barrier:
+  if not nav.add_temporary(device.get_instance_id(),footprint):
+   device.free()
+   status="Barrier would obstruct navigation"
+   return false
+  device.navigation=nav
+  device.rotation.y=yaw
  device.kind=device_id
  device.owner_body=player
  device.technology=float(stats.technology)

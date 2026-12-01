@@ -4,6 +4,7 @@ extends RefCounted
 const HALF:=6
 const DIRS=[Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1)]
 var blocked: Dictionary={}
+var temporary: Dictionary={}
 var center: Vector3
 var bounds: Vector2i=Vector2i(HALF,HALF)
 func _init(origin: Vector3,obstacles: Array=[],room_half: Vector2=Vector2(7,7)) -> void:
@@ -18,7 +19,45 @@ func _init(origin: Vector3,obstacles: Array=[],room_half: Vector2=Vector2(7,7)) 
      blocked[cell]=true
      break
 func valid(cell: Vector2i) -> bool:
- return absi(cell.x)<=bounds.x and absi(cell.y)<=bounds.y and not blocked.has(cell)
+ if absi(cell.x)>bounds.x or absi(cell.y)>bounds.y or blocked.has(cell): return false
+ for cells in temporary.values():
+  if cells.has(cell): return false
+ return true
+# Reject a cover placement that divides the currently walkable grid.
+func add_temporary(id: int,rect: Rect2) -> bool:
+ if temporary.has(id): return false
+ var cells: Dictionary={}
+ var expanded:=rect.grow(0.78)
+ for x in range(-bounds.x,bounds.x+1):
+  for z in range(-bounds.y,bounds.y+1):
+   var cell:=Vector2i(x,z)
+   if expanded.has_point(Vector2(x,z)): cells[cell]=true
+ temporary[id]=cells
+ var open_cells: Array[Vector2i]=[]
+ for x in range(-bounds.x,bounds.x+1):
+  for z in range(-bounds.y,bounds.y+1):
+   var cell:=Vector2i(x,z)
+   if valid(cell): open_cells.append(cell)
+ if open_cells.is_empty():
+  temporary.erase(id)
+  return false
+ var frontier: Array[Vector2i]=[open_cells[0]]
+ var seen: Dictionary={open_cells[0]:true}
+ var cursor:=0
+ while cursor<frontier.size():
+  var cell:=frontier[cursor]
+  cursor+=1
+  for direction in DIRS:
+   var next: Vector2i=cell+direction
+   if valid(next) and not seen.has(next):
+    seen[next]=true
+    frontier.append(next)
+ if seen.size()!=open_cells.size():
+  temporary.erase(id)
+  return false
+ return true
+func remove_temporary(id: int) -> void:
+ temporary.erase(id)
 func nearest(pos: Vector3) -> Vector2i:
  var local:=pos-center
  var cell:=Vector2i(clampi(roundi(local.x),-bounds.x,bounds.x),clampi(roundi(local.z),-bounds.y,bounds.y))

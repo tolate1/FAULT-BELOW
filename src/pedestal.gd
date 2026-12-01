@@ -57,7 +57,7 @@ func rebuild_detail(kind: String) -> void:
  for child in detail.get_children():
   detail.remove_child(child)
   child.queue_free()
- plate.visible=kind not in ["device","medical","bundle"]
+ plate.visible=kind not in ["device","medical","bundle"] and not kind.begins_with("portable_")
  var dark:=Color(0.13,0.22,0.24)
  var light:=Color(0.79,0.87,0.84)
  match kind:
@@ -77,11 +77,23 @@ func rebuild_detail(kind: String) -> void:
     part(Vector3(0.11,0.048,0.012),Vector3(0.035,-0.02,z),light)
     part(Vector3(0.048,0.10,0.012),Vector3(0,-0.08,z),light)
     part(Vector3(0.05,0.05,0.012),Vector3(0,-0.21,z),light)
-  "device":
+  "device","portable_turret":
    part(Vector3(0.57,0.10,0.45),Vector3(0,-0.28,0),dark)
    part(Vector3(0.19,0.30,0.19),Vector3(0,-0.10,0),Color(0.28,0.49,0.50))
    part(Vector3(0.34,0.24,0.34),Vector3(0,0.12,0),Color(0.25,0.68,0.66))
    part(Vector3(0.10,0.10,0.40),Vector3(0,0.12,-0.30),dark)
+  "portable_barrier":
+   part(Vector3(0.67,0.53,0.09),Vector3(0,0.04,0),Color(0.18,0.47,0.57))
+   for side in [-1,1]:
+    part(Vector3(0.06,0.57,0.13),Vector3(side*0.30,0.04,0),dark)
+  "portable_scanner","portable_medic","portable_emp":
+   var tint:=Color(0.24,0.8,0.64) if kind=="portable_scanner" else (Color(0.55,0.31,0.82) if kind=="portable_emp" else light)
+   part(Vector3(0.48,0.10,0.48),Vector3(0,-0.23,0),dark)
+   part(Vector3(0.29,0.40,0.29),Vector3.ZERO,tint)
+   part(Vector3(0.47,0.10,0.18),Vector3(0,0.24,0),tint)
+   if kind=="portable_medic":
+    part(Vector3(0.20,0.055,0.02),Vector3(0,0,0.155),Color(0.65,0.15,0.16))
+    part(Vector3(0.055,0.20,0.02),Vector3(0,0,0.155),Color(0.65,0.15,0.16))
   "medical","bundle":
    var color:=Color(0.73,0.81,0.70) if kind=="medical" else Color(0.58,0.46,0.26)
    part(Vector3(0.55,0.42,0.28),Vector3.ZERO,color)
