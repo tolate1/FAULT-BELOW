@@ -50,7 +50,7 @@ func hurt(amount: int) -> bool:
  if dead or amount <= 0:
   return false
  hp = maxi(0,hp-amount)
- label.text = str(hp)
+ update_label()
  if hp == 0:
   dead = true
   defeated.emit()
