@@ -27,6 +27,14 @@ func run_test() -> void:
   quit(1)
   return
  await capture("03-combat")
+ var starting_credits: int = scene.run_state.credits
+ if not scene.buy_offer(2) or scene.run_state.credits >= starting_credits:
+  push_error("Physical shop integration failed")
+  quit(1)
+  return
+ scene.player.rotation.y = PI
+ await process_frame
+ await capture("04-shop")
  scene.on_damage(12)
  if scene.armor != 17 or scene.hp != 96:
   push_error("Damage resolution failed")

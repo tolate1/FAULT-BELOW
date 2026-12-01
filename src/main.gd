@@ -4,6 +4,13 @@ const Progression = preload("res://src/progression.gd")
 const Store = preload("res://src/profile_store.gd")
 const Weapon = preload("res://src/weapon.gd")
 const Enemy = preload("res://src/enemy.gd")
+const Run = preload("res://src/run_state.gd")
+const Shop = preload("res://src/shop.gd")
+const Pedestal = preload("res://src/pedestal.gd")
+var run_state: Run
+var shop: Shop
+var pedestals: Array[Pedestal] = []
+var shot_rng := RandomNumberGenerator.new()
 var profile: Progression = Progression.new()
 var store: Store = Store.new()
 var can_save: bool = true
@@ -54,6 +61,9 @@ func clear_scene() -> void:
  heading = null
  stations.clear()
  gates.clear()
+ pedestals.clear()
+ shop = null
+ run_state = null
 func make_ui() -> VBoxContainer:
  ui = CanvasLayer.new()
  add_child(ui)
@@ -74,7 +84,7 @@ func show_menu() -> void:
  Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
  var panel := make_ui()
  var title := Label.new()
- title.text = "FAULT BELOW | Combat foundation 0.1.1"
+ title.text = "FAULT BELOW | Physical shop 0.1.2"
  title.add_theme_font_size_override("font_size",32)
  panel.add_child(title)
  var info := Label.new()
@@ -149,6 +159,21 @@ func build_world(run: bool) -> void:
  world.add_child(player)
  player.position = Vector3(0,0.1,3)
  if run:
+  run_state = Run.new()
+  run_state.allowed.assign(profile.unlocked)
+  run_state.credits = 100
+  var seed_value := randi()
+  shot_rng.seed = seed_value
+  shop = Shop.new(run_state,seed_value)
+  for i in range(4):
+   var pedestal := Pedestal.new()
+   world.add_child(pedestal)
+   pedestal.position = Vector3(-6.0+i*3.0,0,9.0)
+   pedestal.set_meta("stage",-10-i)
+   stations.append(pedestal)
+   pedestals.append(pedestal)
+  station(Vector3(7.5,0.7,9),"Reroll",-3)
+  refresh_shop()
   for pos in [Vector3(-5,0.1,-5),Vector3(0,0.1,-8),Vector3(5,0.1,-5)]:
    var foe := Enemy.new()
    foe.target = player
@@ -157,7 +182,7 @@ func build_world(run: bool) -> void:
    foe.defeated.connect(on_kill)
    foe.strike.connect(on_damage)
    remaining += 1
-  station(Vector3(0,0.7,9),"Evacuation",-2)
+  station(Vector3(9,0.7,-8),"Evacuation",-2)
  else:
   for i in range(4):
    var x := -7.5+i*5.0
@@ -186,16 +211,20 @@ func update_gate(i: int) -> void:
  var gate: StaticBody3D = gates[i]
  # Lift the door; the same collision follows the visible geometry.
  gate.position.y = 4.5 if profile.available(i) else 1.5
-func ray(distance: float) -> Dictionary:
+func ray(distance: float, spread: float = 0.0) -> Dictionary:
  var cam: Camera3D = player.camera
  var origin := cam.global_position
- var query := PhysicsRayQueryParameters3D.create(origin,origin-cam.global_transform.basis.z*distance)
+ var direction := -cam.global_transform.basis.z
+ if spread > 0.0:
+  direction = (direction + cam.global_transform.basis.x*shot_rng.randf_range(-spread,spread) + cam.global_transform.basis.y*shot_rng.randf_range(-spread,spread)).normalized()
+ var query := PhysicsRayQueryParameters3D.create(origin,origin+direction*distance)
  query.exclude = [player.get_rid()]
  return player.get_world_3d().direct_space_state.intersect_ray(query)
 func on_kill() -> void:
  if ended:
   return
  kills += 1
+ run_state.credits += 15
  remaining -= 1
  if remaining == 0:
   status = "Sector cleared. Evacuate to earn 75 XP."
@@ -247,6 +276,22 @@ func research(stage: int) -> void:
  status = "Blueprint unlocked: "+profile.unlocked.back()
  for i in gates:
   update_gate(i)
+func refresh_shop() -> void:
+ for i in range(pedestals.size()):
+  var offer: Dictionary = shop.offers[i]
+  pedestals[i].present(shop.describe(i),"empty" if offer.sold else offer.kind)
+func buy_offer(index: int) -> bool:
+ if not in_run or ended or shop == null:
+  return false
+ if not shop.buy(index,shop.revision):
+  status = "Unavailable or insufficient credits"
+  return false
+ if weapon.id != run_state.weapon:
+  weapon.equip(run_state.weapon)
+ weapon.cadence_multiplier = shop.cadence_multiplier()
+ status = "Purchased"
+ refresh_shop()
+ return true
 func _physics_process(delta: float) -> void:
  if not is_instance_valid(player) or not player.active or ended:
   return
@@ -258,12 +303,15 @@ func _physics_process(delta: float) -> void:
   weapon.tick(delta)
   if Input.is_action_just_pressed("reload"):
    weapon.reload()
-  if Input.is_action_just_pressed("fire") and weapon.fire():
-   var hit := ray(80.0)
-   if not hit.is_empty() and hit.collider is Enemy:
-    hit.collider.hurt(Weapon.DAMAGE)
-    hit_timer = 0.15
-  heading.text = "HP %d | Armor %d | P9 %d / %d | Enemies %d" % [hp,armor,weapon.magazine,weapon.reserve,remaining]
+  var spec: Array = weapon.spec()
+  var wants_fire := Input.is_action_pressed("fire") if bool(spec[6]) else Input.is_action_just_pressed("fire")
+  if wants_fire and weapon.fire():
+   for pellet in range(int(spec[7])):
+    var hit := ray(80.0,float(spec[8]))
+    if not hit.is_empty() and hit.collider is Enemy:
+     if hit.collider.hurt(roundi(float(spec[1])*shop.damage_multiplier())):
+      hit_timer = 0.15
+  heading.text = "HP %d | Armor %d | %s %d / %d | CR %d | Enemies %d\nCards: %d damage / %d cadence / Luck +%d" % [hp,armor,spec[0],weapon.magazine,weapon.reserve,run_state.credits,remaining,int(run_state.cards.get("damage",0)),int(run_state.cards.get("cadence",0)),shop.luck()]
   if weapon.reload_left > 0:
    heading.text += " | Reloading"
  else:
@@ -281,6 +329,10 @@ func _physics_process(delta: float) -> void:
    prompt.text += "\nResearch complete"
   else:
    prompt.text += "\nE: %s — %d XP (%d/%d)" % [entries[index],Progression.COSTS[stage],index,entries.size()]
+ elif stage <= -10:
+  prompt.text += "\nE: " + shop.describe(-10-stage)
+ elif stage == -3:
+  prompt.text += "\nE: Reroll — %d CR" % shop.reroll_cost()
  elif stage == -1:
   prompt.text += "\nE: Start test expedition"
  else:
@@ -291,6 +343,14 @@ func _physics_process(delta: float) -> void:
   elif stage == -2 and remaining == 0:
    ended = true
    call_deferred("finish_run",true)
+  elif stage <= -10:
+   buy_offer(-10-stage)
+  elif stage == -3:
+   if shop.reroll():
+    refresh_shop()
+    status = "Shop refreshed"
+   else:
+    status = "Insufficient credits"
   elif stage >= 0:
    research(stage)
 func _unhandled_input(event: InputEvent) -> void:
