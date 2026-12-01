@@ -43,7 +43,8 @@ const DATA={
  "gambler":["Gambler","Adds one optional fortune room per copy in each subsequent sector (max 2)",100,2,2],
  "shopaholic":["Shopaholic","Adds one optional shop per copy in each subsequent sector (max 2)",100,2,2],
  "reroll_coupon":["Reroll coupon","-20% base reroll cost per copy, minimum 40% of base",75,1,3],
- "magnifier":["Magnifier","Reveal hidden shop cards and free card risks without paying for analysis",95,2,1]
+ "magnifier":["Magnifier","Reveal hidden shop cards, free card risks and sealed caches",95,2,1],
+ "hoarder":["Hoarder","Adds a bonus loot cache to each combat room in subsequent sectors",100,2,1]
 }
 # Starter deck includes meaningful weapon, economy and elemental builds.
 const STARTER=["damage","cadence","fortune","quick_hands","fortification","composite","med_supply","fire_rounds","cryo_rounds","conduction"]
@@ -52,11 +53,11 @@ const RESEARCH=[
  ["thermal_shock","overload","epicenter","tech"],
  ["extended_mag","precision","heavy_caliber","last_round","glass_heart","scavenger"],
  ["investor","contract","seeker","recycler","purifier","dark_deal"],
- ["reset","red_deck","synchrony","absorption","second_wind","fragility","adrenaline","reserve","replenish","gambler","shopaholic","reroll_coupon","magnifier"]
+ ["reset","red_deck","synchrony","absorption","second_wind","fragility","adrenaline","reserve","replenish","gambler","shopaholic","reroll_coupon","magnifier","hoarder"]
 ]
 const RESEARCH_NAMES=["Survival","Elements","Ballistics","Economy","Synergies"]
 const RESEARCH_COSTS=[25,35,45,55,65]
-const RESEARCH_TOTAL=33
+const RESEARCH_TOTAL=34
 const RARITIES=["Common","Uncommon","Rare","Epic","Legendary"]
 const WEIGHTS=[50.0,28.0,15.0,6.0,1.0]
 const SENSITIVITY=[0.0,0.25,1.0,1.5,2.0]

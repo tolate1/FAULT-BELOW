@@ -122,6 +122,8 @@ var hit_timer: float = 0.0
 var gates: Dictionary = {}
 var card_gates: Dictionary={}
 var bonus_caches: Dictionary={}
+var rule_caches: Dictionary={}
+var rule_cache_enabled: bool=false
 var extra_cache: Cache
 var starter_offer: String=""
 var starter_pedestal: Pedestal
@@ -174,6 +176,8 @@ func clear_scene() -> void:
  card_gate_tweens.clear()
  card_gates.clear()
  bonus_caches.clear()
+ rule_caches.clear()
+ rule_cache_enabled=false
  extra_cache=null
  starter_offer=""
  starter_pedestal=null
@@ -671,6 +675,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
    run_state.portable_unlocked=profile.grenade_level>=3
    run_state.credits=profile.starting_credits()
    run_state.events.publish("weapon_equipped",{"weapon":"p9"})
+  rule_cache_enabled=bool(restored.get("rule_cache_enabled",false)) if resuming else Catalog.count(run_state.cards,"hoarder")>0
   var seed_value := run_seed+(sector-1)*100003
   shot_rng.seed=seed_value
   card_events=CardEvents.new(seed_value+719)
@@ -845,6 +850,9 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   floor_map.visited=visited
   floor_map.cleared=cleared
   floor_map.current=current_room
+  floor_map.events=world_events
+  floor_map.player_position=player.position
+  floor_map.player_yaw=player.rotation.y
   ui.add_child(floor_map)
   floor_map.position=Vector2(get_viewport().get_visible_rect().size.x-190,16)
  Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -1164,6 +1172,15 @@ func spawn_cache(room_id: int,expected_sector: int) -> void:
   bonus.set_meta("stage",-7)
   bonus_caches[room_id]=bonus
   stations.append(bonus)
+ if rule_cache_enabled and room_id!=3:
+  var bonus:=Cache.new()
+  bonus.room_id=room_id
+  bonus.configure(Loot.generate(run_state,layout.seed_value+room_id*9109+19937),"%d:%d:hoarder"%[sector,room_id])
+  world.add_child(bonus)
+  bonus.position=layout.center(room_id)+Vector3(3,0,-3)
+  bonus.set_meta("stage",-7)
+  rule_caches[room_id]=bonus
+  stations.append(bonus)
 func claim_cache(cache: Cache) -> bool:
  if not in_run or ended or not is_instance_valid(cache) or not cache in stations or (cache!=extra_cache and not cleared.has(cache.room_id)):
   return false
@@ -1383,8 +1400,13 @@ func refresh_shop() -> void:
  for id in bonus_shops:
   refresh_stock(bonus_shops[id],bonus_pedestals[id])
  refresh_choice()
- for cache in caches.values():
-  cache.reveal_information(run_state)
+ for group in [caches,bonus_caches,rule_caches]:
+  for cache in group.values():
+   cache.reveal_information(run_state)
+ if is_instance_valid(extra_cache):
+  extra_cache.reveal_information(run_state)
+ for event in world_events.values():
+  event.reveal_information(run_state)
 func refresh_stock(model: Shop,stands: Array) -> void:
  model.reveal_information()
  for i in range(stands.size()):
@@ -1816,7 +1838,8 @@ func deploy_portable() -> bool:
   return false
  var pos:=player.global_position-player.global_transform.basis.z*1.2
  var room:=layout.room_at(pos)
- if room not in [1,2,3] or cleared.has(room) or layout.room_at(player.global_position)!=room:
+ var active_combat: bool=(room in [1,2,3] and visited.has(room) and not cleared.has(room)) or (world_events.has(room) and world_events[room].state=="active" and world_events[room].kind in ["defense","hunt"])
+ if not active_combat or layout.room_at(player.global_position)!=room:
   status="Deploy inside an active combat room"
   return false
  var query:=PhysicsRayQueryParameters3D.create(player.global_position+Vector3.UP*0.5,pos+Vector3.UP*0.5)
@@ -1986,6 +2009,8 @@ func _physics_process(delta: float) -> void:
   if Input.is_action_just_pressed("map"):
    floor_map.expanded=not floor_map.expanded
   floor_map.current=current_room
+  floor_map.player_position=player.global_position
+  floor_map.player_yaw=player.rotation.y
   floor_map.visible=Effects.count(run_state,"oblivion")==0
   floor_map.position=Vector2(get_viewport().get_visible_rect().size.x-(314 if floor_map.expanded else 190),16)
   floor_map.queue_redraw()

@@ -128,6 +128,7 @@ static func capture(scene: Node) -> Dictionary:
  var wheels: Dictionary={6:wheel_state(scene.fortune,scene.wheel)}
  var caches: Dictionary={}
  var bonuses: Dictionary={}
+ var rule_caches: Dictionary={}
  for id in scene.bonus_shops:
   shops[id]=stock(scene.bonus_shops[id])
  for id in scene.bonus_fortunes:
@@ -136,12 +137,14 @@ static func capture(scene: Node) -> Dictionary:
   caches[id]=cache_state(scene.caches[id])
  for id in scene.bonus_caches:
   bonuses[id]=cache_state(scene.bonus_caches[id])
+ for id in scene.rule_caches:
+  rule_caches[id]=cache_state(scene.rule_caches[id])
  var events: Dictionary={}
  for id in scene.world_events:
   events[id]=scene.world_events[id].snapshot()
  return {"events":events,"extra_shops":scene.layout.extra_shops,"extra_wheels":scene.layout.extra_wheels,
  "visited":scene.visited.duplicate(true),"cleared":scene.cleared.duplicate(true),"room":scene.layout.room_at(scene.player.global_position),"position":scene.player.global_position,"yaw":scene.player.rotation.y,"pitch":scene.player.pitch,
- "shops":shops,"wheels":wheels,"caches":caches,"bonus_caches":bonuses,"extra_cache":cache_state(scene.extra_cache) if is_instance_valid(scene.extra_cache) else {},
+ "shops":shops,"wheels":wheels,"caches":caches,"bonus_caches":bonuses,"rule_caches":rule_caches,"extra_cache":cache_state(scene.extra_cache) if is_instance_valid(scene.extra_cache) else {},
  "choice":{"offers":scene.card_choice.offers.duplicate(true),"resolved":scene.card_choice.resolved,"selected":scene.card_choice.selected},
  "services":{"used":scene.services.used.duplicate(true),"selected":scene.services.selected.duplicate(true),"blueprint":scene.services.blueprint,"altar_card":scene.services.altar_card,"altar_curse":scene.services.altar_curse,"transform_seed":scene.services.transform_seed},
  "supply_used":scene.supply_used,"cleanse_index":scene.cleanse_index,"shot_rng":scene.shot_rng.state,"proc_rng":scene.card_events.rng.state,"proc_serial":scene.card_events.serial,"proc_budget":scene.card_events.budget,
@@ -204,6 +207,18 @@ static func valid(d: Variant,root: Dictionary,r: Run) -> bool:
     return false
  if d.bonus_caches.size()!=expected_bonus:
   return false
+ var rule_caches: Variant=d.get("rule_caches",{})
+ if not rule_caches is Dictionary:
+  return false
+ var expected_rule:=0
+ if root.get("rule_cache_enabled",false):
+  for id in d.cleared:
+   if id!=3:
+    expected_rule+=1
+    if not valid_cache(rule_caches.get(id),r,false,"%d:%d:hoarder"%[root.sector,id]):
+     return false
+ if rule_caches.size()!=expected_rule:
+  return false
  if r.location_level>=4:
   if not valid_cache(d.extra_cache,r,false,"%d:8:extra"%root.sector):
    return false
@@ -237,6 +252,8 @@ static func restore(scene: Node,d: Dictionary) -> void:
   restore_cache(scene.caches[id],d.caches[id])
   if scene.bonus_caches.has(id):
    restore_cache(scene.bonus_caches[id],d.bonus_caches[id])
+  if scene.rule_caches.has(id):
+   restore_cache(scene.rule_caches[id],d.rule_caches[id])
  if scene.cleared.has(1) and scene.cleared.has(2):
   scene.boss_gate.position+=Vector3.UP*4.0
  restore_stock(scene.shop,d.shops[5])

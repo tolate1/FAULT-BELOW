@@ -1,51 +1,86 @@
 extends Control
-const Layout = preload("res://src/floor_layout.gd")
+const Layout=preload("res://src/floor_layout.gd")
+const SYMBOLS={"start":"S","combat":"C","boss":"B","exit":"X","shop":"$","wheel":"W","cleanser":"P","supply":"+","event":"!"}
 var layout: Layout
 var visited: Dictionary={}
 var cleared: Dictionary={}
+var events: Dictionary={}
 var current: int=-1
 var expanded: bool=false
+var player_position: Vector3=Vector3.ZERO
+var player_yaw: float=0
 func _ready() -> void:
  mouse_filter=Control.MOUSE_FILTER_IGNORE
-func _draw() -> void:
- if layout==null:
-  return
- var side := 300.0 if expanded else 176.0
- draw_rect(Rect2(0,0,side,side+20),Color(0.06,0.09,0.10,0.88))
+func visible_rooms() -> Dictionary:
  var known: Dictionary={}
+ if layout==null:
+  return known
  for id in visited:
   known[id]=true
   for edge in layout.links:
-   if edge.x==id:
-    known[edge.y]=true
-   if edge.y==id:
-    known[edge.x]=true
- if known.is_empty():
-  return
- var lo := Vector2(999,999)
- var hi := Vector2(-999,-999)
+   if edge.x==id: known[edge.y]=true
+   if edge.y==id: known[edge.x]=true
+ return known
+func objective() -> String:
+ if cleared.has(3): return "Reach exit"
+ if cleared.has(1) and cleared.has(2): return "Defeat guardian"
+ return "Clear combat rooms"
+func _draw() -> void:
+ if layout==null: return
+ var side:=300.0 if expanded else 176.0
+ var footer:=68.0 if expanded else 36.0
+ draw_rect(Rect2(0,0,side,side+footer),Color(0.06,0.09,0.10,0.88))
+ var known:=visible_rooms()
+ if known.is_empty(): return
+ var lo:=Vector2(999,999)
+ var hi:=Vector2(-999,-999)
  for id in known:
-  var p := Vector2(layout.rooms[id].cell)
+  var p:=Vector2(layout.rooms[id].cell)
   lo=lo.min(p)
   hi=hi.max(p)
- var unit := minf(38.0,(side-36.0)/maxf(1.0,maxf(hi.x-lo.x,hi.y-lo.y)))
- var offset := Vector2(side/2.0,side/2.0)-(lo+hi)*0.5*unit
+ var unit:=minf(38.0,(side-36.0)/maxf(1.0,maxf(hi.x-lo.x,hi.y-lo.y)))
+ var offset:=Vector2(side/2.0,side/2.0)-(lo+hi)*0.5*unit
+ var locked:=not (cleared.has(1) and cleared.has(2))
  for edge in layout.links:
   if known.has(edge.x) and known.has(edge.y) and (visited.has(edge.x) or visited.has(edge.y)):
-   draw_line(offset+Vector2(layout.rooms[edge.x].cell)*unit,offset+Vector2(layout.rooms[edge.y].cell)*unit,Color(0.37,0.49,0.49),3.0)
- var font := ThemeDB.fallback_font
+   var a:=offset+Vector2(layout.rooms[edge.x].cell)*unit
+   var b:=offset+Vector2(layout.rooms[edge.y].cell)*unit
+   var closed: bool=edge==Vector2i(2,3) and locked
+   draw_line(a,b,Color(0.75,0.32,0.24) if closed else Color(0.37,0.49,0.49),3.0)
+   if closed:
+    var normal: Vector2=(b-a).normalized().orthogonal()*5.0
+    var mid: Vector2=(a+b)*0.5
+    draw_line(mid-normal,mid+normal,Color(0.96,0.60,0.45),3.0)
+ var font:=ThemeDB.fallback_font
+ var marker_size:=minf(24,unit*0.76)
+ var font_size:=clampi(int(marker_size*0.65),9,15)
  for id in known:
-  var p := offset+Vector2(layout.rooms[id].cell)*unit
-  var color := Color(0.22,0.29,0.3)
-  if cleared.has(id):
-   color=Color(0.32,0.58,0.40)
+  var p:=offset+Vector2(layout.rooms[id].cell)*unit
+  var color:=Color(0.22,0.29,0.3)
+  if cleared.has(id): color=Color(0.32,0.58,0.40)
   elif visited.has(id):
    color=Color(0.36,0.47,0.54)
-  var rect := Rect2(p-Vector2(12,12),Vector2(24,24))
+   if events.has(id):
+    match events[id].state:
+     "success": color=Color(0.32,0.58,0.40)
+     "active": color=Color(0.68,0.48,0.20)
+     "failed","declined": color=Color(0.29,0.31,0.32)
+  var rect:=Rect2(p-Vector2.ONE*marker_size*0.5,Vector2.ONE*marker_size)
   draw_rect(rect,color)
-  draw_rect(rect,Color(0.85,0.89,0.85) if current==id else Color(0.47,0.57,0.57),false,2.0)
-  var symbol := "?"
-  if visited.has(id):
-   symbol=str(layout.rooms[id].kind).substr(0,1).to_upper()
-  draw_string(font,p+Vector2(-5,5),symbol,HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color.WHITE)
+  draw_rect(rect,Color(0.85,0.89,0.85) if current==id else Color(0.47,0.57,0.57),false,1.5)
+  var symbol: String=SYMBOLS.get(layout.rooms[id].kind,"?") if visited.has(id) else "?"
+  var text_size:=font.get_string_size(symbol,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size)
+  draw_string(font,p+Vector2(-text_size.x*0.5,font_size*0.35),symbol,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,Color.WHITE)
+ var player_map:=offset+Vector2(player_position.x,player_position.z)/Layout.STEP*unit
+ if Rect2(4,4,side-8,side-8).has_point(player_map):
+  var forward:=Vector2(-sin(player_yaw),-cos(player_yaw))
+  var side_vector:=forward.orthogonal()
+  var arrow:=PackedVector2Array([player_map+forward*7,player_map-forward*4+side_vector*4,player_map-forward*4-side_vector*4])
+  draw_colored_polygon(arrow,Color(0.97,0.90,0.58))
+  arrow.append(arrow[0])
+  draw_polyline(arrow,Color(0.07,0.10,0.11),1.5,true)
  draw_string(font,Vector2(8,side+14),"M: map | "+str(visited.size())+"/"+str(layout.rooms.size()),HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color(0.78,0.84,0.83))
+ draw_string(font,Vector2(8,side+30),objective(),HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color(0.78,0.84,0.83))
+ if expanded:
+  draw_string(font,Vector2(8,side+45),"S Start  C Combat  B Boss  X Exit  $ Shop",HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color(0.78,0.84,0.83))
+  draw_string(font,Vector2(8,side+59),"W Wheel  P Cleanser  + Supply  ! Event  ? Unknown",HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color(0.78,0.84,0.83))

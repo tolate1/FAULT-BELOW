@@ -77,5 +77,9 @@ func _initialize() -> void:
   push_error("Previously revealed information must persist")
   quit(1)
   return
+ if not r.grant_card("hoarder") or r.grant_card("hoarder"):
+  push_error("Hoarder unique")
+  quit(1)
+  return
  print("Rule card failures: 0; 10000 expanded layouts")
  quit()

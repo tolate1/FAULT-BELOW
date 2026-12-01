@@ -1167,16 +1167,16 @@ func run_test() -> void:
  await physics_frame
  await capture("33-portable-device")
  # Rule cards change only the next sector. Independent shops and wheels.
- scene.profile.card_level=33
+ scene.profile.card_level=34
  scene.build_world(true,42)
  scene.run_state.credits=10000
- if not check(scene.run_state.grant_card("gambler") and scene.run_state.grant_card("shopaholic") and scene.layout.rooms.size()==11,"No mid-sector geometry mutation"):
+ if not check(scene.run_state.grant_card("gambler") and scene.run_state.grant_card("shopaholic") and scene.run_state.grant_card("hoarder") and not scene.rule_cache_enabled and scene.layout.rooms.size()==11,"No mid-sector geometry mutation"):
   return
  if not await kill_rooms(scene):
   return
  if not await use_exit(scene):
   return
- if not check(scene.layout.rooms.size()==13 and scene.bonus_shops.size()==1 and scene.bonus_fortunes.size()==1,"Next sector rule rooms"):
+ if not check(scene.layout.rooms.size()==13 and scene.bonus_shops.size()==1 and scene.bonus_fortunes.size()==1 and scene.rule_cache_enabled,"Next sector rule rooms"):
   return
  if not corridor_checks(scene,false):
   return
@@ -1250,6 +1250,9 @@ func run_test() -> void:
  await physics_frame
  await capture("39-revealed-shop-card")
  if not await kill_rooms(scene):
+  return
+ await physics_frame
+ if not check(scene.rule_caches.size()==2 and scene.rule_caches[1].cache_id.ends_with(":hoarder") and scene.claim_cache(scene.rule_caches[1]) and not scene.claim_cache(scene.rule_caches[1]),"Hoarder independent one-time cache"):
   return
  if not check(scene.start_spin(extra_fortune,scene.bonus_wheels[extra_wheel_id]) and not scene.request_exit(),"Pending extra wheel blocks exit"):
   return
@@ -1481,6 +1484,8 @@ func run_test() -> void:
  scene.profile=safe_loaded
  scene.resume_checkpoint()
  if not check(scene.world_events[event_room_id].state=="declined" and scene.world_events[event_room_id].interact(scene.run_state).is_empty(),"Event state restored once"):
+  return
+ if not check(scene.floor_map.events.size()==2 and scene.floor_map.visible_rooms().has(6) and scene.floor_map.objective()=="Clear combat rooms","Restored map and fog"):
   return
  if not check(scene.current_room==6 and scene.cleared.has(1) and scene.remaining==4 and scene.run_state.credits==safe_balance and scene.fortune.pending==safe_pending and scene.shop.rng.state==safe_rng,"Restore safe room, paid wheel and RNG"):
   return
