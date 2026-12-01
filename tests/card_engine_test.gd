@@ -13,7 +13,7 @@ func check(ok: bool,msg: String) -> void:
   push_error(msg)
 func _initialize() -> void:
  var r:=R.new()
- check(C.DATA.size()==39 and Effects.CURSE_IDS.size()==12,"Catalog size")
+ check(C.DATA.size()==42 and Effects.CURSE_IDS.size()==12,"Catalog size")
  check(C.add(r.cards,"last_round") and not C.add(r.cards,"last_round"),"Unique cap")
  check(not C.add(r.cards,"invalid"),"Unknown card rejected")
  var a:=RandomNumberGenerator.new()

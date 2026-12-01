@@ -78,6 +78,10 @@ var wheel: Wheel
 var cleanse_index: int = 0
 var run_state: Run
 var shop: Shop
+var bonus_shops: Dictionary={}
+var bonus_pedestals: Dictionary={}
+var bonus_fortunes: Dictionary={}
+var bonus_wheels: Dictionary={}
 var pedestals: Array[Pedestal] = []
 var shot_rng := RandomNumberGenerator.new()
 var profile: Progression = Progression.new()
@@ -169,6 +173,10 @@ func clear_scene() -> void:
  regen_delay=5.0
  regen_clock=0.0
  shop = null
+ bonus_shops.clear()
+ bonus_pedestals.clear()
+ bonus_fortunes.clear()
+ bonus_wheels.clear()
  fortune = null
  wheel = null
  run_state = null
@@ -217,7 +225,7 @@ func show_menu() -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="Expanded shop 0.2.0d  /  GRAYBOX"
+ version.text="Rule cards 0.2.0e  /  GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  var info := Label.new()
@@ -325,7 +333,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false) ->
   var seed_value := run_seed+(sector-1)*100003
   shot_rng.seed=seed_value
   card_events=CardEvents.new(seed_value+719)
-  layout=Layout.new(seed_value)
+  layout=Layout.new(seed_value,Catalog.count(run_state.cards,"shopaholic"),Catalog.count(run_state.cards,"gambler"))
   build_floor()
   shop=Shop.new(run_state,seed_value,sector)
   var shop_center := layout.center(5)
@@ -352,6 +360,8 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false) ->
   stations.append(wheel)
   wheel.rebuild(fortune)
   wheel.update(fortune)
+  for id in range(9,layout.rooms.size()):
+   build_bonus_room(id,seed_value)
   station(layout.center(7)+Vector3(3,0.7,-3.0),"Cleanser",-5)
   station(layout.center(8)+Vector3(3,0.7,-3.0),"Supply cache",-6)
   if run_state.location_level>=4:
@@ -809,7 +819,7 @@ func on_damage(amount: int) -> void:
 func request_exit() -> bool:
  if not in_run or ended or remaining!=0 or not cleared.has(3):
   return false
- if fortune.pending>=0 or has_live_grenade() or has_live_pulse():
+ if wheel_pending() or has_live_grenade() or has_live_pulse():
   status="Wait for pending roulette or projectile"
   return false
  if completed_sectors>=sector:
@@ -942,18 +952,57 @@ func use_service(id: String) -> bool:
  status=str(result.text)
  return true
 func refresh_shop() -> void:
- for i in range(pedestals.size()):
-  var offer: Dictionary = shop.offers[i]
+ refresh_stock(shop,pedestals)
+ for id in bonus_shops:
+  refresh_stock(bonus_shops[id],bonus_pedestals[id])
+ refresh_choice()
+func refresh_stock(model: Shop,stands: Array) -> void:
+ for i in range(stands.size()):
+  var offer: Dictionary = model.offers[i]
   var tier:=int(Catalog.DATA[offer.id][3]) if offer.kind=="card" else -1
-  var title:=shop.describe(i)
+  var title:=model.describe(i)
   if offer.kind=="card" and not offer.sold:
    title="%s\n%s / %d CR"%[Catalog.DATA[offer.id][0],Catalog.RARITIES[tier],Effects.price(run_state,int(offer.price))]
   if not offer.sold and offer.kind=="weapon":
    title="%s\n%d CR"%[Weapon.DATA[offer.id][0],Effects.price(run_state,int(offer.price))]
   if not offer.sold and offer.kind in ["mystery","device","medical"]:
    title={"mystery":"UNKNOWN CARD","device":"PORTABLE TURRET","medical":"MEDICAL KIT"}[offer.kind]+"\n%d CR"%Effects.price(run_state,int(offer.price))
-  pedestals[i].present(title,"empty" if offer.sold else ("unknown" if offer.kind=="mystery" else offer.kind),tier)
- refresh_choice()
+  stands[i].present(title,"empty" if offer.sold else ("unknown" if offer.kind=="mystery" else offer.kind),tier)
+func build_bonus_room(id: int,seed_value: int) -> void:
+ var center:=layout.center(id)
+ if layout.rooms[id].kind=="shop":
+  var model:=Shop.new(run_state,seed_value+id*17011,sector*100+id)
+  bonus_shops[id]=model
+  var stands: Array[Pedestal]=[]
+  for i in range(model.offers.size()):
+   var stand:=Pedestal.new()
+   world.add_child(stand)
+   var positions: Array[Vector3]=[Vector3(-4.5,0,-4),Vector3(-1.5,0,-4),Vector3(1.5,0,-4),Vector3(4.5,0,-4)]
+   if run_state.location_level>=1:
+    positions.append(Vector3(0,0,4))
+   positions.append_array([Vector3(-2.2,0,2.1),Vector3(2.2,0,2.1),Vector3(2.2,0,-2.1)])
+   stand.position=center+positions[i]
+   stand.set_meta("stage",-100-id*10-i)
+   stand.set_meta("shop_room",id)
+   stand.set_meta("offer_index",i)
+   stands.append(stand)
+   stations.append(stand)
+  bonus_pedestals[id]=stands
+  station(center+Vector3(4,0.7,4),"Bonus shop / Reroll",-500-id)
+  stations.back().set_meta("shop_room",id)
+  refresh_stock(model,stands)
+ else:
+  var model:=Fortune.new(run_state,seed_value+id*17011)
+  var visual:=Wheel.new()
+  world.add_child(visual)
+  visual.position=center+Vector3(3,0,-3)
+  visual.set_meta("stage",-600-id)
+  visual.set_meta("wheel_room",id)
+  stations.append(visual)
+  bonus_fortunes[id]=model
+  bonus_wheels[id]=visual
+  visual.rebuild(model)
+  visual.update(model)
 func refresh_choice() -> void:
  if card_choice==null:
   return
@@ -978,36 +1027,42 @@ func claim_starter_blueprint() -> bool:
  apply_effects()
  status="Starter blueprint acquired"
  return true
-func shop_terms(index: int) -> String:
- if index<0 or index>=shop.offers.size():
+func shop_terms(index: int,model: Shop=null) -> String:
+ if model==null:
+  model=shop
+ if index<0 or index>=model.offers.size():
   return "Unavailable"
- var text:=shop.describe(index)
- if shop.offers[index].kind=="medical" and hp>=max_hp and not shop.offers[index].sold:
+ var text:=model.describe(index)
+ if model.offers[index].kind=="medical" and hp>=max_hp and not model.offers[index].sold:
   text+="\nFULL HP — no purchase"
  return text
-func confirm_shop(stage: int,index: int) -> bool:
- if index<0 or index>=shop.offers.size():
+func confirm_shop(stage: int,index: int,model: Shop=null) -> bool:
+ if model==null:
+  model=shop
+ if index<0 or index>=model.offers.size():
   return false
- var offer: Dictionary=shop.offers[index]
+ var offer: Dictionary=model.offers[index]
  if offer.sold or offer.kind not in ["weapon","mystery"]:
-  return buy_offer(index)
- var terms:=str(shop.revision)+":"+shop_terms(index)
+  return buy_offer(index,model)
+ var terms:=str(model.revision)+":"+shop_terms(index,model)
  if confirmation_stage==stage and confirmation_terms==terms and confirmation_left>0:
   clear_confirmation()
-  return buy_offer(index)
+  return buy_offer(index,model)
  confirmation_stage=stage
  confirmation_terms=terms
  confirmation_left=4.0
  status="Press E again to confirm purchase"
  return false
-func buy_offer(index: int) -> bool:
- if not in_run or ended or shop == null:
+func buy_offer(index: int,model: Shop=null) -> bool:
+ if model==null:
+  model=shop
+ if not in_run or ended or model==null:
   return false
- if index<0 or index>=shop.offers.size():
+ if index<0 or index>=model.offers.size():
   return false
- var kind: String=shop.offers[index].kind
- var acquired: String=shop.offers[index].id
- if not shop.buy(index,shop.revision,{"hp":hp,"max_hp":max_hp}):
+ var kind: String=model.offers[index].kind
+ var acquired: String=model.offers[index].id
+ if not model.buy(index,model.revision,{"hp":hp,"max_hp":max_hp}):
   status = "Unavailable or insufficient credits"
   return false
  if weapon.id != run_state.weapon:
@@ -1022,11 +1077,21 @@ func buy_offer(index: int) -> bool:
  apply_effects()
  status = "Purchased supplies" if kind=="bundle" else ("Discovered: "+str(Catalog.DATA[acquired][0]) if kind=="mystery" else "Purchased")
  return true
-func start_spin() -> bool:
- if ended or fortune==null or not fortune.start():
+func wheel_pending() -> bool:
+ if fortune!=null and fortune.pending>=0:
+  return true
+ for model in bonus_fortunes.values():
+  if model.pending>=0:
+   return true
+ return false
+func start_spin(model: Fortune=null,visual: Wheel=null) -> bool:
+ if model==null:
+  model=fortune
+  visual=wheel
+ if ended or model==null or not is_instance_valid(visual) or wheel_pending() or not model.start():
   return false
- wheel.start_animation(fortune)
- wheel.update(fortune)
+ visual.start_animation(model)
+ visual.update(model)
  status="Wheel spinning..."
  return true
 func apply_effects() -> void:
@@ -1255,15 +1320,64 @@ func throw_grenade() -> bool:
  status=str(Grenades.spec(grenade_kind)[0])+" thrown"
  return true
 func advance_wheel(delta: float) -> void:
- if fortune.pending<0:
+ settle_wheel(fortune,wheel,delta)
+ for id in bonus_fortunes:
+  settle_wheel(bonus_fortunes[id],bonus_wheels[id],delta)
+func settle_wheel(model: Fortune,visual: Wheel,delta: float) -> void:
+ if model.pending<0:
   return
- var result := fortune.tick(delta)
+ var result := model.tick(delta)
  if not result.is_empty():
-  wheel.finish_animation()
+  visual.finish_animation()
   heal(int(result.heal))
   status=str(result.text)
   apply_effects()
- wheel.update(fortune)
+ visual.update(model)
+func bonus_interaction(item: Node3D,stage: int) -> bool:
+ if item.has_meta("shop_room"):
+  var id: int=item.get_meta("shop_room")
+  var model: Shop=bonus_shops[id]
+  if item.has_meta("offer_index"):
+   var index: int=item.get_meta("offer_index")
+   prompt.text+="\nE: "+shop_terms(index,model)
+   if not model.offers[index].sold and model.offers[index].kind in ["weapon","mystery"]:
+    prompt.text+="\nE again: confirm" if confirmation_left>0 else "\nRequires confirmation"
+   if Input.is_action_just_pressed("interact"):
+    confirm_shop(stage,index,model)
+  else:
+   if run_state.location_level>=5:
+    if Input.is_action_just_pressed("cycle"):
+     model.next_category()
+    prompt.text+="\nT: next assortment — "+str(Shop.CATEGORIES[model.category])
+   prompt.text+="\nE: Reroll — %d CR"%model.reroll_cost() if run_state.location_level>=3 else "\nLocked: research Locations III"
+   if Input.is_action_just_pressed("interact"):
+    if model.reroll():
+     refresh_shop()
+     status="Bonus shop refreshed"
+    else:
+     status="Reroll unavailable"
+  return true
+ if item.has_meta("wheel_room"):
+  var id: int=item.get_meta("wheel_room")
+  var model: Fortune=bonus_fortunes[id]
+  if model.pending>=0:
+   prompt.text+="\nSpinning..."
+  elif wheel_pending():
+   prompt.text+="\nAnother wheel is spinning"
+  elif model.spins>=Fortune.MAX_SPINS:
+   prompt.text+="\nNo spins remaining"
+  else:
+   prompt.text+="\nE: Spin — %d CR"%model.cost()
+   if model.hidden:
+    prompt.text+=" | Hidden sectors"
+   else:
+    model.refresh()
+    for i in range(Fortune.NAMES.size()):
+     prompt.text+=("\n" if i%2==0 else "  |  ")+"%s %.1f%%"%[Fortune.NAMES[i],model.weights[i]/model.total_weight()*100.0]
+   if Input.is_action_just_pressed("interact"):
+    start_spin(model,bonus_wheels[id])
+  return true
+ return false
 func selected_curse() -> String:
  var choices := Effects.curse_choices(run_state)
  if choices.is_empty():
@@ -1402,6 +1516,8 @@ func _physics_process(delta: float) -> void:
  var stage: int = item.get_meta("stage")
  if confirmation_stage!=stage:
   clear_confirmation()
+ if bonus_interaction(item,stage):
+  return
  if stage==105:
   var n:=profile.economy_level
   prompt.text+="\nEconomy %d/3 | Starting %d CR"%[n,profile.starting_credits()]

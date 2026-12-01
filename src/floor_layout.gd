@@ -7,8 +7,12 @@ const SIDE = ["shop","wheel","cleanser","supply"]
 var rooms: Array[Dictionary] = []
 var links: Array[Vector2i] = []
 var seed_value: int
+var extra_shops: int=0
+var extra_wheels: int=0
 var rng := RandomNumberGenerator.new()
-func _init(value: int) -> void:
+func _init(value: int,shops: int=0,wheels: int=0) -> void:
+ extra_shops=clampi(shops,0,2)
+ extra_wheels=clampi(wheels,0,2)
  seed_value=value
  rng.seed=value
  for attempt in range(24):
@@ -23,6 +27,7 @@ func _init(value: int) -> void:
  add_room(Vector2i(1,-1),"wheel",1)
  add_room(Vector2i(-1,-2),"cleanser",2)
  add_room(Vector2i(1,-2),"supply",2)
+ append_bonus_rooms()
 func add_room(cell: Vector2i,kind: String,parent: int) -> void:
  var id := rooms.size()
  rooms.append({"cell":cell,"kind":kind,"variant":rng.randi_range(0,2)})
@@ -60,7 +65,38 @@ func generate() -> bool:
    return false
   var pick: Dictionary=choices[rng.randi_range(0,choices.size()-1)]
   add_room(pick.cell,kind,pick.parent)
+ append_bonus_rooms()
  return valid()
+func append_bonus_rooms() -> void:
+ var kinds: Array[String]=[]
+ for i in range(extra_shops):
+  kinds.append("shop")
+ for i in range(extra_wheels):
+  kinds.append("wheel")
+ for kind in kinds:
+  var choices: Array[Dictionary]=[]
+  # Prefer the last pre-boss combat room, then side rooms. Never attach behind the boss gate.
+  for parent in range(rooms.size()):
+   if parent in [0,3,4]:
+    continue
+   for cell in free_neighbors(rooms[parent].cell):
+    var distance: Vector2i=cell-rooms[2].cell
+    choices.append({"cell":cell,"parent":parent,"distance":absi(distance.x)+absi(distance.y)})
+  if choices.is_empty():
+   # The start has spare exits if the other accessible rooms are enclosed.
+   for cell in free_neighbors(rooms[0].cell):
+    choices.append({"cell":cell,"parent":0,"distance":99})
+  if choices.is_empty():
+   return
+  var best:=999
+  for candidate in choices:
+   best=mini(best,int(candidate.distance))
+  var nearest: Array[Dictionary]=[]
+  for candidate in choices:
+   if candidate.distance==best:
+    nearest.append(candidate)
+  var pick: Dictionary=nearest[rng.randi_range(0,nearest.size()-1)]
+  add_room(pick.cell,kind,pick.parent)
 func center(id: int) -> Vector3:
  var cell: Vector2i=rooms[id].cell
  return Vector3(cell.x*STEP,0,cell.y*STEP)
@@ -76,7 +112,7 @@ func room_at(pos: Vector3) -> int:
    return i
  return -1
 func valid() -> bool:
- if rooms.size()!=9 or links.size()!=8:
+ if rooms.size()!=9+extra_shops+extra_wheels or links.size()!=rooms.size()-1:
   return false
  var occupied: Dictionary={}
  for room in rooms:
@@ -97,4 +133,19 @@ func valid() -> bool:
  for i in range(SIDE.size()):
   if rooms[5+i].kind!=SIDE[i]:
    return false
- return seen.size()==rooms.size()
+ var shops:=0
+ var wheels:=0
+ var safe: Dictionary={0:true}
+ for edge in links:
+  if safe.has(edge.x) and edge.y not in [3,4]:
+   safe[edge.y]=true
+ for i in range(9,rooms.size()):
+  if not safe.has(i):
+   return false
+  if rooms[i].kind=="shop":
+   shops+=1
+  elif rooms[i].kind=="wheel":
+   wheels+=1
+  else:
+   return false
+ return seen.size()==rooms.size() and shops==extra_shops and wheels==extra_wheels

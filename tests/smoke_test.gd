@@ -1148,6 +1148,66 @@ func run_test() -> void:
  await physics_frame
  await physics_frame
  await capture("33-portable-device")
+ # Rule cards change only the next sector. Independent shops and wheels.
+ scene.profile.card_level=32
+ scene.build_world(true,42)
+ scene.run_state.credits=10000
+ if not check(scene.run_state.grant_card("gambler") and scene.run_state.grant_card("shopaholic") and scene.layout.rooms.size()==9,"No mid-sector geometry mutation"):
+  return
+ if not await kill_rooms(scene):
+  return
+ if not await use_exit(scene):
+  return
+ if not check(scene.layout.rooms.size()==11 and scene.bonus_shops.size()==1 and scene.bonus_fortunes.size()==1,"Next sector rule rooms"):
+  return
+ if not corridor_checks(scene,false):
+  return
+ var extra_shop_id: int=scene.bonus_shops.keys()[0]
+ var extra_wheel_id: int=scene.bonus_fortunes.keys()[0]
+ var extra_stock=scene.bonus_shops[extra_shop_id]
+ var extra_fortune=scene.bonus_fortunes[extra_wheel_id]
+ await go(scene,extra_shop_id,Vector3(1.5,0.1,-2.2))
+ scene.player.pitch=-0.16
+ scene.player.camera.rotation.x=-0.16
+ await physics_frame
+ await physics_frame
+ var rule_hit: Dictionary=scene.ray(2.5)
+ if not check(not rule_hit.is_empty() and rule_hit.collider.get_meta("shop_room",0)==extra_shop_id,"Extra shop ray"):
+  return
+ await capture("36-bonus-shop")
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
+ if not check(extra_stock.offers[2].sold and not scene.shop.offers[2].sold,"Independent E card purchase"):
+  return
+ await go(scene,extra_wheel_id,Vector3(3,0.1,-1.1))
+ scene.player.pitch=0
+ scene.player.camera.rotation.x=0
+ await physics_frame
+ await physics_frame
+ var rule_wheel_hit: Dictionary=scene.ray(2.5)
+ if not check(not rule_wheel_hit.is_empty() and rule_wheel_hit.collider.get_meta("wheel_room",0)==extra_wheel_id,"Extra wheel ray"):
+  return
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
+ if not check(extra_fortune.pending>=0 and extra_fortune.spins==1 and scene.fortune.spins==0 and not scene.start_spin(),"Independent E wheel and global pending lock"):
+  return
+ await capture("37-bonus-wheel")
+ scene.advance_wheel(4)
+ if not check(extra_fortune.pending==-1 and not scene.wheel_pending(),"Extra wheel settles"):
+  return
+ if not await kill_rooms(scene):
+  return
+ if not check(scene.start_spin(extra_fortune,scene.bonus_wheels[extra_wheel_id]) and not scene.request_exit(),"Pending extra wheel blocks exit"):
+  return
+ scene.advance_wheel(4)
+ if not await use_exit(scene):
+  return
  scene.show_menu()
  for suffix in ["",".bak",".tmp"]:
   var path: String=ProjectSettings.globalize_path(scene.store.path+suffix)

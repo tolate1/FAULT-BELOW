@@ -59,7 +59,7 @@ func generate() -> void:
  offers.append({"kind":"device" if run.portable_unlocked else "empty","id":"portable_turret","price":70,"sold":false})
  offers.append({"kind":"medical","id":"medical_kit","price":30,"sold":false})
 func reroll_cost() -> int:
- return Effects.price(run,20+15*revision)
+ return Effects.price(run,ceili((20+15*revision)*maxf(0.4,1.0-0.2*Catalog.count(run.cards,"reroll_coupon"))-0.00001))
 func reroll() -> bool:
  if run.location_level<3 or run.credits < reroll_cost():
   return false

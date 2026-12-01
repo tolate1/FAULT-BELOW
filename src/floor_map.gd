@@ -48,4 +48,4 @@ func _draw() -> void:
   if visited.has(id):
    symbol=str(layout.rooms[id].kind).substr(0,1).to_upper()
   draw_string(font,p+Vector2(-5,5),symbol,HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color.WHITE)
- draw_string(font,Vector2(8,side+14),"M: map | "+str(visited.size())+"/9",HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color(0.78,0.84,0.83))
+ draw_string(font,Vector2(8,side+14),"M: map | "+str(visited.size())+"/"+str(layout.rooms.size()),HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color(0.78,0.84,0.83))
