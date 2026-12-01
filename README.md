@@ -1,4 +1,4 @@
-# FAULT BELOW — 0.4.0c Expedition briefing
+# FAULT BELOW — 0.4.1a Modular sectors
 Godot 4.3+, F5. Graybox. T/E at hub character terminal: browse, select or research. Six classes; three require XP and blueprint prerequisites. WASD/mouse/Shift/Space/Ctrl/E; LMB fire, RMB aim, R reload / clear jam, Q ability, G grenade / H cycle unlocked type, T curse selection, M map, Tab build dossier, Esc pause/resume and confirmed abandonment. 10 enemy archetypes, 5 elite modifiers, room-local navigation, eight grenade types, 16 weapon configurations. Five physical card workshops with sequential XP research; starter pool of 10 cards. Card catalog: 43 positive/risk cards and 12 curses; rarity/luck, elemental procs, physical choose-one-of-three free offer in supply room, unknown risk and decline. 3 sectors, shops, wheel, cleanse, caches; selected class persists. [Roadmap](docs/ROADMAP.md) • [GDD](docs/GDD.md) • [QA](docs/QA.md) • [Devlog](docs/devlog/2026-12-01-locations.md).
 
 
@@ -37,3 +37,5 @@ Unique guardians: Warden shield generators and drone, Colony brood and growth fi
 Guardian arenas have individual cover, validated helper spawn positions, and a physical exit gate restored with safe-room snapshots.
 
 Choose class, difficulty and manual/random seed in briefing; high/anomalous difficulty changes threats and XP, persisted in checkpoints and records. Actual newly discovered items listed in record details.
+
+Versioned variable room dimensions and ceilings, adaptive corridors, optional elevated key vault with one-time reserve and save support.

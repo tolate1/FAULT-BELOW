@@ -13,6 +13,13 @@ const BossRules=preload("res://src/boss_rules.gd")
 const BossEncounter=preload("res://src/boss_encounter.gd")
 var boss_encounter: BossEncounter
 var boss_version: int=2
+const Modules=preload("res://src/room_modules.gd")
+const Exploration=preload("res://src/exploration.gd")
+var geometry_version: int=2
+var exploration: Exploration
+var vault_gate: StaticBody3D
+var key_terminal: Node3D
+var vault_terminal: Node3D
 const RunConfig=preload("res://src/run_config.gd")
 var difficulty: String="standard"
 var briefing_from_hub: bool=false
@@ -82,7 +89,7 @@ var caches: Dictionary={}
 var shots_fired: int=0
 var shots_hit: int=0
 const SECTORS := 3
-const SECTOR_NAMES = ["Research complex","Maintenance tunnels","Dead zone"]
+const SECTOR_NAMES = ["Research complex","Maintenance tunnels","Dead forest"]
 var sector: int=0
 var completed_sectors: int=0
 var run_seed: int=0
@@ -212,6 +219,10 @@ func clear_scene() -> void:
  boss_gate=null
  exit_gate=null
  boss_encounter=null
+ exploration=null
+ vault_gate=null
+ key_terminal=null
+ vault_terminal=null
  visited.clear()
  cleared.clear()
  room_enemies.clear()
@@ -258,7 +269,7 @@ func show_menu() -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="Expedition briefing 0.4.0c / GRAYBOX"
+ version.text="Modular sectors 0.4.1a / GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  var info := Label.new()
@@ -692,9 +703,11 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
  var event_count: int=int(restored.get("event_count",0)) if resuming else (layout.event_count if keep else 2)
  var catalog_version: int=int(restored.get("event_catalog",1)) if resuming else (event_catalog if keep else 2)
  var encounter_version: int=int(restored.get("boss_version",1)) if resuming else (boss_version if keep else 2)
+ var chosen_geometry: int=int(restored.get("geometry_version",1)) if resuming else (geometry_version if keep else 2)
  var chosen_difficulty: String=restored.get("difficulty","standard") if resuming else (difficulty if keep else requested_difficulty)
  clear_scene()
  difficulty=chosen_difficulty
+ geometry_version=chosen_geometry
  event_catalog=catalog_version
  boss_version=encounter_version
  in_run=run
@@ -766,7 +779,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   shot_rng.seed=seed_value
   card_events=CardEvents.new(seed_value+719)
   var world_save: Dictionary=restored.get("world",{}) if resuming else {}
-  layout=Layout.new(seed_value,int(world_save.get("extra_shops",Catalog.count(run_state.cards,"shopaholic"))),int(world_save.get("extra_wheels",Catalog.count(run_state.cards,"gambler"))),event_count)
+  layout=Layout.new(seed_value,int(world_save.get("extra_shops",Catalog.count(run_state.cards,"shopaholic"))),int(world_save.get("extra_wheels",Catalog.count(run_state.cards,"gambler"))),event_count,geometry_version,sector)
   if not resuming:
    run_state.events.publish("sector_generated",{"sector":sector,"seed":seed_value,"rooms":layout.rooms.size()})
   build_floor()
@@ -798,6 +811,8 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   for id in range(9,layout.rooms.size()):
    if layout.rooms[id].kind=="event":
     build_event_room(id,seed_value,world_events.size())
+   elif layout.rooms[id].kind=="explore":
+    build_exploration(id)
    else:
     build_bonus_room(id,seed_value)
   station(layout.center(7)+Vector3(3,0.7,-3.0),"Cleanser",-5)
@@ -937,28 +952,28 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   floor_map.cleared=cleared
   floor_map.current=current_room
   floor_map.events=world_events
+  floor_map.exploration=exploration
   floor_map.exit_locked=boss_version>=2
   floor_map.player_position=player.position
   floor_map.player_yaw=player.rotation.y
   ui.add_child(floor_map)
   floor_map.position=Vector2(get_viewport().get_visible_rect().size.x-190,16)
  Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-func wall(center: Vector3,direction: Vector2i,opening: bool) -> void:
- var normal := Vector3(direction.x,0,direction.y)
- var tangent := Vector3(-direction.y,0,direction.x)
- var base := center+normal*Layout.HALF+Vector3.UP*2.0
- var color := Color(0.29,0.34,0.34)
- var length := 2.0*Layout.HALF+0.4
+func wall(center: Vector3,direction: Vector2i,opening: bool,half: Vector2,height: float,color: Color) -> void:
+ var normal:=Vector3(direction.x,0,direction.y)
+ var tangent:=Vector3(-direction.y,0,direction.x)
+ var base:=center+normal*(half.x if direction.x!=0 else half.y)+Vector3.UP*height*0.5
+ var length:=2.0*(half.y if direction.x!=0 else half.x)+0.4
  if not opening:
-  var size := Vector3(0.4,4,length) if direction.x!=0 else Vector3(length,4,0.4)
-  box_at(base,size,color)
+  box_at(base,Vector3(0.4,height,length) if direction.x!=0 else Vector3(length,height,0.4),color)
  else:
-  var half_segment := (length-3.4)/2.0
-  var size := Vector3(0.4,4,half_segment) if direction.x!=0 else Vector3(half_segment,4,0.4)
+  var segment: float=(length-3.4)/2.0
+  var size:=Vector3(0.4,height,segment) if direction.x!=0 else Vector3(segment,height,0.4)
   for sign_value in [-1,1]:
-   box_at(base+tangent*float(sign_value)*(1.7+half_segment/2.0),size,color)
-  var header := Vector3(0.4,1.0,3.4) if direction.x!=0 else Vector3(3.4,1.0,0.4)
-  box_at(base+Vector3.UP*1.5,header,color)
+   box_at(base+tangent*float(sign_value)*(1.7+segment/2.0),size,color)
+  var header_height:=height-3.0
+  var header:=Vector3(0.4,header_height,3.4) if direction.x!=0 else Vector3(3.4,header_height,0.4)
+  box_at(center+normal*(half.x if direction.x!=0 else half.y)+Vector3.UP*(3.0+header_height*0.5),header,color)
 func build_floor() -> void:
  for i in range(layout.rooms.size()):
   var center := layout.center(i)
@@ -969,14 +984,19 @@ func build_floor() -> void:
   elif kind=="boss":
    color=Color(0.44,0.31,0.31)
   color=color.lerp([Color(0.35,0.40,0.39),Color(0.44,0.36,0.28),Color(0.35,0.31,0.43)][sector-1],0.3)
-  box_at(center+Vector3(0,-0.25,0),Vector3(14.4,0.5,14.4),color)
-  box_at(center+Vector3.UP*4.15,Vector3(14.4,0.3,14.4),Color(0.26,0.30,0.30))
+  var module: Dictionary=layout.module(i)
+  var half: Vector2=module.half
+  var height: float=module.height
+  if geometry_version>=2: color=color.lerp(Modules.COLORS[sector-1],0.65)
+  var wall_color: Color=Modules.WALLS[sector-1] if geometry_version>=2 else Color(0.29,0.34,0.34)
+  box_at(center+Vector3(0,-0.25,0),Vector3(half.x*2+0.4,0.5,half.y*2+0.4),color)
+  box_at(center+Vector3.UP*(height+0.15),Vector3(half.x*2+0.4,0.3,half.y*2+0.4),wall_color)
   var lamp := OmniLight3D.new()
   lamp.omni_range=13.0
   lamp.light_energy=1.1
   lamp.light_color=[Color(0.89,0.95,1.0),Color(1.0,0.82,0.62),Color(0.83,0.79,1.0)][sector-1]
   world.add_child(lamp)
-  lamp.position=center+Vector3.UP*3.5
+  lamp.position=center+Vector3.UP*(height-0.5)
   var obstacles: Array=[]
   if kind=="combat":
    # Keep both central axes clear for every possible doorway and spawn.
@@ -1002,18 +1022,20 @@ func build_floor() -> void:
   if kind in ["combat","boss"]:
    navigation_rooms[i]=Navigation.new(center,obstacles)
   for dir in Layout.DIRS:
-   wall(center,dir,layout.has_opening(i,dir))
+   wall(center,dir,layout.has_opening(i,dir),half,height,wall_color)
   # Room identity is displayed in HUD and map, not oversized world-space debug text.
  for edge in layout.links:
   var first := layout.center(edge.x)
   var second := layout.center(edge.y)
-  var middle := (first+second)*0.5
-  var along_x := absf(first.x-second.x)>1.0
-  var size := Vector3(6.4,0.5,3.8) if along_x else Vector3(3.8,0.5,6.4)
+  var corridor:=Modules.corridor(first,second,layout.module(edge.x).half,layout.module(edge.y).half)
+  var middle: Vector3=corridor.middle
+  var along_x: bool=corridor.along_x
+  var length: float=corridor.length
+  var size := Vector3(length,0.5,3.8) if along_x else Vector3(3.8,0.5,length)
   box_at(middle+Vector3.DOWN*0.25,size,Color(0.33,0.38,0.37))
   box_at(middle+Vector3.UP*4.15,Vector3(size.x,0.3,size.z),Color(0.26,0.30,0.30))
   var side := Vector3(0,0,1.9) if along_x else Vector3(1.9,0,0)
-  var wall_size := Vector3(6.4,4,0.4) if along_x else Vector3(0.4,4,6.4)
+  var wall_size := Vector3(length,4,0.4) if along_x else Vector3(0.4,4,length)
   for sign_value in [-1,1]:
    box_at(middle+Vector3.UP*2+side*float(sign_value),wall_size,Color(0.29,0.34,0.34))
   if edge==Vector2i(2,3):
@@ -1559,6 +1581,49 @@ func refresh_stock(model: Shop,stands: Array) -> void:
     title="%s / REVEALED\n%d CR"%[Catalog.DATA[offer.id][0],Effects.price(run_state,int(offer.price))]
   var kind: String="empty" if offer.sold else (("card" if revealed else "unknown") if offer.kind=="mystery" else offer.kind)
   stands[i].present(title,kind,tier)
+func build_exploration(id: int) -> void:
+ exploration=Exploration.new(id)
+ var c:=layout.center(id)
+ var steel:=Modules.WALLS[sector-1]
+ # Side mezzanine: real walkable ramp and elevated platform, away from door axes.
+ box_at(c+Vector3(-4.5,0.7,-4),Vector3(2.8,1.4,3),steel)
+ var ramp:=box_at(c+Vector3(-4.5,0.55,-0.5),Vector3(2.8,0.28,sqrt(17.96)),steel.lightened(0.12))
+ ramp.rotation.x=atan2(1.4,4.0)
+ station(c+Vector3(-4.5,2.1,-4.8),"Access key / upper platform",-900)
+ key_terminal=stations.back()
+ key_terminal.set_meta("exploration","key")
+ # Enclosed optional vault. Its only entry is the controlled door.
+ box_at(c+Vector3(3,1.45,-4.65),Vector3(0.3,2.9,3.7),steel)
+ box_at(c+Vector3(6,1.45,-4.65),Vector3(0.3,2.9,3.7),steel)
+ box_at(c+Vector3(4.5,1.45,-6.5),Vector3(3.3,2.9,0.3),steel)
+ box_at(c+Vector3(4.5,3.0,-4.65),Vector3(3.3,0.2,3.7),steel)
+ vault_gate=box_at(c+Vector3(4.5,1.45,-2.8),Vector3(3.0,2.9,0.25),Color(0.57,0.34,0.22))
+ station(c+Vector3(4.5,0.7,-5.7),"Sealed reserve / 70 CR + 24 ammo",-901)
+ vault_terminal=stations.back()
+ vault_terminal.set_meta("exploration","vault")
+ refresh_exploration()
+func refresh_exploration() -> void:
+ if exploration==null: return
+ key_terminal.get_child(key_terminal.get_child_count()-1).text="Key collected" if exploration.key_taken else "Access key / upper platform"
+ vault_terminal.get_child(vault_terminal.get_child_count()-1).text="Reserve collected" if exploration.claimed else ("Reserve / 70 CR + 24 ammo" if exploration.key_taken else "Reserve locked")
+ vault_gate.position.y=4.65 if exploration.key_taken else 1.45
+func exploration_interaction(item: Node3D) -> bool:
+ if not item.has_meta("exploration"): return false
+ if exploration==null or not in_run or ended: return true
+ if item==key_terminal:
+  prompt.text+="\nKey collected" if exploration.key_taken else "\nE: Collect access key"
+  if Input.is_action_just_pressed("interact") and exploration.take_key():
+   refresh_exploration()
+   status="Access key acquired — reserve door unlocked"
+ elif item==vault_terminal:
+  prompt.text+="\nReserve collected" if exploration.claimed else ("\nE: Collect 70 CR + 24 ammo" if exploration.key_taken else "\nRequires access key")
+  if Input.is_action_just_pressed("interact") and exploration.claim():
+   run_state.credits+=70
+   weapon.reserve+=24
+   refresh_exploration()
+   status="Hidden reserve collected"
+   run_state.events.publish("world_event",{"room":exploration.room,"kind":"vault","state":"success"})
+ return true
 func build_event_room(id: int,seed_value: int,index: int) -> void:
  var event:=WorldEvent.new(WorldEvent.kind_for(run_seed,sector,index,event_catalog),run_state,seed_value+id*233)
  world_events[id]=event
@@ -2263,6 +2328,8 @@ func _physics_process(delta: float) -> void:
  var stage: int = item.get_meta("stage")
  if confirmation_stage!=stage or (is_instance_valid(confirmation_item) and confirmation_item!=item):
   clear_confirmation()
+ if exploration_interaction(item):
+  return
  if event_interaction(item,stage):
   return
  if bonus_interaction(item,stage):

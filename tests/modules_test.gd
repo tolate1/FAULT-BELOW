@@ -1,0 +1,35 @@
+extends SceneTree
+const Modules=preload("res://src/room_modules.gd")
+const Layout=preload("res://src/floor_layout.gd")
+const Exploration=preload("res://src/exploration.gd")
+var failures:=0
+func check(ok: bool,msg: String) -> void:
+ if not ok:
+  failures+=1
+  push_error(msg)
+func _initialize() -> void:
+ var ids: Dictionary={}
+ for b in range(1,4):
+  for role in Modules.ROLES:
+   for variant in range(3):
+    var m:=Modules.spec(role,variant,b,2)
+    ids[m.id]=true
+    check(m.half.x>=7 and m.half.x<=8.2 and m.half.y>=7 and m.half.y<=8.2 and m.height>=4.0,"Module envelope")
+ check(ids.size()==54,"Module descriptors")
+ for seed_value in range(10000):
+  var layout:=Layout.new(seed_value,2,2,2,2,1+seed_value%3)
+  if not layout.valid() or layout.rooms.size()!=16:
+   check(false,"Exploration graph "+str(seed_value))
+   break
+  for edge in layout.links:
+   var corridor:=Modules.corridor(layout.center(edge.x),layout.center(edge.y),layout.module(edge.x).half,layout.module(edge.y).half)
+   if corridor.length<3.9 or corridor.length>6.5:
+    check(false,"Invalid corridor")
+    break
+ var old:=Layout.new(42,0,0,2)
+ check(old.rooms.size()==11 and old.module(0).half==Vector2(7,7),"Legacy geometry")
+ var e:=Exploration.new(11)
+ check(not e.claim() and e.take_key() and not e.take_key() and e.claim() and not e.claim(),"Key and one-time reserve")
+ check(Exploration.valid(e.snapshot(),11,{11:true}) and not Exploration.valid(e.snapshot(),11,{}),"Exploration validation")
+ print("Modules failures: ",failures)
+ quit(1 if failures else 0)

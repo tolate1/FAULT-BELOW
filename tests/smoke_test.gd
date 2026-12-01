@@ -1193,13 +1193,13 @@ func run_test() -> void:
  scene.profile.card_level=34
  scene.build_world(true,42)
  scene.run_state.credits=10000
- if not check(scene.run_state.grant_card("gambler") and scene.run_state.grant_card("shopaholic") and scene.run_state.grant_card("hoarder") and not scene.rule_cache_enabled and scene.layout.rooms.size()==11,"No mid-sector geometry mutation"):
+ if not check(scene.run_state.grant_card("gambler") and scene.run_state.grant_card("shopaholic") and scene.run_state.grant_card("hoarder") and not scene.rule_cache_enabled and scene.layout.rooms.size()==12,"No mid-sector geometry mutation"):
   return
  if not await kill_rooms(scene):
   return
  if not await use_exit(scene):
   return
- if not check(scene.layout.rooms.size()==13 and scene.bonus_shops.size()==1 and scene.bonus_fortunes.size()==1 and scene.rule_cache_enabled,"Next sector rule rooms"):
+ if not check(scene.layout.rooms.size()==14 and scene.bonus_shops.size()==1 and scene.bonus_fortunes.size()==1 and scene.rule_cache_enabled,"Next sector rule rooms"):
   return
  if not corridor_checks(scene,false):
   return
@@ -1726,6 +1726,66 @@ func run_test() -> void:
  scene.finish_run(false,"abandoned")
  await process_frame
  if not check(scene.profile.history[0].difficulty=="anomaly" and scene.profile.history[0].seed==12345,"Difficulty recorded in run history"):
+  return
+ # New module and actual walkable key-vault route.
+ scene.build_world(true,42)
+ var explore_id: int=scene.exploration.room
+ var origin: Vector3=scene.layout.center(explore_id)
+ if not check(scene.layout.rooms.size()==12 and scene.geometry_version==2 and scene.layout.module(explore_id).height>4.0,"Versioned exploration geometry"):
+  return
+ await go(scene,explore_id,Vector3(-4.5,0.1,2.1))
+ scene.player.pitch=0
+ scene.player.camera.rotation.x=0
+ Input.action_press("forward")
+ for frame in range(65):
+  await physics_frame
+ Input.action_release("forward")
+ await physics_frame
+ await process_frame
+ if not check(scene.player.position.y>1.1 and scene.player.position.z<origin.z-2.0,"Walk up physical ramp: "+str(scene.player.position-origin)):
+  return
+ if not check(scene.player.test_move(Transform3D(Basis.IDENTITY,origin+Vector3(4.5,0.06,-1.3)),Vector3(0,0,-3.3)),"Locked vault physically blocks access"):
+  return
+ await go(scene,explore_id,Vector3(-4.5,1.45,-2.9))
+ scene.player.pitch=-0.3
+ scene.player.camera.rotation.x=-0.3
+ await physics_frame
+ var key_hit: Dictionary=scene.ray(2.5)
+ if not check(not key_hit.is_empty() and key_hit.collider==scene.key_terminal,"Elevated key reachable"):
+  return
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
+ if not check(scene.exploration.key_taken and scene.vault_gate.position.y>4.0,"Key opens vault"):
+  return
+ await go(scene,explore_id,Vector3(4.5,0.1,-3.8))
+ scene.player.pitch=-0.3
+ scene.player.camera.rotation.x=-0.3
+ await physics_frame
+ var vault_hit: Dictionary=scene.ray(2.5)
+ if not check(not vault_hit.is_empty() and vault_hit.collider==scene.vault_terminal,"Vault interaction"):
+  return
+ var vault_balance: int=scene.run_state.credits
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
+ if not check(scene.exploration.claimed and scene.run_state.credits==vault_balance+70 and not scene.exploration.claim(),"Vault reward once"):
+  return
+ await go(scene,explore_id,Vector3(0,0.1,3))
+ for frame in range(12): await physics_frame
+ if not check(scene.save_safe_checkpoint(),"Save explored vault"):
+  return
+ var vault_profile=load("res://src/progression.gd").new()
+ if not check(scene.store.decode(scene.store.path,vault_profile),"Vault checkpoint decode"):
+  return
+ scene.show_menu()
+ scene.profile=vault_profile
+ scene.resume_checkpoint()
+ if not check(scene.exploration.key_taken and scene.exploration.claimed and scene.vault_gate.position.y>4.0 and not scene.exploration.claim() and scene.run_state.credits==vault_balance+70,"Vault reload without duplicate loot"):
   return
  scene.show_menu()
  for suffix in ["",".bak",".tmp"]:

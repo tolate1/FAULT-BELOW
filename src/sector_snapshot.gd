@@ -5,6 +5,7 @@ const Weapon=preload("res://src/weapon.gd")
 const Effects=preload("res://src/effects.gd")
 const Layout=preload("res://src/floor_layout.gd")
 const WorldEvent=preload("res://src/world_event.gd")
+const Exploration=preload("res://src/exploration.gd")
 const Shop=preload("res://src/shop.gd")
 const Fortune=preload("res://src/fortune.gd")
 const Wheel=preload("res://src/wheel.gd")
@@ -142,7 +143,7 @@ static func capture(scene: Node) -> Dictionary:
  var events: Dictionary={}
  for id in scene.world_events:
   events[id]=scene.world_events[id].snapshot()
- return {"events":events,"extra_shops":scene.layout.extra_shops,"extra_wheels":scene.layout.extra_wheels,
+ return {"exploration":scene.exploration.snapshot() if scene.exploration!=null else {},"events":events,"extra_shops":scene.layout.extra_shops,"extra_wheels":scene.layout.extra_wheels,
  "visited":scene.visited.duplicate(true),"cleared":scene.cleared.duplicate(true),"room":scene.layout.room_at(scene.player.global_position),"position":scene.player.global_position,"yaw":scene.player.rotation.y,"pitch":scene.player.pitch,
  "shops":shops,"wheels":wheels,"caches":caches,"bonus_caches":bonuses,"rule_caches":rule_caches,"extra_cache":cache_state(scene.extra_cache) if is_instance_valid(scene.extra_cache) else {},
  "choice":{"offers":scene.card_choice.offers.duplicate(true),"resolved":scene.card_choice.resolved,"selected":scene.card_choice.selected},
@@ -152,7 +153,7 @@ static func capture(scene: Node) -> Dictionary:
 static func valid(d: Variant,root: Dictionary,r: Run) -> bool:
  if not d is Dictionary or not integer(d,"extra_shops",0,2) or not integer(d,"extra_wheels",0,2):
   return false
- var layout:=Layout.new(root.seed+(root.sector-1)*100003,d.extra_shops,d.extra_wheels,int(root.get("event_count",0)))
+ var layout:=Layout.new(root.seed+(root.sector-1)*100003,d.extra_shops,d.extra_wheels,int(root.get("event_count",0)),int(root.get("geometry_version",1)),root.sector)
  var ids: Array=range(layout.rooms.size())
  if not flag_map(d.get("visited"),ids) or not flag_map(d.get("cleared"),[1,2,3]) or not d.visited.has(0):
   return false
@@ -171,13 +172,18 @@ static func valid(d: Variant,root: Dictionary,r: Run) -> bool:
  var expected_shops: Array=[5]
  var expected_wheels: Array=[6]
  var expected_events: Array=[]
+ var explore_id: int=-1
  for id in range(9,layout.rooms.size()):
   if layout.rooms[id].kind=="shop":
    expected_shops.append(id)
   elif layout.rooms[id].kind=="wheel":
    expected_wheels.append(id)
-  else:
+  elif layout.rooms[id].kind=="event":
    expected_events.append(id)
+  elif layout.rooms[id].kind=="explore":
+   explore_id=id
+ if not Exploration.valid(d.get("exploration",{}),explore_id,d.visited):
+  return false
  var events: Variant=d.get("events",{})
  if not events is Dictionary or events.size()!=expected_events.size():
   return false
@@ -241,6 +247,9 @@ static func restore(scene: Node,d: Dictionary) -> void:
  for id in scene.world_events:
   scene.world_events[id].restore(d.events[id])
   scene.refresh_event(id)
+ if scene.exploration!=null:
+  scene.exploration.restore(d.exploration)
+  scene.refresh_exploration()
  scene.visited=d.visited.duplicate(true)
  scene.cleared=d.cleared.duplicate(true)
  scene.current_room=d.room

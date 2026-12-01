@@ -1,10 +1,11 @@
 extends Control
 const Layout=preload("res://src/floor_layout.gd")
-const SYMBOLS={"start":"S","combat":"C","boss":"B","exit":"X","shop":"$","wheel":"W","cleanser":"P","supply":"+","event":"!"}
+const SYMBOLS={"start":"S","combat":"C","boss":"B","exit":"X","shop":"$","wheel":"W","cleanser":"P","supply":"+","event":"!","explore":"K"}
 var layout: Layout
 var visited: Dictionary={}
 var cleared: Dictionary={}
 var events: Dictionary={}
+var exploration: RefCounted
 var exit_locked: bool=true
 var current: int=-1
 var expanded: bool=false
@@ -61,6 +62,8 @@ func _draw() -> void:
   if cleared.has(id): color=Color(0.32,0.58,0.40)
   elif visited.has(id):
    color=Color(0.36,0.47,0.54)
+   if exploration!=null and exploration.room==id and exploration.claimed:
+    color=Color(0.32,0.58,0.40)
    if events.has(id):
     match events[id].state:
      "success": color=Color(0.32,0.58,0.40)
@@ -84,4 +87,4 @@ func _draw() -> void:
  draw_string(font,Vector2(8,side+30),objective(),HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color(0.78,0.84,0.83))
  if expanded:
   draw_string(font,Vector2(8,side+45),"S Start  C Combat  B Boss  X Exit  $ Shop",HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color(0.78,0.84,0.83))
-  draw_string(font,Vector2(8,side+59),"W Wheel  P Cleanser  + Supply  ! Event  ? Unknown",HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color(0.78,0.84,0.83))
+  draw_string(font,Vector2(8,side+59),"W Wheel  P Cleanser  + Supply  ! Event  K Key vault",HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color(0.78,0.84,0.83))

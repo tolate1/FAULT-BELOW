@@ -1,4 +1,5 @@
 extends RefCounted
+const Modules=preload("res://src/room_modules.gd")
 const STEP := 20.0
 const HALF := 7.0
 const DIRS = [Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1)]
@@ -10,8 +11,12 @@ var seed_value: int
 var extra_shops: int=0
 var extra_wheels: int=0
 var event_count: int=0
+var geometry_version: int=1
+var biome: int=1
 var rng := RandomNumberGenerator.new()
-func _init(value: int,shops: int=0,wheels: int=0,events: int=0) -> void:
+func _init(value: int,shops: int=0,wheels: int=0,events: int=0,geometry: int=1,sector: int=1) -> void:
+ geometry_version=clampi(geometry,1,2)
+ biome=clampi(sector,1,3)
  event_count=clampi(events,0,2)
  extra_shops=clampi(shops,0,2)
  extra_wheels=clampi(wheels,0,2)
@@ -77,6 +82,7 @@ func append_bonus_rooms() -> void:
   kinds.append("wheel")
  for i in range(event_count):
   kinds.append("event")
+ if geometry_version>=2: kinds.append("explore")
  for kind in kinds:
   var choices: Array[Dictionary]=[]
   # Prefer the last pre-boss combat room, then side rooms. Never attach behind the boss gate.
@@ -109,14 +115,17 @@ func connected(a: int,b: int) -> bool:
 func has_opening(id: int,direction: Vector2i) -> bool:
  var other := id_at(rooms[id].cell+direction)
  return other>=0 and connected(id,other)
+func module(id: int) -> Dictionary:
+ return Modules.spec(rooms[id].kind,rooms[id].variant,biome,geometry_version)
 func room_at(pos: Vector3) -> int:
  for i in range(rooms.size()):
   var relative := pos-center(i)
-  if absf(relative.x)<HALF and absf(relative.z)<HALF:
+  var half: Vector2=module(i).half
+  if absf(relative.x)<half.x and absf(relative.z)<half.y:
    return i
  return -1
 func valid() -> bool:
- if rooms.size()!=9+extra_shops+extra_wheels+event_count or links.size()!=rooms.size()-1:
+ if rooms.size()!=9+extra_shops+extra_wheels+event_count+(1 if geometry_version>=2 else 0) or links.size()!=rooms.size()-1:
   return false
  var occupied: Dictionary={}
  for room in rooms:
@@ -140,6 +149,7 @@ func valid() -> bool:
  var shops:=0
  var wheels:=0
  var events:=0
+ var exploration:=0
  var safe: Dictionary={0:true}
  for edge in links:
   if safe.has(edge.x) and edge.y not in [3,4]:
@@ -153,6 +163,8 @@ func valid() -> bool:
    wheels+=1
   elif rooms[i].kind=="event":
    events+=1
+  elif rooms[i].kind=="explore":
+   exploration+=1
   else:
    return false
- return seen.size()==rooms.size() and shops==extra_shops and wheels==extra_wheels and events==event_count
+ return seen.size()==rooms.size() and shops==extra_shops and wheels==extra_wheels and events==event_count and exploration==(1 if geometry_version>=2 else 0)
