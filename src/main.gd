@@ -4,6 +4,8 @@ const Progression = preload("res://src/progression.gd")
 const Store = preload("res://src/profile_store.gd")
 const Checkpoint=preload("res://src/checkpoint.gd")
 const History=preload("res://src/run_history.gd")
+const Discoveries=preload("res://src/discoveries.gd")
+var archive_from_hub: bool=false
 const SectorSnapshot=preload("res://src/sector_snapshot.gd")
 const Weapon = preload("res://src/weapon.gd")
 const Enemy = preload("res://src/enemy.gd")
@@ -232,7 +234,7 @@ func show_menu() -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="Expedition records 0.2.0j  /  GRAYBOX"
+ version.text="Field archive 0.2.1a  /  GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  var info := Label.new()
@@ -259,6 +261,7 @@ func show_menu() -> void:
   button(panel,"Enter hub",func(): build_world(false))
  button(panel,"Challenges",show_challenges)
  button(panel,"Expedition records",show_history)
+ button(panel,"Field archive",open_menu_archive)
  button(panel,"Quit",func(): get_tree().quit())
 func records_panel(title_text: String) -> VBoxContainer:
  clear_scene()
@@ -273,6 +276,77 @@ func records_panel(title_text: String) -> VBoxContainer:
  panel.custom_minimum_size.x=width
  dossier_line(panel,title_text,28,Color(0.82,0.91,0.90))
  return panel
+func open_menu_archive() -> void:
+ archive_from_hub=false
+ show_archive()
+func open_hub_archive() -> void:
+ archive_from_hub=true
+ show_archive()
+func exit_archive() -> void:
+ if archive_from_hub:
+  build_world(false)
+ else:
+  show_menu()
+func archive_entries(category: String) -> Array[Dictionary]:
+ var entries: Array[Dictionary]=[]
+ var known: Dictionary=profile.discoveries.get(category,{})
+ match category:
+  "weapons":
+   for id in Weapon.DATA:
+    var w: Array=Weapon.DATA[id]
+    entries.append({"known":id in profile.unlocked or known.has(id),"title":w[0],"detail":"%d × %d damage / %d RPM / %d magazine / %s ammo"%[w[1],w[7],w[2],w[3],Weapon.AMMO_TYPES[id]]})
+  "cards":
+   for id in Catalog.DATA:
+    var d: Array=Catalog.DATA[id]
+    entries.append({"known":known.has(id),"title":d[0],"detail":"%s | %s | Max %d"%[Catalog.RARITIES[d[3]],d[1],d[4]]})
+  "curses":
+   for id in Effects.CURSE_IDS:
+    entries.append({"known":known.has(id),"title":Effects.CURSES[id][0],"detail":Effects.CURSES[id][1]})
+  "enemies":
+   for id in Enemy.TYPES:
+    var d: Array=Enemy.TYPES[id]
+    entries.append({"known":known.has(id),"title":id.capitalize(),"detail":"Base HP %d / Attack %d / Speed %.1f / %s"%[d[0],d[2],d[1],"Defeated" if profile.discoveries.get("defeated",{}).has(id) else "Encountered"]})
+  "bosses":
+   for id in Discoveries.BOSSES:
+    entries.append({"known":known.has(id),"title":id.capitalize(),"detail":"Defeated" if profile.discoveries.get("bosses_defeated",{}).has(id) else "Encountered"})
+  "classes":
+   for id in Classes.IDS:
+    var d: Array=Classes.spec(id)
+    entries.append({"known":profile.class_available(id),"title":d[0],"detail":"HP %d / Armor %d / Speed %.1f | %s | %s"%[d[1],d[2],d[3],d[6],d[7]]})
+  "biomes":
+   for i in range(Discoveries.BIOMES.size()):
+    entries.append({"known":known.has(Discoveries.BIOMES[i]),"title":SECTOR_NAMES[i],"detail":"Visited sector %d"%(i+1)})
+  "grenades":
+   for i in range(Grenades.IDS.size()):
+    var d: Array=Grenades.spec(Grenades.IDS[i])
+    entries.append({"known":i<profile.grenade_level,"title":d[0],"detail":d[1]})
+ return entries
+func show_archive(category: String="weapons") -> void:
+ var panel:=records_panel("FIELD ARCHIVE")
+ var tabs:=HFlowContainer.new()
+ panel.add_child(tabs)
+ for id in ["weapons","cards","curses","classes","enemies","bosses","biomes","grenades"]:
+  var tab:=Button.new()
+  tab.text=id.capitalize()
+  tab.disabled=id==category
+  tab.pressed.connect(show_archive.bind(id))
+  tabs.add_child(tab)
+ var entries:=archive_entries(category)
+ var count:=0
+ for entry in entries:
+  if entry.known: count+=1
+ dossier_line(panel,"%s / %d of %d discovered"%[category.to_upper(),count,entries.size()],18)
+ var scroll:=ScrollContainer.new()
+ scroll.custom_minimum_size=Vector2(panel.custom_minimum_size.x,minf(420,get_viewport().get_visible_rect().size.y*0.52))
+ panel.add_child(scroll)
+ var rows:=VBoxContainer.new()
+ rows.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ scroll.add_child(rows)
+ for entry in entries:
+  dossier_line(rows,str(entry.title) if entry.known else "Unknown entry",18,Color(0.82,0.91,0.90) if entry.known else Color(0.50,0.56,0.56))
+  if entry.known: dossier_line(rows,str(entry.detail),15)
+  rows.add_child(HSeparator.new())
+ button(panel,"Back",exit_archive)
 func show_history() -> void:
  var panel:=records_panel("EXPEDITION RECORDS")
  var totals:=History.totals(profile.history)
@@ -358,14 +432,20 @@ func show_challenges() -> void:
  for id in Challenges.DATA:
   var data: Array=Challenges.DATA[id]
   var count:=int(profile.challenge_progress.get(id,0))
+  if Challenges.SECRET_REWARDS.has(id) and count<int(data[1]):
+   continue
   var row:=HBoxContainer.new()
   rows.add_child(row)
   var label:=Label.new()
   label.custom_minimum_size.x=420
   label.text="%s   %d/%d"%[data[0],count,data[1]]
+  if Challenges.SECRET_REWARDS.has(id):
+   label.text+="\nSecret discovery: "+str(Classes.spec(Challenges.SECRET_REWARDS[id])[0])
   row.add_child(label)
   var claim:=Button.new()
   claim.text="CLAIM %d XP"%data[2] if not id in profile.challenge_claims else "CLAIMED"
+  if Challenges.SECRET_REWARDS.has(id) and not id in profile.challenge_claims:
+   claim.text+=" + CLASS"
   claim.disabled=not can_save or id in profile.challenge_claims or count<int(data[1])
   row.add_child(claim)
   claim.pressed.connect(func():
@@ -575,6 +655,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
    run_state.location_level=profile.location_level
    run_state.portable_unlocked=profile.grenade_level>=3
    run_state.credits=profile.starting_credits()
+   run_state.events.publish("weapon_equipped",{"weapon":"p9"})
   var seed_value := run_seed+(sector-1)*100003
   shot_rng.seed=seed_value
   card_events=CardEvents.new(seed_value+719)
@@ -706,6 +787,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   station(Vector3(0,0.7,0),"Test expedition",-1)
   station(Vector3(7,0.7,1),"Character terminal",-8)
   station(Vector3(-7,0.7,1),"Grenade research",-9)
+  station(Vector3(0,0.7,-3.6),"Field archive",107)
   class_index=Classes.IDS.find(profile.selected_class)
  var panel := make_ui()
  heading = Label.new()
@@ -848,6 +930,7 @@ func discover_room() -> void:
   foe.damaged.connect(on_enemy_damage)
   foe.defeated.connect(on_kill.bind(id,foe))
   foe.strike.connect(on_damage)
+  run_state.events.publish("enemy_seen",{"enemy":foe.archetype,"boss":foe.boss,"boss_id":Discoveries.BOSSES[sector-1] if foe.boss else ""})
 func update_gate(i: int) -> void:
  var gate: StaticBody3D = gates[i]
  # Lift the door; the same collision follows the visible geometry.
@@ -1147,10 +1230,13 @@ func finish_run(won: bool,reason: String="failed") -> void:
  run_state.events.publish("run_finished",{"won":won,"class":ability.class_id,"sectors":completed_sectors})
  var record:=History.capture(self,won,reason,earned)
  var saved_progress:=false
+ var new_discoveries:=0
  if can_save:
   var old_counts:=profile.challenge_progress.duplicate(true)
   var old_checkpoint:=profile.checkpoint
   var old_history: Array[Dictionary]=profile.history.duplicate(true)
+  var old_discoveries:=profile.discoveries.duplicate(true)
+  new_discoveries=Discoveries.merge(profile.discoveries,run_state.discoveries.seen)
   profile.checkpoint={}
   History.append(profile.history,record)
   profile.merge_challenges(run_state.challenges.progress)
@@ -1163,12 +1249,15 @@ func finish_run(won: bool,reason: String="failed") -> void:
    profile.challenge_progress=old_counts
    profile.checkpoint=old_checkpoint
    profile.history.assign(old_history)
+   profile.discoveries=old_discoveries
+   new_discoveries=0
  result.text="%s\nSectors: %d/%d | Kills: %d | Time: %s\nSaved XP: +%d" % [History.reason_name(reason),completed_sectors,SECTORS,kills,History.duration(elapsed),reward]
  if not saved_progress:
   result.text += "\nProfile write failed or disabled; XP/challenges not saved."
  result.text+="\nShots: %d | Hit shots: %d | Accuracy %s"%[shots_fired,shots_hit,History.accuracy(shots_fired,shots_hit)]
  result.text+="\nDamage %d dealt / %d received"%[record.metrics.totals.dealt,record.metrics.totals.received]
  result.text+="\nSeed %d | %s | %s"%[run_seed,Classes.spec(ability.class_id)[0],Weapon.DATA[weapon.id][0]]
+ result.text+="\nNew archive discoveries: %d"%new_discoveries
  panel.add_child(result)
  if saved_progress:
   button(panel,"View full expedition record",func(): show_record(0))
@@ -1849,7 +1938,9 @@ func _physics_process(delta: float) -> void:
   clear_confirmation()
  if bonus_interaction(item,stage):
   return
- if stage==105:
+ if stage==107:
+  prompt.text+="\nE: Browse field archive"
+ elif stage==105:
   var n:=profile.economy_level
   prompt.text+="\nEconomy %d/3 | Starting %d CR"%[n,profile.starting_credits()]
   prompt.text+="\nE: +10 starting CR — %d XP"%Progression.ECONOMY_COSTS[n] if n<Progression.ECONOMY_COSTS.size() else "\nResearch complete"
@@ -2001,6 +2092,8 @@ func _physics_process(delta: float) -> void:
     heal(30)
     weapon.reserve+=36
     status="Supplies received"
+  elif stage==107:
+   open_hub_archive.call_deferred()
   elif stage==105 or stage==106:
    research_meta(stage==106)
   elif stage>=100:

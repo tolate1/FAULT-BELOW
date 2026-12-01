@@ -6,9 +6,12 @@ var events: Events=Events.new()
 var challenges: Challenges=Challenges.new()
 const Metrics=preload("res://src/run_metrics.gd")
 var metrics: Metrics=Metrics.new()
+const Discoveries=preload("res://src/discoveries.gd")
+var discoveries: Discoveries=Discoveries.new()
 func _init() -> void:
  events.delivered.connect(challenges.observe)
  events.delivered.connect(metrics.observe)
+ events.delivered.connect(discoveries.observe)
 var credits: int = 0
 var weapon: String = "p9"
 var allowed: Array[String] = ["p9"]
@@ -31,6 +34,7 @@ func claim_starter(id: String) -> bool:
   return false
  starter_claimed=true
  weapon=id
+ events.publish("weapon_equipped",{"weapon":id})
  return true
 func buy_blueprint(offer_id: String, id: String, price: int) -> bool:
  if offer_id.is_empty() or price < 0 or credits < price or sold.has(offer_id) or id == weapon or not id in allowed:
@@ -38,6 +42,7 @@ func buy_blueprint(offer_id: String, id: String, price: int) -> bool:
  credits -= price
  sold[offer_id] = true
  weapon = id
+ events.publish("weapon_equipped",{"weapon":id})
  return true
 func remove_curse(id: String, price: int) -> bool:
  if price < 0 or credits < price or not curses.has(id):

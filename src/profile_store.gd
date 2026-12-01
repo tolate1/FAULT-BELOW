@@ -5,6 +5,8 @@ const Catalog=preload("res://src/card_catalog.gd")
 const Challenges=preload("res://src/challenges.gd")
 const Checkpoint=preload("res://src/checkpoint.gd")
 const History=preload("res://src/run_history.gd")
+const Discoveries=preload("res://src/discoveries.gd")
+const Effects=preload("res://src/effects.gd")
 const PATH := "user://profile.cfg"
 var path: String = PATH
 var error: String = ""
@@ -36,7 +38,7 @@ func decode(file: String, profile: Progression) -> bool:
    return false
   checked_classes.append(id)
  var chosen: Variant=cfg.get_value("profile","selected_class","operator")
- if typeof(chosen)!=TYPE_STRING or not Classes.available(chosen,checked_classes):
+ if typeof(chosen)!=TYPE_STRING:
   return false
  var grenade_level: Variant=cfg.get_value("profile","grenade_level",1)
  if typeof(grenade_level)!=TYPE_INT or grenade_level<1 or grenade_level>8:
@@ -52,11 +54,17 @@ func decode(file: String, profile: Progression) -> bool:
  var claims: Variant=cfg.get_value("profile","challenge_claims",[])
  if not Challenges.valid_progress(counts) or not Challenges.valid_claims(claims,counts):
   return false
+ var effective_classes:=Challenges.effective_classes(checked_classes,claims)
+ if not Classes.available(chosen,effective_classes):
+  return false
+ var discoveries: Variant=cfg.get_value("profile","discoveries",{})
+ if not Discoveries.valid(discoveries,Effects.CURSE_IDS):
+  return false
  var checkpoint: Variant=cfg.get_value("profile","checkpoint",{})
  if not Checkpoint.valid(checkpoint):
   return false
  if not checkpoint.is_empty():
-  if not Classes.available(checkpoint["class"],checked_classes) or checkpoint.location_level>location or checkpoint.portable_unlocked and grenade_level<3:
+  if not Classes.available(checkpoint["class"],effective_classes) or checkpoint.location_level>location or checkpoint.portable_unlocked and grenade_level<3:
    return false
   var pool:=Progression.new()
   pool.card_level=card_level
@@ -74,6 +82,7 @@ func decode(file: String, profile: Progression) -> bool:
  if not History.valid(history):
   return false
  profile.history.assign(history.duplicate(true))
+ profile.discoveries=discoveries.duplicate(true)
  profile.checkpoint=checkpoint.duplicate(true)
  profile.challenge_progress=counts.duplicate(true)
  profile.challenge_claims.assign(claims)
@@ -112,6 +121,7 @@ func save_profile(profile: Progression) -> bool:
  cfg.set_value("profile","challenge_claims",profile.challenge_claims)
  cfg.set_value("profile","checkpoint",profile.checkpoint)
  cfg.set_value("profile","history",profile.history)
+ cfg.set_value("profile","discoveries",profile.discoveries)
  var temp := path + ".tmp"
  if cfg.save(temp) != OK:
   return false

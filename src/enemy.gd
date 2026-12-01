@@ -150,6 +150,8 @@ func hurt(amount: int,source: Dictionary={}) -> bool:
  event["lethal"]=dead
  event["enemy"]=archetype
  event["boss"]=boss
+ event["boss_id"]=["warden","overseer","null_guard"][clampi(boss_style-1,0,2)] if boss else ""
+ event["elite"]=elite
  damaged.emit(event)
  if dead:
   defeated.emit()

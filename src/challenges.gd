@@ -9,8 +9,18 @@ const DATA={
  "lightning":["Electric eliminations",5,50],
  "cursed":["Curses acquired",5,40],
  "victory":["Expeditions won",1,100],
- "medic_win":["Medic victory",1,100]
+ "medic_win":["Medic victory",1,100],
+ "secret_phantom":["Ghost in motion: airborne critical eliminations",3,25],
+ "secret_conductor":["Chain reaction: chained electrical eliminations",3,25],
+ "secret_bastion":["Last line: elite eliminations",5,25]
 }
+const SECRET_REWARDS={"secret_phantom":"phantom","secret_conductor":"conductor","secret_bastion":"bastion"}
+static func effective_classes(researched: Array[String],claims: Array) -> Array[String]:
+ var result: Array[String]=researched.duplicate()
+ for id in SECRET_REWARDS:
+  if id in claims and not SECRET_REWARDS[id] in result:
+   result.append(SECRET_REWARDS[id])
+ return result
 var progress: Dictionary={}
 func add(id: String,amount: int=1) -> void:
  if not DATA.has(id) or amount<=0:
@@ -25,9 +35,13 @@ func observe(event: Dictionary) -> void:
   "kill":
    var source: String=d.get("source","unattributed")
    if source=="weapon":
-    if bool(d.get("airborne",false)): add("airborne")
+    if bool(d.get("airborne",false)):
+     add("airborne")
+     if d.get("critical",false): add("secret_phantom")
     if d.get("weapon","") in ["basic_shotgun","pump_shotgun","auto_shotgun"]: add("shotgun")
    if source in ["chain","conductor"]: add("lightning")
+   if source=="chain": add("secret_conductor")
+   if source!="unattributed" and not str(d.get("elite","")).is_empty(): add("secret_bastion")
   "damage_received": add("survive",int(d.get("amount",0)))
   "spin":
    if d.get("hidden",false): add("blind_spin")

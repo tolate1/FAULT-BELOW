@@ -9,6 +9,7 @@ const Stats=preload("res://src/combat_stats.gd")
 const Challenges=preload("res://src/challenges.gd")
 const Sector=preload("res://src/sector_snapshot.gd")
 const Metrics=preload("res://src/run_metrics.gd")
+const Discoveries=preload("res://src/discoveries.gd")
 const VERSION=1
 const SAFE_VERSION=2
 static func integer(d: Dictionary,key: String,lo: int,hi: int) -> bool:
@@ -42,6 +43,7 @@ static func decode_run(d: Dictionary) -> Run:
  r.portable_charges=d.portable_charges
  r.challenges.progress=d.challenges.duplicate(true)
  r.events.serial=d.event_serial
+ r.discoveries.seen=d.get("discoveries",{}).duplicate(true)
  if d.has("metrics"):
   r.metrics.restore(d.metrics)
  else:
@@ -86,6 +88,8 @@ static func valid(d: Variant) -> bool:
  for field in ["cooldown","reload_left","clear_left","equip_left","ability_cooldown"]:
   if not number(d,field,0,1000):
    return false
+ if not Discoveries.valid(d.get("discoveries",{}),Effects.CURSE_IDS):
+  return false
  if d.has("metrics") and not Metrics.valid(d.metrics):
   return false
  var r:=decode_run(d)
@@ -101,7 +105,7 @@ static func capture(scene: Node) -> Dictionary:
  "credits":r.credits,"weapon":r.weapon,"allowed":r.allowed.duplicate(),"allowed_cards":r.allowed_cards.duplicate(),
  "sold":r.sold.duplicate(true),"cards":r.cards.duplicate(true),"curses":r.curses.duplicate(true),
  "second_wind_used":r.second_wind_used,"location_level":r.location_level,"starter_claimed":r.starter_claimed,
- "portable_unlocked":r.portable_unlocked,"portable_charges":r.portable_charges,"challenges":r.challenges.progress.duplicate(true),"event_serial":r.events.serial,"metrics":r.metrics.snapshot(),
+ "portable_unlocked":r.portable_unlocked,"portable_charges":r.portable_charges,"challenges":r.challenges.progress.duplicate(true),"event_serial":r.events.serial,"metrics":r.metrics.snapshot(),"discoveries":r.discoveries.seen.duplicate(true),
  "class":scene.ability.class_id,"ability_cooldown":scene.ability.cooldown,"grenades":scene.ability.grenades,"grenade":scene.grenade_kind,"grenade_options":scene.grenade_options.duplicate(),
  "hp":scene.hp,"armor":scene.armor,"magazine":w.magazine,"reserve":w.reserve,"cooldown":w.cooldown,"reload_left":w.reload_left,"clear_left":w.clear_left,"equip_left":w.equip_left,"jammed":w.jammed,
  "elapsed":scene.elapsed,"kills":scene.kills,"shots":scene.shots_fired,"hits":scene.shots_hit}

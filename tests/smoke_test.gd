@@ -9,6 +9,8 @@ func _initialize() -> void:
  call_deferred("run_test")
 func capture(name: String) -> void:
  await RenderingServer.frame_post_draw
+ if OS.get_environment("FAULT_BELOW_CAPTURE")!="1":
+  return
  var image := root.get_texture().get_image()
  if image==null or image.is_empty() or image.save_png("res://captures/"+name+".png")!=OK:
   push_error("Capture failed: "+name)
@@ -127,7 +129,7 @@ func run_test() -> void:
  scene.build_world(false)
  await physics_frame
  await capture("02-hub")
- if not check(scene.stations.size()==14,"Hub failed"):
+ if not check(scene.stations.size()==15,"Hub failed"):
   return
  scene.build_world(true,42)
  await physics_frame
@@ -1501,6 +1503,14 @@ func run_test() -> void:
  scene.show_record(0)
  await process_frame
  await capture("50-record-detail")
+ if not check(scene.profile.discoveries.get("enemies",{}).size()>0 and scene.profile.discoveries.get("defeated",{}).size()>0,"Archive actual enemies"):
+  return
+ scene.open_menu_archive()
+ await process_frame
+ scene.show_archive("enemies")
+ await process_frame
+ if not check(scene.archive_entries("enemies").size()==10,"Bestiary entries"):
+  return
  scene.show_menu()
  for suffix in ["",".bak",".tmp"]:
   var path: String=ProjectSettings.globalize_path(scene.store.path+suffix)

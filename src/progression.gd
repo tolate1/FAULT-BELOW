@@ -5,6 +5,7 @@ const Catalog=preload("res://src/card_catalog.gd")
 const Challenges=preload("res://src/challenges.gd")
 var checkpoint: Dictionary={}
 var history: Array[Dictionary]=[]
+var discoveries: Dictionary={}
 var challenge_progress: Dictionary={}
 var challenge_claims: Array[String]=[]
 func merge_challenges(counts: Dictionary) -> void:
@@ -77,7 +78,7 @@ func purchase(stage: int) -> bool:
  return true
 
 func class_available(id: String) -> bool:
- return Classes.available(id,class_unlocks)
+ return Classes.available(id,Challenges.effective_classes(class_unlocks,challenge_claims))
 func unlock_class(id: String) -> bool:
  if not Classes.RESEARCH.has(id) or class_available(id):
   return false
