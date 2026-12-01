@@ -1636,11 +1636,17 @@ func run_test() -> void:
  var path_model=scene.world_events[path_id]
  if not check(path_model.state=="active" and scene.event_markers[path_id].size()==3,"Anomaly route spawned"):
   return
+ var expected_pad_progress:=0
  for marker_id in path_model.route():
-  var marker_pos: Vector3=scene.event_markers[path_id][marker_id].position-scene.layout.center(path_id)+Vector3.UP*0.04
+  var marker_pos: Vector3=scene.event_markers[path_id][marker_id].position-scene.layout.center(path_id)+Vector3.UP*0.10
   await go(scene,path_id,marker_pos)
-  for frame in range(4):
+  expected_pad_progress+=1
+  # The event consumes a grounded physics contact, not a render frame.
+  for frame in range(30):
+   if path_model.progress>=expected_pad_progress or path_model.state!="active": break
    await physics_frame
+  if not check(path_model.progress>=expected_pad_progress,"Ordered pad %d/%d: state=%s progress=%d marker=%d position=%s grounded=%s"%[expected_pad_progress,3,path_model.state,path_model.progress,marker_id,str(scene.player.position-scene.layout.center(path_id)),str(scene.player.is_on_floor())]):
+   return
  if not check(path_model.state=="success" and scene.remaining==6,"Ordered pads actual collision-space positions"):
   return
  # Real arena pattern test in each distinct sector, independent of the full-run fixtures.
