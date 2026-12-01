@@ -1073,7 +1073,7 @@ func build_floor() -> void:
     obstacles.append(Rect2(Vector2(p.x,p.z)-footprint*0.5,footprint))
     box_at(center+p,Vector3(footprint.x,p.y*2,footprint.y),[Color(0.35,0.46,0.53),Color(0.35,0.44,0.29),Color(0.43,0.34,0.53)][sector-1])
   if kind in ["combat","boss"]:
-   navigation_rooms[i]=Navigation.new(center,obstacles)
+   navigation_rooms[i]=Navigation.new(center,obstacles,half if geometry_version>=3 else Vector2(7,7))
   for dir in Layout.DIRS:
    wall(center,dir,layout.has_opening(i,dir),half,height,wall_color)
   # Room identity is displayed in HUD and map, not oversized world-space debug text.
