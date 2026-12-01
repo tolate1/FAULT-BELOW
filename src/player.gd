@@ -1,4 +1,7 @@
 extends CharacterBody3D
+const Ladder=preload("res://src/climb_ladder.gd")
+const CLIMB_SPEED:=2.8
+var ladder: Ladder
 var camera: Camera3D
 var pitch: float=0.0
 var active: bool=true
@@ -54,16 +57,69 @@ func set_crouch(wanted: bool) -> bool:
 func add_recoil(strength: float) -> void:
  recoil_offset=clampf(recoil_offset+strength,0.0,0.18)
  camera.rotation.x=clampf(pitch+recoil_offset,-1.55,1.55)
+func nearby_ladder() -> Ladder:
+ for node in get_tree().get_nodes_in_group("climb_ladder"):
+  if node is Ladder and node.get_parent()==get_parent() and node.can_attach(global_position):
+   return node
+ return null
+
+func attach_ladder(candidate: Ladder) -> bool:
+ if not is_instance_valid(candidate) or not candidate.can_attach(global_position) or not set_crouch(false):
+  return false
+ var motion:=candidate.attachment(global_position)-global_position
+ if test_move(global_transform,motion,null,0.001):
+  return false
+ move_and_collide(motion)
+ ladder=candidate
+ velocity=Vector3.ZERO
+ return true
+
+func leave_ladder() -> void:
+ ladder=null
+ velocity=Vector3.ZERO
+
+func tick_ladder(delta: float) -> bool:
+ if Input.is_action_just_pressed("interact"):
+  if is_instance_valid(ladder):
+   leave_ladder()
+   return true
+  var candidate:=nearby_ladder()
+  if candidate!=null and attach_ladder(candidate):
+   return true
+ if not is_instance_valid(ladder):
+  return false
+ if Input.is_action_just_pressed("jump"):
+  var away:=ladder.global_transform.basis.z
+  leave_ladder()
+  velocity=away*2.0+Vector3.UP*2.0
+  move_and_slide()
+  return true
+ var axis:=Input.get_axis("back","forward")
+ var local:=ladder.to_local(global_position)
+ var target_y:=clampf(local.y+axis*CLIMB_SPEED*delta,0.06,ladder.height+Ladder.TOP_CLEARANCE)
+ var motion:=ladder.to_global(Vector3(0,target_y,Ladder.OFFSET))-global_position
+ move_and_collide(motion)
+ if axis>0 and ladder.to_local(global_position).y>=ladder.height+Ladder.TOP_CLEARANCE-0.01:
+  var exit_motion:=ladder.upper_exit()-global_position
+  if not test_move(global_transform,exit_motion,null,0.001):
+   move_and_collide(exit_motion)
+   leave_ladder()
+ elif axis<0 and ladder.to_local(global_position).y<=0.07:
+  leave_ladder()
+ return true
+
 func _physics_process(delta: float) -> void:
  if not active:
   return
- set_crouch(Input.is_action_pressed("crouch"))
+ set_crouch(not is_instance_valid(ladder) and Input.is_action_pressed("crouch"))
  aiming=Input.is_action_pressed("aim")
  camera.fov=move_toward(camera.fov,55.0 if aiming else 75.0,100.0*delta)
  camera.position.y=move_toward(camera.position.y,0.95 if crouched else 1.6,4.0*delta)
  if recoil_offset>0:
   recoil_offset=move_toward(recoil_offset,0.0,0.28*delta)
   camera.rotation.x=clampf(pitch+recoil_offset,-1.55,1.55)
+ if tick_ladder(delta):
+  return
  var axis:=Input.get_vector("left","right","forward","back")
  var direction:=transform.basis*Vector3(axis.x,0,axis.y)
  var speed:=walk_speed
