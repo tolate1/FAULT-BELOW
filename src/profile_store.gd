@@ -4,6 +4,7 @@ const Classes=preload("res://src/classes.gd")
 const Catalog=preload("res://src/card_catalog.gd")
 const Challenges=preload("res://src/challenges.gd")
 const Checkpoint=preload("res://src/checkpoint.gd")
+const History=preload("res://src/run_history.gd")
 const PATH := "user://profile.cfg"
 var path: String = PATH
 var error: String = ""
@@ -69,6 +70,10 @@ func decode(file: String, profile: Progression) -> bool:
   for id in checkpoint.grenade_options:
    if Checkpoint.Grenades.IDS.find(id)>=grenade_level:
     return false
+ var history: Variant=cfg.get_value("profile","history",[])
+ if not History.valid(history):
+  return false
+ profile.history.assign(history.duplicate(true))
  profile.checkpoint=checkpoint.duplicate(true)
  profile.challenge_progress=counts.duplicate(true)
  profile.challenge_claims.assign(claims)
@@ -90,6 +95,9 @@ func load_profile(profile: Progression) -> bool:
  error = "Profile and backup unreadable; writes disabled."
  return false
 func save_profile(profile: Progression) -> bool:
+ if (FileAccess.file_exists(path) or FileAccess.file_exists(path+".bak")) and not decode(path,Progression.new()) and not decode(path+".bak",Progression.new()):
+  error="Profile and backup unreadable; writes disabled."
+  return false
  var cfg := ConfigFile.new()
  cfg.set_value("profile","version",1)
  cfg.set_value("profile","xp",profile.xp)
@@ -103,6 +111,7 @@ func save_profile(profile: Progression) -> bool:
  cfg.set_value("profile","challenge_progress",profile.challenge_progress)
  cfg.set_value("profile","challenge_claims",profile.challenge_claims)
  cfg.set_value("profile","checkpoint",profile.checkpoint)
+ cfg.set_value("profile","history",profile.history)
  var temp := path + ".tmp"
  if cfg.save(temp) != OK:
   return false

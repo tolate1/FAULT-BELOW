@@ -4,8 +4,11 @@ const Events=preload("res://src/run_events.gd")
 const Challenges=preload("res://src/challenges.gd")
 var events: Events=Events.new()
 var challenges: Challenges=Challenges.new()
+const Metrics=preload("res://src/run_metrics.gd")
+var metrics: Metrics=Metrics.new()
 func _init() -> void:
  events.delivered.connect(challenges.observe)
+ events.delivered.connect(metrics.observe)
 var credits: int = 0
 var weapon: String = "p9"
 var allowed: Array[String] = ["p9"]

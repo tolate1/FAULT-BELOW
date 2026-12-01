@@ -3,6 +3,7 @@ const Player = preload("res://src/player.gd")
 const Progression = preload("res://src/progression.gd")
 const Store = preload("res://src/profile_store.gd")
 const Checkpoint=preload("res://src/checkpoint.gd")
+const History=preload("res://src/run_history.gd")
 const SectorSnapshot=preload("res://src/sector_snapshot.gd")
 const Weapon = preload("res://src/weapon.gd")
 const Enemy = preload("res://src/enemy.gd")
@@ -210,7 +211,7 @@ func screen_backdrop(panel: VBoxContainer) -> void:
  backdrop.mouse_filter=Control.MOUSE_FILTER_IGNORE
  ui.add_child(backdrop)
  ui.move_child(backdrop,0)
- panel.position=Vector2(get_viewport().get_visible_rect().size.x*0.5-220,get_viewport().get_visible_rect().size.y*0.27)
+ panel.position=Vector2(get_viewport().get_visible_rect().size.x*0.5-220,get_viewport().get_visible_rect().size.y*0.17)
  panel.custom_minimum_size.x=440
  panel.add_theme_constant_override("separation",10)
 func button(panel: VBoxContainer,title: String,callback: Callable) -> void:
@@ -231,7 +232,7 @@ func show_menu() -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="Safe-room saves 0.2.0i  /  GRAYBOX"
+ version.text="Expedition records 0.2.0j  /  GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  var info := Label.new()
@@ -257,7 +258,75 @@ func show_menu() -> void:
  else:
   button(panel,"Enter hub",func(): build_world(false))
  button(panel,"Challenges",show_challenges)
+ button(panel,"Expedition records",show_history)
  button(panel,"Quit",func(): get_tree().quit())
+func records_panel(title_text: String) -> VBoxContainer:
+ clear_scene()
+ in_run=false
+ ended=false
+ Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+ var panel:=make_ui()
+ screen_backdrop(panel)
+ var viewport:=get_viewport().get_visible_rect().size
+ var width:=minf(880,viewport.x-48)
+ panel.position=Vector2((viewport.x-width)*0.5,32)
+ panel.custom_minimum_size.x=width
+ dossier_line(panel,title_text,28,Color(0.82,0.91,0.90))
+ return panel
+func show_history() -> void:
+ var panel:=records_panel("EXPEDITION RECORDS")
+ var totals:=History.totals(profile.history)
+ dossier_line(panel,"LAST %d RUNS  /  %d WINS  /  %d XP EARNED"%[totals.runs,totals.wins,totals.xp],19,Color(0.62,0.81,0.79))
+ dossier_line(panel,"Eliminations %d   |   Accuracy %s   |   Time %s"%[totals.kills,History.accuracy(totals.shots,totals.hits),History.duration(totals.time)],17)
+ var favorite_class:=History.favorite(totals.classes)
+ var favorite_weapon:=History.favorite(totals.weapons)
+ dossier_line(panel,"Damage dealt %d   |   Damage received %d"%[totals.dealt,totals.received],17)
+ dossier_line(panel,"Most played: %s   |   Most fired: %s"%[Classes.spec(favorite_class)[0] if not favorite_class.is_empty() else "—",Weapon.DATA[favorite_weapon][0] if not favorite_weapon.is_empty() else "—"],16)
+ if totals.partial>0:
+  dossier_line(panel,"Some legacy checkpoints contain only partial damage/room telemetry.",15,Color(0.92,0.72,0.45))
+ var scroll:=ScrollContainer.new()
+ scroll.custom_minimum_size=Vector2(panel.custom_minimum_size.x,minf(350,get_viewport().get_visible_rect().size.y*0.45))
+ panel.add_child(scroll)
+ var rows:=VBoxContainer.new()
+ rows.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ scroll.add_child(rows)
+ if profile.history.is_empty():
+  dossier_line(rows,"No completed expeditions recorded yet.",18)
+ for i in range(profile.history.size()):
+  var record: Dictionary=profile.history[i]
+  var b:=Button.new()
+  b.text="%s   |   %s   |   %d/3 sectors   |   %s   |   +%d XP"%[History.reason_name(record.reason),Classes.spec(record["class"])[0],record.sectors,History.duration(record.time),record.xp]
+  b.custom_minimum_size.y=44
+  b.alignment=HORIZONTAL_ALIGNMENT_LEFT
+  b.pressed.connect(show_record.bind(i))
+  rows.add_child(b)
+ button(panel,"Back",show_menu)
+func show_record(index: int) -> void:
+ if index<0 or index>=profile.history.size():
+  return
+ var r: Dictionary=profile.history[index]
+ var panel:=records_panel(History.reason_name(r.reason).to_upper())
+ dossier_line(panel,"SEED %d  /  GENERATOR %d  /  +%d XP"%[r.seed,r.generator,r.xp],16,Color(0.62,0.81,0.79))
+ dossier_line(panel,"%s  |  %s  |  Sector %d/3  |  %s"%[Classes.spec(r["class"])[0],Weapon.DATA[r.weapon][0],r.sector,History.duration(r.time)],19)
+ dossier_line(panel,"%d sectors completed  /  %d eliminations  /  %s accuracy (%d/%d)"%[r.sectors,r.kills,History.accuracy(r.shots,r.hits),r.hits,r.shots],17)
+ dossier_line(panel,"Dealt %d  /  Received %d  /  Rooms visited %d  /  Rooms cleared %d  /  Bosses %d"%[r.metrics.totals.dealt,r.metrics.totals.received,r.metrics.totals.visited,r.metrics.totals.cleared,r.metrics.totals.bosses],16)
+ if not r.metrics.complete:
+  dossier_line(panel,"Partial telemetry: restored from a legacy checkpoint.",15,Color(0.92,0.72,0.45))
+ panel.add_child(HSeparator.new())
+ dossier_line(panel,"FINAL BUILD",19,Color(0.62,0.81,0.79))
+ var scroll:=ScrollContainer.new()
+ scroll.custom_minimum_size=Vector2(panel.custom_minimum_size.x,minf(280,get_viewport().get_visible_rect().size.y*0.38))
+ panel.add_child(scroll)
+ var rows:=VBoxContainer.new()
+ rows.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ scroll.add_child(rows)
+ for id in r.cards:
+  dossier_line(rows,"%s ×%d — %s"%[Catalog.DATA[id][0],r.cards[id],Catalog.DATA[id][1]],16)
+ for id in r.curses:
+  dossier_line(rows,"%s ×%d — %s"%[Effects.CURSES[id][0],r.curses[id],Effects.CURSES[id][1]],16,Color(0.95,0.56,0.48))
+ if r.cards.is_empty() and r.curses.is_empty():
+  dossier_line(rows,"No modifiers collected.",16)
+ button(panel,"Back to records",show_history)
 func claim_challenge(id: String) -> bool:
  if in_run or not can_save:
   return false
@@ -752,6 +821,7 @@ func discover_room() -> void:
  if visited.has(id):
   return
  visited[id]=true
+ run_state.events.publish("room_entered",{"room":id,"sector":sector})
  var kind: String=layout.rooms[id].kind
  status="Entered "+kind
  if not room_enemies.has(id):
@@ -880,10 +950,12 @@ func missed_shot() -> void:
  run_state.credits=maxi(0,run_state.credits-2*Effects.count(run_state,"leaky_pocket"))
  var cost:=Effects.count(run_state,"boomerang")
  if cost>0:
+  var old_hp:=hp
   hp=maxi(0,hp-cost)
   regen_delay=5.0
-  resolve_lethal()
-func resolve_lethal() -> void:
+  run_state.events.publish("damage_received",{"amount":old_hp-hp,"source":"curse"})
+  resolve_lethal("curse")
+func resolve_lethal(reason: String="combat") -> void:
  if hp>0 or ended:
   return
  if Catalog.count(run_state.cards,"second_wind")>0 and not run_state.second_wind_used:
@@ -892,7 +964,7 @@ func resolve_lethal() -> void:
   ability_feedback("SECOND WIND")
   return
  ended=true
- call_deferred("finish_run",false)
+ call_deferred("finish_run",false,reason)
 func hit_with_cards(foe: Enemy,damage: int,critical: bool=false) -> bool:
  return apply_card_hit(foe,damage,card_events,run_state.cards,float(stats.technology),shot_source(critical))
 func apply_card_hit(foe: Enemy,damage: int,context: CardEvents,deck: Dictionary,technology: float,source: Dictionary) -> bool:
@@ -1006,7 +1078,7 @@ func claim_cache(cache: Cache) -> bool:
  run_state.events.publish("cache",{"id":cache.cache_id,"reward":cache.reward,"room":cache.room_id})
  apply_effects()
  if int(result.damage)>0:
-  on_damage(int(result.damage))
+  on_damage(int(result.damage),"cache_trap")
   ability_feedback("CACHE TRAP")
  return true
 func confirm_cache(cache: Cache,stage: int) -> bool:
@@ -1024,7 +1096,7 @@ func confirm_cache(cache: Cache,stage: int) -> bool:
  confirmation_left=4.0
  status="Press E again to accept cache risk"
  return false
-func on_damage(amount: int) -> void:
+func on_damage(amount: int,source: String="combat") -> void:
  if ended:
   return
  if amount<=0:
@@ -1038,7 +1110,7 @@ func on_damage(amount: int) -> void:
  regen_delay=5.0
  regen_clock=0.0
  ability.cooldown=maxf(0.0,ability.cooldown-0.1*amount*Catalog.count(run_state.cards,"absorption"))
- resolve_lethal()
+ resolve_lethal(source)
 func request_exit() -> bool:
  if not in_run or ended or remaining!=0 or not cleared.has(3):
   return false
@@ -1054,11 +1126,12 @@ func request_exit() -> bool:
  else:
   call_deferred("finish_run",true)
  return true
-func finish_run(won: bool) -> void:
+func finish_run(won: bool,reason: String="failed") -> void:
  if results_shown or not in_run:
   return
  results_shown=true
  won=won and completed_sectors==SECTORS
+ reason="evacuated" if won else (reason if reason!="evacuated" else "failed")
  ended = true
  player.active = false
  world.process_mode = Node.PROCESS_MODE_DISABLED
@@ -1072,11 +1145,14 @@ func finish_run(won: bool) -> void:
  var reward := 0
  var earned := 25*completed_sectors+(150 if won else 0)
  run_state.events.publish("run_finished",{"won":won,"class":ability.class_id,"sectors":completed_sectors})
+ var record:=History.capture(self,won,reason,earned)
  var saved_progress:=false
  if can_save:
   var old_counts:=profile.challenge_progress.duplicate(true)
   var old_checkpoint:=profile.checkpoint
+  var old_history: Array[Dictionary]=profile.history.duplicate(true)
   profile.checkpoint={}
+  History.append(profile.history,record)
   profile.merge_challenges(run_state.challenges.progress)
   profile.xp+=earned
   if store.save_profile(profile):
@@ -1086,11 +1162,16 @@ func finish_run(won: bool) -> void:
    profile.xp-=earned
    profile.challenge_progress=old_counts
    profile.checkpoint=old_checkpoint
- result.text="%s\nSectors: %d/%d | Kills: %d | Time: %.1f s\nSaved XP: +%d" % ["Expedition cleared" if won else "Expedition failed",completed_sectors,SECTORS,kills,elapsed,reward]
+   profile.history.assign(old_history)
+ result.text="%s\nSectors: %d/%d | Kills: %d | Time: %s\nSaved XP: +%d" % [History.reason_name(reason),completed_sectors,SECTORS,kills,History.duration(elapsed),reward]
  if not saved_progress:
   result.text += "\nProfile write failed or disabled; XP/challenges not saved."
- result.text+="\nShots: %d | Hit shots: %d" % [shots_fired,shots_hit]
+ result.text+="\nShots: %d | Hit shots: %d | Accuracy %s"%[shots_fired,shots_hit,History.accuracy(shots_fired,shots_hit)]
+ result.text+="\nDamage %d dealt / %d received"%[record.metrics.totals.dealt,record.metrics.totals.received]
+ result.text+="\nSeed %d | %s | %s"%[run_seed,Classes.spec(ability.class_id)[0],Weapon.DATA[weapon.id][0]]
  panel.add_child(result)
+ if saved_progress:
+  button(panel,"View full expedition record",func(): show_record(0))
  if saved_progress or profile.checkpoint.is_empty():
   button(panel,"Return to hub",func(): build_world(false))
  button(panel,"Main menu",show_menu)
@@ -2036,6 +2117,7 @@ func set_paused(value: bool) -> void:
   if in_run:
    var save_button:=Button.new()
    save_button.text="Save safe room and exit"
+   save_button.modulate=Color(0.75,0.95,0.85)
    var reason:=safe_save_reason()
    save_button.disabled=not reason.is_empty()
    panel.add_child(save_button)
@@ -2056,6 +2138,7 @@ func set_paused(value: bool) -> void:
     button(panel,"Confirm exit to menu",show_menu))
    var confirm:=Button.new()
    confirm.text="Abandon expedition..."
+   confirm.modulate=Color(1.0,0.68,0.62)
    panel.add_child(confirm)
    confirm.pressed.connect(func():
     confirm.disabled=true
@@ -2065,7 +2148,7 @@ func set_paused(value: bool) -> void:
     button(panel,"Confirm abandon",func():
      set_paused(false)
      ended=true
-     finish_run(false)))
+     finish_run(false,"abandoned")))
   else:
    button(panel,"Main menu",show_menu)
  else:

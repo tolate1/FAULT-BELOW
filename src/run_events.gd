@@ -3,7 +3,7 @@ signal delivered(event: Dictionary)
 const MAX_DEPTH=6
 const MAX_BATCH=64
 const HISTORY_LIMIT=128
-const TYPES=["shot","hit","critical","kill","reload","damage_received","ability","room_cleared","card_added","curse_added","curse_removed","purchase","reroll","spin","sector_generated","cache","run_finished"]
+const TYPES=["shot","hit","critical","kill","reload","damage_received","ability","room_cleared","room_entered","card_added","curse_added","curse_removed","purchase","reroll","spin","sector_generated","cache","run_finished"]
 var serial: int=0
 var queue: Array[Dictionary]=[]
 var history: Array[Dictionary]=[]

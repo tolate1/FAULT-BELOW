@@ -2,6 +2,7 @@ extends SceneTree
 const Enemy=preload("res://src/enemy.gd")
 const Effects=preload("res://src/effects.gd")
 const Cache=preload("res://src/reward_cache.gd")
+const CP=preload("res://src/checkpoint.gd")
 const Device=preload("res://src/combat_device.gd")
 const Grenade=preload("res://src/grenade.gd")
 func _initialize() -> void:
@@ -1432,6 +1433,23 @@ func run_test() -> void:
  if not check(scene.save_safe_checkpoint(),"Save safe room with pending wheel"):
   return
  var safe_cp: Dictionary=scene.profile.checkpoint.duplicate(true)
+ for field in ["shops","wheels","caches","choice","services","position","visited","cleared"]:
+  var invalid_cp:=safe_cp.duplicate(true)
+  invalid_cp.world.erase(field)
+  if not check(not CP.valid(invalid_cp),"Reject malformed safe checkpoint: "+field):
+   return
+ var invalid_pending:=safe_cp.duplicate(true)
+ invalid_pending.world.wheels[6].remaining=9.0
+ if not check(not CP.valid(invalid_pending),"Reject invalid wheel timer"):
+  return
+ var invalid_cache:=safe_cp.duplicate(true)
+ invalid_cache.world.caches[1].declined=true
+ if not check(not CP.valid(invalid_cache),"Reject conflicting cache state"):
+  return
+ var invalid_offer:=safe_cp.duplicate(true)
+ invalid_offer.world.shops[5].offers[2].price=-1
+ if not check(not CP.valid(invalid_offer),"Reject invalid price"):
+  return
  var safe_balance: int=scene.run_state.credits
  var safe_pending: int=scene.fortune.pending
  var safe_rng: int=scene.shop.rng.state
@@ -1449,6 +1467,8 @@ func run_test() -> void:
  await physics_frame
  await process_frame
  await capture("47-restored-pending-wheel")
+ if not check(scene.run_state.metrics.snapshot()==safe_cp.metrics,"Restore cumulative metrics"):
+  return
  scene.advance_wheel(4)
  if not check(scene.fortune.pending==-1 and scene.fortune.spins==1,"Pending wheel settles once"):
   return
@@ -1463,6 +1483,24 @@ func run_test() -> void:
    duplicate_enemies+=1
  if not check(duplicate_enemies==0 and scene.caches[1].claimed,"Cleared room does not respawn"):
   return
+ var history_before: int=scene.profile.history.size()
+ scene.finish_run(false,"abandoned")
+ await process_frame
+ if not check(scene.profile.history.size()==history_before+1 and scene.profile.history[0].reason=="abandoned" and scene.profile.history[0].metrics.totals.visited>=3 and scene.profile.checkpoint.is_empty(),"Atomic history and checkpoint settlement"):
+  return
+ scene.finish_run(false,"abandoned")
+ if not check(scene.profile.history.size()==history_before+1,"No duplicate history"):
+  return
+ await capture("48-expedition-result")
+ var history_loaded=load("res://src/progression.gd").new()
+ if not check(scene.store.decode(scene.store.path,history_loaded) and history_loaded.history.size()==scene.profile.history.size() and history_loaded.history[0].seed==42,"History on disk"):
+  return
+ scene.show_history()
+ await process_frame
+ await capture("49-expedition-records")
+ scene.show_record(0)
+ await process_frame
+ await capture("50-record-detail")
  scene.show_menu()
  for suffix in ["",".bak",".tmp"]:
   var path: String=ProjectSettings.globalize_path(scene.store.path+suffix)
