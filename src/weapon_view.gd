@@ -45,7 +45,7 @@ func update(delta: float,aim: bool,reloading: bool) -> void:
  if is_instance_valid(flash):
   flash.visible=flash_left>0
  reload_amount=move_toward(reload_amount,1.0 if reloading else 0.0,delta*5.0)
- var desired:=Vector3(0.0,-0.095,-0.38) if aim else Vector3(0.23,-0.21,-0.38)
+ var desired:=Vector3(0.0,-0.068,-0.38) if aim else Vector3(0.23,-0.21,-0.38)
  desired.y-=reload_amount*0.24
  desired.z+=kick
  position=position.lerp(desired,clampf(delta*14.0,0,1))

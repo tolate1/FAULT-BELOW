@@ -141,6 +141,16 @@ func make_ui() -> VBoxContainer:
  panel.position = Vector2(32,32)
  ui.add_child(panel)
  return panel
+func screen_backdrop(panel: VBoxContainer) -> void:
+ var backdrop:=ColorRect.new()
+ backdrop.color=Color(0.055,0.085,0.09)
+ backdrop.size=get_viewport().get_visible_rect().size
+ backdrop.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ ui.add_child(backdrop)
+ ui.move_child(backdrop,0)
+ panel.position=Vector2(get_viewport().get_visible_rect().size.x*0.5-220,get_viewport().get_visible_rect().size.y*0.27)
+ panel.custom_minimum_size.x=440
+ panel.add_theme_constant_override("separation",10)
 func button(panel: VBoxContainer,title: String,callback: Callable) -> void:
  var b := Button.new()
  b.text = title
@@ -153,10 +163,15 @@ func show_menu() -> void:
  ended = false
  Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
  var panel := make_ui()
+ screen_backdrop(panel)
  var title := Label.new()
- title.text = "FAULT BELOW | Combat controls 0.1.7c"
- title.add_theme_font_size_override("font_size",32)
+ title.text = "FAULT BELOW"
+ title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
+ var version:=Label.new()
+ version.text="Combat controls 0.1.7c  /  GRAYBOX"
+ version.modulate=Color(0.62,0.72,0.73)
+ panel.add_child(version)
  var info := Label.new()
  info.text = "XP: %d | Blueprints: %d" % [profile.xp,profile.unlocked.size()]
  if not can_save:
@@ -189,8 +204,8 @@ func station(pos: Vector3,title: String,stage: int) -> void:
  label.text = title
  label.position.y = 1.05
  label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
- label.font_size = 48
- label.pixel_size = 0.008
+ label.font_size = 36
+ label.pixel_size = 0.0045
  body.add_child(label)
  stations.append(body)
 func build_world(run: bool, requested_seed: int = -1, continuing: bool=false) -> void:
@@ -305,7 +320,13 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false) ->
  heading = Label.new()
  panel.add_child(heading)
  prompt = Label.new()
- panel.add_child(prompt)
+ prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ prompt.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ prompt.add_theme_font_size_override("font_size",17)
+ prompt.add_theme_constant_override("outline_size",6)
+ prompt.add_theme_color_override("font_outline_color",Color(0.035,0.055,0.06))
+ prompt.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ ui.add_child(prompt)
  crosshair = Label.new()
  crosshair.text = "+"
  crosshair.add_theme_font_size_override("font_size",24)
@@ -319,6 +340,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false) ->
   weapon_view=WeaponView.new()
   player.camera.add_child(weapon_view)
   weapon_view.equip(weapon.id)
+  weapon_view.scale=Vector3.ONE*0.8
   weapon_view.position=Vector3(0.23,-0.21,-0.38)
   ability_hud=AbilityHud.new()
   ui.add_child(ability_hud)
@@ -379,13 +401,7 @@ func build_floor() -> void:
     box_at(center+Vector3(4.8,0.65,4.8),Vector3(1.5,1.3,1.5),Color(0.28,0.32,0.34))
   for dir in Layout.DIRS:
    wall(center,dir,layout.has_opening(i,dir))
-  var label := Label3D.new()
-  label.text=kind.to_upper()
-  label.font_size=64
-  label.pixel_size=0.012
-  label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
-  world.add_child(label)
-  label.position=center+Vector3.UP*3.2
+  # Room identity is displayed in HUD and map, not oversized world-space debug text.
  for edge in layout.links:
   var first := layout.center(edge.x)
   var second := layout.center(edge.y)
@@ -528,7 +544,9 @@ func finish_run(won: bool) -> void:
  remove_child(ui)
  ui.queue_free()
  var panel := make_ui()
+ screen_backdrop(panel)
  var result := Label.new()
+ result.add_theme_font_size_override("font_size",20)
  var reward := 0
  var earned := 25*completed_sectors+(150 if won else 0)
  if earned>0 and can_save:
@@ -831,11 +849,18 @@ func _physics_process(delta: float) -> void:
   ability_hud.queue_redraw()
   feedback_left=maxf(0,feedback_left-delta)
   feedback_label.visible=feedback_left>0
-  feedback_label.position=Vector2(get_viewport().get_visible_rect().size.x*0.5-160,get_viewport().get_visible_rect().size.y*0.65)
+  feedback_label.position=Vector2(get_viewport().get_visible_rect().size.x*0.5-160,get_viewport().get_visible_rect().size.y*0.18)
   feedback_label.size.x=320
  else:
   heading.text = "HUB | XP %d | Blueprints %d | Class: %s" % [profile.xp,profile.unlocked.size(),Classes.spec(profile.selected_class)[0]]
- prompt.text = "WASD / Space / Shift / Ctrl / E / Esc" + (" / LMB / RMB / R / Q / G" if in_run else "") + "\n" + status
+ if in_run:
+  heading.text+="\n"+str(layout.rooms[current_room].kind).capitalize()+"  |  E interact / M map / Esc pause" if current_room>=0 else "\nE interact / M map / Esc pause"
+ else:
+  heading.text+="\nWASD / mouse / T browse / E select"
+ heading.text+="\n"+status
+ prompt.text=""
+ prompt.position=Vector2(get_viewport().get_visible_rect().size.x*0.5-240,get_viewport().get_visible_rect().size.y*0.55)
+ prompt.size.x=480
  var target := ray(2.5)
  if target.is_empty() or not target.collider in stations:
   return
@@ -864,7 +889,7 @@ func _physics_process(delta: float) -> void:
    else:
     fortune.refresh()
     for i in range(Fortune.NAMES.size()):
-     prompt.text += "\n%s: %.1f%%" % [Fortune.NAMES[i],fortune.weights[i]/fortune.total_weight()*100.0]
+     prompt.text += ("\n" if i%2==0 else "  |  ")+"%s %.1f%%" % [Fortune.NAMES[i],fortune.weights[i]/fortune.total_weight()*100.0]
  elif stage == -5:
   if Input.is_action_just_pressed("cycle"):
    cleanse_index+=1
