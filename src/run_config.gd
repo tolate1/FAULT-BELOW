@@ -10,7 +10,7 @@ const HIGH=[
 const ANOMALY=[
  [["guard","brute"],["carrier","support","brute"]],
  [["phantom","shooter"],["carrier","support","brute"]],
- [["phantom","mimic"],["phantom","brute","support"]]
+ [["phantom","brute"],["phantom","brute","support"]]
 ]
 static func valid(id: Variant) -> bool:
  return typeof(id)==TYPE_STRING and id in IDS
