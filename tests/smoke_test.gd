@@ -834,7 +834,7 @@ func run_test() -> void:
    return
  scene.build_world(true,42)
  await physics_frame
- if not check(scene.run_state.credits==110 and scene.run_state.location_level==3 and scene.pedestals.size()==5,"Meta snapshot and physical bundle"):
+ if not check(scene.run_state.credits==110 and scene.run_state.location_level==3 and scene.pedestals.size()==8,"Meta snapshot and physical bundle"):
   return
  await go(scene,5,Vector3(0,0.1,5.8))
  scene.player.pitch=-0.16
@@ -1029,6 +1029,70 @@ func run_test() -> void:
  if not check(not revealed_hit.is_empty() and revealed_hit.collider.get_meta("stage",0)==-22 and scene.prompt.text.contains("Curse:"),"Revealed risk visible at pedestal"):
   return
  await capture("30-revealed-risk")
+ # New shop offers and portable deployment.
+ scene.build_world(true,42)
+ scene.run_state.credits=500
+ await go(scene,5,Vector3(-4.5,0.1,-2.2))
+ scene.player.pitch=-0.16
+ scene.player.camera.rotation.x=-0.16
+ await physics_frame
+ await physics_frame
+ var gun_hit: Dictionary=scene.ray(2.5)
+ if not check(not gun_hit.is_empty() and gun_hit.collider.get_meta("stage",0)==-10,"Weapon comparison ray"):
+  return
+ var old_gun: String=scene.weapon.id
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
+ if not check(scene.weapon.id==old_gun and scene.run_state.credits==500 and scene.confirmation_left>0,"Weapon confirmation first E"):
+  return
+ await capture("31-weapon-comparison")
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
+ if not check(scene.weapon.id!=old_gun and scene.run_state.credits==420,"Weapon confirmation second E"):
+  return
+ await go(scene,5,Vector3(-2.2,0.1,3.9))
+ scene.player.pitch=-0.16
+ scene.player.camera.rotation.x=-0.16
+ await physics_frame
+ await physics_frame
+ var mystery_index: int=5
+ var mystery_hit: Dictionary=scene.ray(2.5)
+ if not check(not mystery_hit.is_empty() and mystery_hit.collider.get_meta("stage",0)==-10-mystery_index,"Mystery pedestal ray"):
+  return
+ await capture("32-mystery-shop")
+ for i in range(2):
+  Input.action_press("interact")
+  await physics_frame
+  await process_frame
+  Input.action_release("interact")
+  await physics_frame
+ if not check(scene.shop.offers[mystery_index].sold and scene.run_state.credits==370,"Mystery actual purchase"):
+  return
+ if not check(scene.buy_offer(6) and scene.run_state.portable_charges==1 and not scene.deploy_portable(),"Portable purchase and safe room restriction"):
+  return
+ if not check(not scene.buy_offer(7),"Medical full rejects"):
+  return
+ scene.hp=40
+ if not check(scene.buy_offer(7) and scene.hp==65,"Medical shop integration"):
+  return
+ await go(scene,1,Vector3(0,0.1,3))
+ scene.player.rotation.y=PI
+ await physics_frame
+ await physics_frame
+ Input.action_press("deploy")
+ await physics_frame
+ await process_frame
+ Input.action_release("deploy")
+ await physics_frame
+ if not check(scene.run_state.portable_charges==0 and not scene.deploy_portable(),"Portable deployment via J once"):
+  return
+ await capture("33-portable-device")
  scene.show_menu()
  for suffix in ["",".bak",".tmp"]:
   var path: String=ProjectSettings.globalize_path(scene.store.path+suffix)

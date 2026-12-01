@@ -110,7 +110,7 @@ var card_gate_labels: Dictionary={}
 var card_gate_tweens: Dictionary={}
 func _ready() -> void:
  can_save = store.load_profile(profile)
- for pair in [["left",KEY_A],["right",KEY_D],["forward",KEY_W],["back",KEY_S],["sprint",KEY_SHIFT],["jump",KEY_SPACE],["crouch",KEY_CTRL],["interact",KEY_E],["reload",KEY_R],["cycle",KEY_T],["ability",KEY_Q],["grenade",KEY_G],["grenade_cycle",KEY_H],["map",KEY_M],["build",KEY_TAB]]:
+ for pair in [["left",KEY_A],["right",KEY_D],["forward",KEY_W],["back",KEY_S],["sprint",KEY_SHIFT],["jump",KEY_SPACE],["crouch",KEY_CTRL],["interact",KEY_E],["reload",KEY_R],["cycle",KEY_T],["ability",KEY_Q],["grenade",KEY_G],["grenade_cycle",KEY_H],["deploy",KEY_J],["map",KEY_M],["build",KEY_TAB]]:
   var action: String = pair[0]
   if not InputMap.has_action(action):
    InputMap.add_action(action)
@@ -217,7 +217,7 @@ func show_menu() -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="Physical services 0.2.0c  /  GRAYBOX"
+ version.text="Expanded shop 0.2.0d  /  GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  var info := Label.new()
@@ -320,6 +320,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false) ->
    run_state.allowed.assign(profile.unlocked)
    run_state.allowed_cards=profile.card_pool()
    run_state.location_level=profile.location_level
+   run_state.portable_unlocked=profile.grenade_level>=3
    run_state.credits=profile.starting_credits()
   var seed_value := run_seed+(sector-1)*100003
   shot_rng.seed=seed_value
@@ -331,7 +332,13 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false) ->
   for i in range(shop.offers.size()):
    var pedestal := Pedestal.new()
    world.add_child(pedestal)
-   pedestal.position=shop_center+(Vector3(-4.5+i*3.0,0,-4.0) if i<4 else Vector3(0,0,4.0))
+   var offset:=Vector3(-4.5+i*3.0,0,-4.0)
+   if i>=4:
+    var positions: Array[Vector3]=[Vector3(-2.2,0,2.1),Vector3(2.2,0,2.1),Vector3(2.2,0,-2.1)]
+    if run_state.location_level>=1:
+     positions.push_front(Vector3(0,0,4))
+    offset=positions[i-4]
+   pedestal.position=shop_center+offset
    pedestal.set_meta("stage",-10-i)
    stations.append(pedestal)
    pedestals.append(pedestal)
@@ -941,7 +948,11 @@ func refresh_shop() -> void:
   var title:=shop.describe(i)
   if offer.kind=="card" and not offer.sold:
    title="%s\n%s / %d CR"%[Catalog.DATA[offer.id][0],Catalog.RARITIES[tier],Effects.price(run_state,int(offer.price))]
-  pedestals[i].present(title,"empty" if offer.sold else offer.kind,tier)
+  if not offer.sold and offer.kind=="weapon":
+   title="%s\n%d CR"%[Weapon.DATA[offer.id][0],Effects.price(run_state,int(offer.price))]
+  if not offer.sold and offer.kind in ["mystery","device","medical"]:
+   title={"mystery":"UNKNOWN CARD","device":"PORTABLE TURRET","medical":"MEDICAL KIT"}[offer.kind]+"\n%d CR"%Effects.price(run_state,int(offer.price))
+  pedestals[i].present(title,"empty" if offer.sold else ("unknown" if offer.kind=="mystery" else offer.kind),tier)
  refresh_choice()
 func refresh_choice() -> void:
  if card_choice==null:
@@ -967,13 +978,36 @@ func claim_starter_blueprint() -> bool:
  apply_effects()
  status="Starter blueprint acquired"
  return true
+func shop_terms(index: int) -> String:
+ if index<0 or index>=shop.offers.size():
+  return "Unavailable"
+ var text:=shop.describe(index)
+ if shop.offers[index].kind=="medical" and hp>=max_hp and not shop.offers[index].sold:
+  text+="\nFULL HP — no purchase"
+ return text
+func confirm_shop(stage: int,index: int) -> bool:
+ if index<0 or index>=shop.offers.size():
+  return false
+ var offer: Dictionary=shop.offers[index]
+ if offer.sold or offer.kind not in ["weapon","mystery"]:
+  return buy_offer(index)
+ var terms:=str(shop.revision)+":"+shop_terms(index)
+ if confirmation_stage==stage and confirmation_terms==terms and confirmation_left>0:
+  clear_confirmation()
+  return buy_offer(index)
+ confirmation_stage=stage
+ confirmation_terms=terms
+ confirmation_left=4.0
+ status="Press E again to confirm purchase"
+ return false
 func buy_offer(index: int) -> bool:
  if not in_run or ended or shop == null:
   return false
  if index<0 or index>=shop.offers.size():
   return false
  var kind: String=shop.offers[index].kind
- if not shop.buy(index,shop.revision):
+ var acquired: String=shop.offers[index].id
+ if not shop.buy(index,shop.revision,{"hp":hp,"max_hp":max_hp}):
   status = "Unavailable or insufficient credits"
   return false
  if weapon.id != run_state.weapon:
@@ -983,8 +1017,10 @@ func buy_offer(index: int) -> bool:
  if kind=="bundle":
   heal(20)
   weapon.reserve+=24
+ elif kind=="medical":
+  heal(25)
  apply_effects()
- status = "Purchased supplies" if kind=="bundle" else "Purchased"
+ status = "Purchased supplies" if kind=="bundle" else ("Discovered: "+str(Catalog.DATA[acquired][0]) if kind=="mystery" else "Purchased")
  return true
 func start_spin() -> bool:
  if ended or fortune==null or not fortune.start():
@@ -1135,6 +1171,29 @@ func activate_ability() -> bool:
  ability_feedback(str(Classes.spec(ability.class_id)[0]).to_upper()+" / ACTIVE")
  status="Ability: "+str(Classes.spec(ability.class_id)[0])
  return true
+func deploy_portable() -> bool:
+ if not in_run or ended or run_state.portable_charges<=0:
+  return false
+ var pos:=player.global_position-player.global_transform.basis.z*1.2
+ var room:=layout.room_at(pos)
+ if room not in [1,2,3] or cleared.has(room) or layout.room_at(player.global_position)!=room:
+  status="Deploy inside an active combat room"
+  return false
+ var query:=PhysicsRayQueryParameters3D.create(player.global_position+Vector3.UP*0.5,pos+Vector3.UP*0.5)
+ query.exclude=[player.get_rid()]
+ if not player.get_world_3d().direct_space_state.intersect_ray(query).is_empty():
+  status="Device placement blocked"
+  return false
+ var device:=Device.new()
+ device.owner_body=player
+ device.technology=float(stats.technology)
+ device.life=10.0*float(stats.duration)
+ device.room_id=room
+ world.add_child(device)
+ device.global_position=pos
+ run_state.portable_charges-=1
+ status="Portable turret deployed"
+ return true
 func has_live_pulse() -> bool:
  for node in world.get_children():
   if node is Pulse and not node.spent:
@@ -1241,6 +1300,8 @@ func _physics_process(delta: float) -> void:
    cycle_grenade()
   if Input.is_action_just_pressed("grenade"):
    throw_grenade()
+  if Input.is_action_just_pressed("deploy"):
+   deploy_portable()
   weapon.tick(delta)
   dry_timer=maxf(0,dry_timer-delta)
   if fire_blocked and not Input.is_action_pressed("fire"):
@@ -1300,6 +1361,7 @@ func _physics_process(delta: float) -> void:
   ability_hud.active_left=ability.active_left
   ability_hud.cooldown_total=float(Classes.spec(ability.class_id)[4])*float(stats.cooldown)
   ability_hud.charges=ability.grenades
+  ability_hud.devices=run_state.portable_charges
   ability_hud.grenade_name=str(Grenades.spec(grenade_kind)[0])
   ability_hud.gun_name=str(spec[0])
   ability_hud.ammo="%d / %d  %s" % [weapon.magazine,weapon.reserve,weapon.ammo_type()]
@@ -1375,7 +1437,10 @@ func _physics_process(delta: float) -> void:
  elif stage<=-20 and stage>=-22:
   prompt.text+="\n"+card_choice.describe(-20-stage)
  elif stage <= -10:
-  prompt.text += "\nE: " + shop.describe(-10-stage)
+  var index: int=-10-stage
+  prompt.text+="\nE: "+shop_terms(index)
+  if index>=0 and index<shop.offers.size() and not shop.offers[index].sold and shop.offers[index].kind in ["weapon","mystery"]:
+   prompt.text+="\nE again: confirm" if confirmation_left>0 else "\nRequires confirmation"
  elif stage == -3:
   if run_state.location_level>=5:
    if Input.is_action_just_pressed("cycle"):
@@ -1441,7 +1506,7 @@ func _physics_process(delta: float) -> void:
   elif stage<=-20 and stage>=-22:
    claim_choice(-20-stage)
   elif stage <= -10:
-   buy_offer(-10-stage)
+   confirm_shop(stage,-10-stage)
   elif stage == -3:
    if shop.reroll():
     refresh_shop()

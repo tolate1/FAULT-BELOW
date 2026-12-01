@@ -18,10 +18,10 @@ func _initialize() -> void:
  var r:=R.new()
  r.credits=100
  var s:=S.new(r,42)
- check(s.offers.size()==4 and not s.reroll() and r.credits==100,"Locked stock")
+ check(s.offers.size()==7 and not s.reroll() and r.credits==100,"Locked stock")
  r.location_level=1
  s.generate()
- check(s.offers.size()==5 and s.offers[4].kind=="bundle","Supply bundle")
+ check(s.offers.size()==8 and s.offers[4].kind=="bundle","Supply bundle")
  check(s.buy(4,0) and r.credits==55 and not s.buy(4,0),"Atomic bundle")
  check(not s.reroll(),"Level 1 cannot reroll")
  r.location_level=3

@@ -12,6 +12,8 @@ var curses: Dictionary = {}
 var second_wind_used: bool=false
 var location_level: int=0
 var starter_claimed: bool=false
+var portable_unlocked: bool=false
+var portable_charges: int=0
 func claim_starter(id: String) -> bool:
  if location_level<6 or starter_claimed or id==weapon or not id in allowed:
   return false

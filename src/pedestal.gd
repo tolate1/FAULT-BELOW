@@ -42,7 +42,11 @@ func present(text: String, kind: String,tier: int=-1) -> void:
  card.visible = kind != "empty"
  var material := StandardMaterial3D.new()
  material.albedo_color = Color(0.25,0.62,0.85) if kind == "weapon" else Color(0.78,0.66,0.31)
- if kind=="unknown":
+ if kind=="device":
+  material.albedo_color=Color(0.25,0.68,0.66)
+ elif kind=="medical":
+  material.albedo_color=Color(0.73,0.81,0.70)
+ elif kind=="unknown":
   material.albedo_color=Color(0.45,0.32,0.44)
  elif tier>=0 and tier<RARITY_COLORS.size():
   material.albedo_color=RARITY_COLORS[tier]

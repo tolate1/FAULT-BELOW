@@ -54,6 +54,10 @@ func generate() -> void:
    offers.append({"kind":"card","id":id,"price":int(CARDS[id][2]),"sold":false})
  if run.location_level>=1:
   offers.append({"kind":"bundle","id":"supply_bundle","price":45,"sold":false})
+ var mystery:=card_pick(used)
+ offers.append({"kind":"mystery" if not mystery.is_empty() else "empty","id":mystery,"price":50,"sold":false})
+ offers.append({"kind":"device" if run.portable_unlocked else "empty","id":"portable_turret","price":70,"sold":false})
+ offers.append({"kind":"medical","id":"medical_kit","price":30,"sold":false})
 func reroll_cost() -> int:
  return Effects.price(run,20+15*revision)
 func reroll() -> bool:
@@ -63,7 +67,7 @@ func reroll() -> bool:
  revision += 1
  generate()
  return true
-func buy(index: int, expected_revision: int) -> bool:
+func buy(index: int, expected_revision: int,resources: Dictionary={}) -> bool:
  if expected_revision != revision or index < 0 or index >= offers.size():
   return false
  var offer: Dictionary = offers[index]
@@ -73,11 +77,20 @@ func buy(index: int, expected_revision: int) -> bool:
  if offer.kind == "weapon":
   if not run.buy_blueprint("%d:%d:%d" % [namespace_id,revision,index],offer.id,price):
    return false
- elif offer.kind == "card":
+ elif offer.kind in ["card","mystery"]:
   if not run.grant_card(offer.id):
    return false
   run.credits -= price
  elif offer.kind=="bundle" and run.location_level>=1:
+  run.credits-=price
+ elif offer.kind=="device":
+  if not run.portable_unlocked or run.portable_charges>=1:
+   return false
+  run.portable_charges+=1
+  run.credits-=price
+ elif offer.kind=="medical":
+  if int(resources.get("hp",0))>=int(resources.get("max_hp",0)):
+   return false
   run.credits-=price
  else:
   return false
@@ -88,10 +101,17 @@ func describe(index: int) -> String:
  if o.sold:
   return "SOLD"
  if o.kind == "empty":
-  return "No new blueprint\nResearch in hub"
+  return "LOCKED / EMPTY\nResearch in hub"
  if o.kind == "weapon":
   var s: Array = Weapon.DATA[o.id]
-  return "%s\n%d damage x%d | %d RPM\n%d CR" % [s[0],s[1],s[7],s[2],Effects.price(run,int(o.price))]
+  var current: Array=Weapon.DATA[run.weapon]
+  return "%s — %d CR\nDMG %d x%d → %d x%d | RPM %d → %d\nMAG %d → %d | replaces %s"%[s[0],Effects.price(run,int(o.price)),current[1],current[7],s[1],s[7],current[2],s[2],current[3],s[3],current[0]]
+ if o.kind=="mystery":
+  return "UNKNOWN CARD — %d CR\nOne researched card, identity revealed after purchase"%Effects.price(run,int(o.price))
+ if o.kind=="device":
+  return "Portable turret — %d CR\nDeploy with J / 10 seconds%s"%[Effects.price(run,int(o.price))," / INVENTORY FULL" if run.portable_charges>=1 else ""]
+ if o.kind=="medical":
+  return "Medical kit — %d CR\nRestores 25 HP (before modifiers)"%Effects.price(run,int(o.price))
  if o.kind=="bundle":
   return "Supply bundle\n+20 HP / +24 reserve ammo\n%d CR"%Effects.price(run,int(o.price))
  return "%s\n%d CR%s" % [Catalog.describe(o.id),Effects.price(run,int(o.price))," / MAX COPIES" if not Catalog.can_add(run.cards,o.id) else ""]
