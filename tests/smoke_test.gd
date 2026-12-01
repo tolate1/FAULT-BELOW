@@ -1074,14 +1074,58 @@ func run_test() -> void:
   await physics_frame
  if not check(scene.shop.offers[mystery_index].sold and scene.run_state.credits==370,"Mystery actual purchase"):
   return
- if not check(scene.buy_offer(6) and scene.run_state.portable_charges==1 and not scene.deploy_portable(),"Portable purchase and safe room restriction"):
+ await go(scene,5,Vector3(2.2,0.1,3.9))
+ scene.player.pitch=-0.16
+ scene.player.camera.rotation.x=-0.16
+ await physics_frame
+ await physics_frame
+ var device_hit: Dictionary=scene.ray(2.5)
+ if not check(not device_hit.is_empty() and device_hit.collider.get_meta("stage",0)==-16,"Portable pedestal ray"):
   return
- if not check(not scene.buy_offer(7),"Medical full rejects"):
+ await capture("34-portable-offer")
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
+ if not check(scene.run_state.portable_charges==1 and scene.shop.offers[6].sold and not scene.deploy_portable(),"Portable E purchase and safe room restriction"):
+  return
+ await go(scene,5,Vector3(2.2,0.1,-0.3))
+ scene.player.pitch=-0.16
+ scene.player.camera.rotation.x=-0.16
+ await physics_frame
+ await physics_frame
+ var kit_hit: Dictionary=scene.ray(2.5)
+ if not check(not kit_hit.is_empty() and kit_hit.collider.get_meta("stage",0)==-17,"Medical pedestal ray"):
+  return
+ await capture("35-medical-offer")
+ var before_kit: int=scene.run_state.credits
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
+ if not check(not scene.shop.offers[7].sold and scene.run_state.credits==before_kit,"Medical full E rejects"):
   return
  scene.hp=40
- if not check(scene.buy_offer(7) and scene.hp==65,"Medical shop integration"):
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
+ if not check(scene.shop.offers[7].sold and scene.hp==65 and scene.run_state.credits==before_kit-30,"Medical shop E integration"):
   return
  await go(scene,1,Vector3(0,0.1,3))
+ var target: Enemy
+ for node in scene.world.get_children():
+  if node is Enemy and node.room_center==scene.layout.center(1):
+   node.set_physics_process(false)
+   if target==null:
+    target=node
+ if not check(is_instance_valid(target),"Turret target fixture"):
+  return
+ target.global_position=scene.layout.center(1)+Vector3(2,0.1,4.2)
+ var target_hp: int=target.hp
  scene.player.rotation.y=PI
  await physics_frame
  await physics_frame
@@ -1092,6 +1136,17 @@ func run_test() -> void:
  await physics_frame
  if not check(scene.run_state.portable_charges==0 and not scene.deploy_portable(),"Portable deployment via J once"):
   return
+ var ticks:=0
+ while target.hp==target_hp and ticks<90:
+  await physics_frame
+  ticks+=1
+ if not check(target.hp<target_hp,"Purchased turret actual damage"):
+  return
+ scene.player.position=scene.layout.center(1)+Vector3(0,0.1,1.8)
+ scene.player.pitch=-0.17
+ scene.player.camera.rotation.x=-0.17
+ await physics_frame
+ await physics_frame
  await capture("33-portable-device")
  scene.show_menu()
  for suffix in ["",".bak",".tmp"]:

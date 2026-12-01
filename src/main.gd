@@ -1184,11 +1184,21 @@ func deploy_portable() -> bool:
  if not player.get_world_3d().direct_space_state.intersect_ray(query).is_empty():
   status="Device placement blocked"
   return false
+ var clearance:=PhysicsShapeQueryParameters3D.new()
+ var shape:=SphereShape3D.new()
+ shape.radius=0.32
+ clearance.shape=shape
+ clearance.transform=Transform3D(Basis.IDENTITY,pos+Vector3.UP*0.35)
+ clearance.exclude=[player.get_rid()]
+ if not player.get_world_3d().direct_space_state.intersect_shape(clearance,1).is_empty():
+  status="Device footprint blocked"
+  return false
  var device:=Device.new()
  device.owner_body=player
  device.technology=float(stats.technology)
  device.life=10.0*float(stats.duration)
  device.room_id=room
+ device.room_center=layout.center(room)
  world.add_child(device)
  device.global_position=pos
  run_state.portable_charges-=1
