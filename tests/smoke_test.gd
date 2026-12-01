@@ -1858,6 +1858,22 @@ func run_test() -> void:
  scene.weapon.tick(3.0)
  if not check(scene.weapon.magazine==training_ammo and scene.practice_reset("p9") and scene.shots_fired==0 and scene.practice_damage==0 and not scene.practice_reset("invalid_weapon"),"Training reset and invalid blueprint"):
   return
+ if not check(("pulse" in scene.practice_ids)==("pulse" in scene.profile.unlocked),"Training respects researched blueprint pool"):
+  return
+ # Inject only into the isolated test list; no research or profile change.
+ if "pulse" not in scene.practice_ids: scene.practice_ids.append("pulse")
+ if not check(scene.practice_reset("pulse"),"Practice pulse equip"):
+  return
+ scene.weapon.tick(1.0)
+ scene.player.pitch=-0.08
+ scene.player.recoil_offset=0.0
+ scene.player.camera.rotation.x=-0.08
+ await physics_frame
+ if not check(scene.practice_fire() and scene.practice_damage==0 and not scene.practice_reset("p9"),"Training projectile flight and reset lock"):
+  return
+ for frame in range(45): await physics_frame
+ if not check(scene.shots_fired==1 and scene.shots_hit==1 and scene.practice_damage==85 and scene.practice_reset("p9"),"Training pulse impact and reset after impact"):
+  return
  scene.show_menu()
  if not check(not scene.practice_mode and scene.profile.xp==practice_xp and scene.profile.checkpoint==practice_cp and scene.profile.history==practice_history and scene.profile.challenge_progress==practice_challenges,"Training leaves profile and checkpoint untouched"):
   return
