@@ -292,16 +292,18 @@ func verify_expedition() -> bool:
  if not check(scene.in_run and scene.sector==1 and scene.run_state.weapon=="p9" and scene.run_state.cards.is_empty() and scene.run_state.credits==100,"First expedition starts with original profile equipment and resources"):
   return false
  var checkpoint: Dictionary=scene.profile.checkpoint.duplicate(true)
+ var saved_profile:=FileAccess.get_sha256(scene.store.path)
+ if not check(not checkpoint.is_empty() and not saved_profile.is_empty(),"The expedition has a checkpoint on disk before replay"):
+  return false
  await key(KEY_ESCAPE)
  if not await button("Exit to previous checkpoint...") or not await button("Confirm exit to menu") or not await button("Guided training"):
   return false
- var saved_profile:=FileAccess.get_sha256(scene.store.path)
  if not await course() or not await shooting(false) or not await supply():
   return false
  await key(KEY_ESCAPE)
  if not await button("Main menu"):
   return false
- if not check(scene.profile.checkpoint==checkpoint and not checkpoint.is_empty() and not saved_profile.is_empty() and FileAccess.get_sha256(scene.store.path)==saved_profile,"Replaying through A-04 preserves the expedition profile on disk"):
+ if not check(scene.profile.checkpoint==checkpoint and FileAccess.get_sha256(scene.store.path)==saved_profile,"Replaying through A-04 preserves the expedition profile on disk"):
   return false
  if not await button("Continue expedition"):
   return false
