@@ -133,6 +133,8 @@ var profile: Progression = Progression.new()
 var store: Store = Store.new()
 var can_save: bool = true
 const SETTINGS_PATH="user://controls.cfg"
+var settings_path: String=SETTINGS_PATH
+var first_launch_complete: bool=false
 const DEFAULT_KEYS={"left":KEY_A,"right":KEY_D,"forward":KEY_W,"back":KEY_S,"sprint":KEY_SHIFT,"jump":KEY_SPACE,"crouch":KEY_CTRL,"interact":KEY_E,"reload":KEY_R,"cycle":KEY_T,"ability":KEY_Q,"grenade":KEY_G,"grenade_cycle":KEY_H,"deploy":KEY_J,"map":KEY_M,"build":KEY_TAB,"flashlight":KEY_F}
 var control_keys: Dictionary=DEFAULT_KEYS.duplicate()
 var pending_keys: Dictionary={}
@@ -237,6 +239,7 @@ var display_vsync: bool=true
 var display_fps: int=0
 var graphics_shadows: bool=true
 var graphics_fog: bool=true
+var graphics_brightness: float=1.0
 var reduced_motion: bool=false
 const FPS_OPTIONS=[0,30,60,120,144,240]
 func apply_av_settings() -> void:
@@ -304,6 +307,7 @@ func apply_graphics_settings() -> void:
  for node in world.get_children():
   if node is WorldEnvironment:
    node.environment.fog_enabled=in_run and geometry_version>=3 and sector==3 and graphics_fog
+   node.environment.ambient_light_energy=0.7*graphics_brightness
   elif node is DirectionalLight3D:
    node.shadow_enabled=graphics_shadows
  if is_instance_valid(player):
@@ -321,6 +325,14 @@ func show_graphics_settings() -> void:
  fog.text="Forest fog"
  fog.button_pressed=graphics_fog
  panel.add_child(fog)
+ var bright_label:=dossier_line(panel,"Ambient brightness: %d%%"%int(graphics_brightness*100),16)
+ var brightness:=HSlider.new()
+ brightness.min_value=65
+ brightness.max_value=150
+ brightness.step=5
+ brightness.value=graphics_brightness*100
+ panel.add_child(brightness)
+ brightness.value_changed.connect(func(value: float): bright_label.text="Ambient brightness: %d%%"%int(value))
  var motion:=CheckButton.new()
  motion.text="Reduce camera and weapon recoil motion"
  motion.button_pressed=reduced_motion
@@ -330,11 +342,13 @@ func show_graphics_settings() -> void:
  button(panel,"Restore defaults",func():
   shadows.button_pressed=true
   fog.button_pressed=true
+  brightness.value=100
   motion.button_pressed=false)
  button(panel,"Apply and save",func():
-  var previous: Array=[graphics_shadows,graphics_fog,reduced_motion]
+  var previous: Array=[graphics_shadows,graphics_fog,reduced_motion,graphics_brightness]
   graphics_shadows=shadows.button_pressed
   graphics_fog=fog.button_pressed
+  graphics_brightness=brightness.value/100.0
   reduced_motion=motion.button_pressed
   if save_controls():
    apply_graphics_settings()
@@ -343,12 +357,15 @@ func show_graphics_settings() -> void:
    graphics_shadows=previous[0]
    graphics_fog=previous[1]
    reduced_motion=previous[2]
+   graphics_brightness=previous[3]
    feedback.text="Save failed; previous settings retained.")
  button(panel,"Back",show_controls)
 func load_controls() -> void:
  var cfg:=ConfigFile.new()
- if cfg.load(SETTINGS_PATH)!=OK:
+ if cfg.load(settings_path)!=OK:
   return
+ var first: Variant=cfg.get_value("onboarding","complete",true)
+ if first is bool: first_launch_complete=first
  var fov: Variant=cfg.get_value("controls","fov",75.0)
  var sensitivity: Variant=cfg.get_value("controls","sensitivity",1.0)
  var invert: Variant=cfg.get_value("controls","invert_y",false)
@@ -373,6 +390,9 @@ func load_controls() -> void:
  var shadows: Variant=cfg.get_value("display","shadows",true)
  var fog: Variant=cfg.get_value("display","fog",true)
  var motion: Variant=cfg.get_value("accessibility","reduced_motion",false)
+ var brightness: Variant=cfg.get_value("display","ambient_brightness",1.0)
+ if (brightness is float or brightness is int) and is_finite(float(brightness)):
+  graphics_brightness=clampf(float(brightness),0.65,1.5)
  if shadows is bool: graphics_shadows=shadows
  if fog is bool: graphics_fog=fog
  if motion is bool: reduced_motion=motion
@@ -389,10 +409,12 @@ func save_controls() -> bool:
  cfg.set_value("display","shadows",graphics_shadows)
  cfg.set_value("display","fog",graphics_fog)
  cfg.set_value("accessibility","reduced_motion",reduced_motion)
- var temp:=SETTINGS_PATH+".tmp"
+ cfg.set_value("display","ambient_brightness",graphics_brightness)
+ cfg.set_value("onboarding","complete",first_launch_complete)
+ var temp:=settings_path+".tmp"
  if cfg.save(temp)!=OK:
   return false
- return DirAccess.rename_absolute(ProjectSettings.globalize_path(temp),ProjectSettings.globalize_path(SETTINGS_PATH))==OK
+ return DirAccess.rename_absolute(ProjectSettings.globalize_path(temp),ProjectSettings.globalize_path(settings_path))==OK
 func apply_controls() -> void:
  if is_instance_valid(player):
   player.base_fov=control_fov
@@ -449,7 +471,10 @@ func _ready() -> void:
  load_controls()
  apply_av_settings()
  install_bindings()
- show_menu()
+ if first_launch_complete:
+  show_menu()
+ else:
+  show_first_launch()
 func clear_scene() -> void:
  binding_capture=""
  binding_buttons.clear()
@@ -571,19 +596,83 @@ func button(panel: VBoxContainer,title: String,callback: Callable) -> void:
  b.custom_minimum_size = Vector2(260,42)
  b.pressed.connect(callback)
  panel.add_child(b)
+func menu_scroll_panel() -> VBoxContainer:
+ ui=CanvasLayer.new()
+ add_child(ui)
+ var background:=ColorRect.new()
+ background.color=Color(0.055,0.085,0.09)
+ ui.add_child(background)
+ background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ var scroll:=ScrollContainer.new()
+ background.add_child(scroll)
+ scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ scroll.offset_left=16
+ scroll.offset_right=-16
+ scroll.offset_top=20
+ scroll.offset_bottom=-20
+ scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+ var centered:=CenterContainer.new()
+ centered.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ scroll.add_child(centered)
+ var panel:=VBoxContainer.new()
+ panel.custom_minimum_size.x=minf(440,get_viewport().get_visible_rect().size.x-52)
+ panel.add_theme_constant_override("separation",8)
+ centered.add_child(panel)
+ return panel
+func show_first_launch() -> void:
+ clear_scene()
+ in_run=false
+ ended=false
+ Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+ var panel:=menu_scroll_panel()
+ dossier_line(panel,"WELCOME TO FAULT BELOW",28)
+ dossier_line(panel,"Solo is offline. Use the guided range to learn the controls without spending resources or changing your expedition.",16)
+ var volume_label:=dossier_line(panel,"Master volume: %d%%"%int(master_volume*100),16)
+ var volume:=HSlider.new()
+ volume.min_value=0
+ volume.max_value=100
+ volume.step=1
+ volume.value=master_volume*100
+ panel.add_child(volume)
+ volume.value_changed.connect(func(value: float): volume_label.text="Master volume: %d%%"%int(value))
+ var bright_label:=dossier_line(panel,"Ambient brightness: %d%%"%int(graphics_brightness*100),16)
+ var brightness:=HSlider.new()
+ brightness.min_value=65
+ brightness.max_value=150
+ brightness.step=5
+ brightness.value=graphics_brightness*100
+ panel.add_child(brightness)
+ brightness.value_changed.connect(func(value: float): bright_label.text="Ambient brightness: %d%%"%int(value))
+ var notice:=dossier_line(panel,"Safe defaults: windowed, VSync on, FOV 75°. More settings are available in the main menu.",15)
+ var finish:=func(training: bool):
+  var old: Array=[master_volume,graphics_brightness,first_launch_complete]
+  master_volume=volume.value/100.0
+  graphics_brightness=brightness.value/100.0
+  first_launch_complete=true
+  if not save_controls():
+   master_volume=old[0]
+   graphics_brightness=old[1]
+   first_launch_complete=old[2]
+   notice.text="Could not save preferences. Retry, or continue without saving."
+   return
+  apply_av_settings()
+  if training: open_tutorial()
+  else: show_menu()
+ button(panel,"Save and start guided training",func(): finish.call(true))
+ button(panel,"Save and skip training",func(): finish.call(false))
+ button(panel,"Continue without saving",show_menu)
 func show_menu() -> void:
  clear_scene()
  in_run = false
  ended = false
  Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
- var panel := make_ui()
- screen_backdrop(panel)
+ var panel := menu_scroll_panel()
  var title := Label.new()
  title.text = "FAULT BELOW"
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="Vertical arena routes 0.4.5d / GRAYBOX"
+ version.text="0.5b / GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  var info := Label.new()
@@ -595,7 +684,8 @@ func show_menu() -> void:
   var saved:=Label.new()
   saved.text="Checkpoint: sector %d / %d | Seed %d\n%s"%[profile.checkpoint.sector,SECTORS,profile.checkpoint.seed,"Safe-room snapshot; resumes saved room and transactions." if profile.checkpoint.has("world") else "Resumes at sector entrance; later actions are lost."]
   panel.add_child(saved)
-  button(panel,"Continue expedition",resume_checkpoint)
+  if Checkpoint.valid(profile.checkpoint) and can_save:
+   button(panel,"Continue expedition",resume_checkpoint)
   var discard:=Button.new()
   discard.text="Discard checkpoint..."
   panel.add_child(discard)
@@ -1163,7 +1253,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
  e.background_color = Color(0.15,0.18,0.19)
  e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
  e.ambient_light_color = Color(0.85,0.9,0.85)
- e.ambient_light_energy = 0.7
+ e.ambient_light_energy = 0.7*graphics_brightness
  if run and geometry_version>=3 and sector==3:
   e.background_color=Color(0.20,0.25,0.22)
   e.ambient_light_color=Color(0.72,0.82,0.72)
