@@ -35,6 +35,16 @@ func _initialize() -> void:
  check(UiLocale.message("ru","6.0 s / RETURN TO TERMINAL")=="6.0 с / ВЕРНИТЕСЬ К ТЕРМИНАЛУ","Timed route return is translated")
  var event_text: String="Required channel: A\nT: cycle | E: Route channel A"
  check(UiLocale.message("ru",event_text)=="Требуемый канал: A\nT: сменить вариант | E: Направить питание по каналу A","Event selection instructions are translated")
+ check(UiLocale.event_prompt("ru",event_text,"Y","F")=="Требуемый канал: A\nY: сменить вариант | F: Направить питание по каналу A","Russian event prompt uses remapped keys")
+ check(UiLocale.event_prompt("en",event_text,"Y","F")=="Required channel: A\nY: cycle | F: Route channel A","English event prompt uses remapped keys")
+ var anomaly_offer:="T: cycle | E: Accept Calibration [Common]\n+15% weapon damage / Curse: Broken mirror"
+ check(UiLocale.event_prompt("ru",anomaly_offer,"T","E")=="T: сменить вариант | E: Принять карту «Калибровка» [Обычная]\n+15% урона оружия / Проклятие: Разбитое зеркало","Anomaly card, rarity, effect and curse are translated")
+ check(UiLocale.message("ru","T: cycle | E: Accept unavailable / Curse: Broken mirror").contains("Карта недоступна"),"Unavailable anomaly card is translated")
+ check(UiLocale.message("ru","T: cycle | E: Trade 33 CR for 48 reserve ammo + 15 HP")=="T: сменить вариант | E: Обменять 33 CR на 48 запасных патронов и 15 HP","Formatted salvage price is preserved")
+ for reward in ["+75 CR","+30 ammo and +20 HP","Electrical trap: 18 incoming damage","UNKNOWN / may contain a trap"]:
+  var source:="T: cycle | E: Open cache: "+str(reward)
+  check(UiLocale.message("en",source)==source and UiLocale.message("ru",source)!=source and not UiLocale.message("ru",source).contains(reward),"Unknown cache outcome translated: "+str(reward))
+ check(UiLocale.message("ru","Timed route / IDLE")=="Маршрут на время / ОЖИДАЕТ","Idle 3D terminal caption is translated")
  check(UiLocale.message("ru","Card: Calibration")=="Карта: Калибровка","Dynamic card reward is translated")
  check(UiLocale.message("ru","Cleansed Broken mirror")=="Очищено: Разбитое зеркало","Dynamic cleanse reward is translated")
  check(UiLocale.message("ru","Blueprint: Compact SMG")=="Чертёж: Компактный ПП","Dynamic blueprint reward is translated")

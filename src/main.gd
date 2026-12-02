@@ -101,6 +101,7 @@ var ability_hud: AbilityHud
 var max_armor: int=25
 var feedback_left: float=0.0
 var feedback_label: Label
+var feedback_message: String=""
 var ability: Ability=Ability.new()
 var class_index: int=0
 var stats: Dictionary={}
@@ -777,6 +778,7 @@ func clear_scene() -> void:
  heading = null
  ability_hud=null
  feedback_label=null
+ feedback_message=""
  stations.clear()
  for tween in card_gate_tweens.values():
   if tween.is_valid():
@@ -885,6 +887,10 @@ func apply_language(locale: String) -> void:
  TranslationServer.set_locale(UiLocale.normalize(locale))
  if tutorial_active and tutorial_shop!=null:
   update_tutorial_shop()
+ for id in event_bodies:
+  refresh_event(id)
+ if is_instance_valid(feedback_label) and feedback_left>0:
+  feedback_label.text=localized_feedback(feedback_message)
 func loc(source: String) -> String:
  return UiLocale.message(TranslationServer.get_locale(),source)
 func language_selector(panel: VBoxContainer,selected_language: String) -> OptionButton:
@@ -3050,7 +3056,7 @@ func exploration_interaction(item: Node3D) -> bool:
 func build_event_room(id: int,seed_value: int,index: int) -> void:
  var event:=WorldEvent.new(WorldEvent.kind_for(run_seed,sector,index,event_catalog),run_state,seed_value+id*233)
  world_events[id]=event
- station(layout.center(id)+Vector3(3,0.7,-3),WorldEvent.NAMES[WorldEvent.IDS.find(event.kind)],-800-id)
+ station(layout.center(id)+Vector3(3,0.7,-3),loc(WorldEvent.NAMES[WorldEvent.IDS.find(event.kind)]),-800-id)
  var body: Node3D=stations.back()
  body.set_meta("event_room",id)
  event_bodies[id]=body
@@ -3080,7 +3086,7 @@ func build_event_room(id: int,seed_value: int,index: int) -> void:
    marker.position=layout.center(id)+positions[i]+Vector3.UP*0.02
    event_markers[id].append(marker)
    var sign:=Label3D.new()
-   sign.text=WorldEvent.CHANNELS[i] if event.kind=="anomaly_path" else "TURN"
+   sign.text=WorldEvent.CHANNELS[i] if event.kind=="anomaly_path" else loc("TURN")
    sign.billboard=BaseMaterial3D.BILLBOARD_ENABLED
    sign.font_size=28
    sign.pixel_size=0.004
@@ -3125,9 +3131,14 @@ func refresh_event(id: int) -> void:
  var event: WorldEvent=world_events[id]
  var body: Node3D=event_bodies[id]
  var label: Label3D=body.get_child(body.get_child_count()-1)
- label.text=WorldEvent.NAMES[WorldEvent.IDS.find(event.kind)]+" / "+event.state.to_upper()
+ label.text=loc(WorldEvent.NAMES[WorldEvent.IDS.find(event.kind)]+" / "+event.state.to_upper())
  label.font_size=28
  label.pixel_size=0.003
+ label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ label.width=400
+ if event.kind=="time_trial":
+  var sign: Label3D=event_markers[id][0].get_child(0)
+  sign.text=loc("TURN")
 func apply_world_event(id: int,result: Dictionary) -> void:
  if result.is_empty(): return
  refresh_event(id)
@@ -3172,10 +3183,13 @@ func event_interaction(item: Node3D,stage: int) -> bool:
  if Input.is_action_just_pressed("cycle"):
   event.cycle(run_state)
   clear_confirmation()
+ # Keep confirmation bound to the original offer across language changes.
  var terms:=event.describe(run_state)
- prompt.text+="\n"+terms
+ var interact_key:=tutorial_key("interact")
+ prompt.text=UiLocale.event_prompt(TranslationServer.get_locale(),terms,tutorial_key("cycle"),interact_key)
  if event.risky():
-  prompt.text+="\nE again: confirm" if confirmation_item==item and confirmation_left>0 else "\nRequires confirmation"
+  var confirming:=confirmation_item==item and confirmation_left>0 and confirmation_terms==terms
+  prompt.text+="\n"+(loc("%s again: confirm")%interact_key if confirming else loc("Requires confirmation"))
  if Input.is_action_just_pressed("interact"):
   if event.risky() and not (confirmation_item==item and confirmation_left>0 and confirmation_terms==terms):
    confirmation_item=item
@@ -3406,10 +3420,15 @@ func discharge_targets() -> Array[Enemy]:
  if targets.size()>3:
   targets.resize(3)
  return targets
+func localized_feedback(message: String) -> String:
+ if message.ends_with(" / ACTIVE"):
+  return loc("%s / ACTIVE")%loc(message.trim_suffix(" / ACTIVE")).to_upper()
+ return loc(message)
 func ability_feedback(message: String) -> void:
+ feedback_message=message
  feedback_left=1.6
  if is_instance_valid(feedback_label):
-  feedback_label.text=message
+  feedback_label.text=localized_feedback(message)
 func activate_ability() -> bool:
  if not in_run or ended or not ability.can_activate():
   return false
@@ -3457,7 +3476,7 @@ func activate_ability() -> bool:
    shield=roundi(60.0*float(stats.technology))
  run_state.events.publish("ability",{"class":ability.class_id})
  apply_effects()
- ability_feedback(str(Classes.spec(ability.class_id)[0]).to_upper()+" / ACTIVE")
+ ability_feedback(str(Classes.spec(ability.class_id)[0])+" / ACTIVE")
  status="Ability: "+str(Classes.spec(ability.class_id)[0])
  return true
 func deploy_portable() -> bool:

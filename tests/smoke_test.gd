@@ -758,6 +758,127 @@ func economy_scene_matrix(scene: Node) -> bool:
   print("Economy scene: seed=",entry[2]," class=",entry[0]," difficulty=",entry[1]," opening=",initial," income=",income," spent=",ammo_price+bundle_price," closing=",final_balance)
  return true
 
+func event_locale_press(action: String) -> void:
+ await physics_frame
+ Input.action_press(action)
+ await physics_frame
+ await process_frame
+ Input.action_release(action)
+ await physics_frame
+ await process_frame
+func event_locale_smoke(scene: Node) -> bool:
+ var previous_locale:=TranslationServer.get_locale()
+ var previous_mode:=root.content_scale_mode
+ var previous_size:=root.size
+ var previous_scale: float=scene.hud_scale
+ var previous_save: bool=scene.can_save
+ scene.can_save=false
+ scene.build_world(true,3)
+ var id: int=scene.world_events.keys()[0]
+ var event=scene.world_events[id]
+ if not check(event.kind=="anomaly","Seed 3 produces a risky anomaly event"):
+  return false
+ event.card="second_wind"
+ event.curse="mirror"
+ if not event.card in scene.run_state.allowed_cards:
+  scene.run_state.allowed_cards.append(event.card)
+ var terminal: Node3D=scene.event_bodies[id]
+ var sign: Label3D=terminal.get_child(terminal.get_child_count()-1)
+ await go(scene,id,Vector3(3,0.1,-1.2))
+ scene.player.pitch=-0.25
+ scene.player.camera.rotation.x=-0.25
+ scene.hud_scale=1.5
+ root.content_scale_mode=Window.CONTENT_SCALE_MODE_DISABLED
+ for resolution in [Vector2i(1280,720),Vector2i(2560,1080),Vector2i(640,360)]:
+  root.size=resolution
+  for language in ["en","ru"]:
+   scene.apply_language(language)
+   scene.ability_feedback("ABILITY EXPIRED")
+   await physics_frame
+   await process_frame
+   await process_frame
+   var ru: bool=language=="ru"
+   var view_size:=root.get_visible_rect().size
+   var bounds:=Rect2(Vector2.ZERO,view_size)
+   var panels: Array[Rect2]=scene.ability_hud.panel_rects(view_size)
+   var suffix: String="%s / %s"%[str(resolution),language]
+   if not check(view_size==Vector2(resolution),"Actual event viewport "+suffix+" got "+str(view_size)):
+    return false
+   if not check(sign.text==("Сделка с аномалией / ОЖИДАЕТ" if ru else "Anomaly bargain / IDLE") and sign.autowrap_mode==TextServer.AUTOWRAP_WORD_SMART,"Localized 3D terminal "+suffix):
+    return false
+   if not check(scene.prompt.text.contains("Предотвращает один смертельный удар за забег" if ru else "Prevent one lethal hit per run") and scene.prompt.text.ends_with("Требуется подтверждение" if ru else "Requires confirmation"),"Long localized event offer and risk warning "+suffix):
+    return false
+   if not check(scene.feedback_label.visible and scene.feedback_label.text==("ДЕЙСТВИЕ СПОСОБНОСТИ ЗАКОНЧИЛОСЬ" if ru else "ABILITY EXPIRED"),"Visible localized ability feedback "+suffix):
+    return false
+   if not check(bounds.encloses(scene.prompt.get_rect()) and scene.prompt.get_rect().end.y<=panels[1].position.y and bounds.encloses(scene.feedback_label.get_rect()) and not scene.feedback_label.get_rect().intersects(scene.prompt.get_rect()),"Actual event labels fit viewport and avoid bottom HUD "+suffix):
+    return false
+
+ await event_locale_press("cycle")
+ if not check(event.selection==1 and scene.prompt.text.contains("E: Отказаться"),"T switches to the localized decline option"):
+  return false
+ await event_locale_press("cycle")
+ scene.apply_language("en")
+ var terms: String=event.describe(scene.run_state)
+ await event_locale_press("interact")
+ if not check(event.state=="idle" and scene.confirmation_terms==terms and scene.prompt.text.ends_with("E again: confirm"),"First E arms confirmation using original terms"):
+  return false
+ scene.apply_language("ru")
+ await physics_frame
+ await process_frame
+ if not check(scene.confirmation_terms==terms and scene.prompt.text.ends_with("E ещё раз: подтвердить"),"Changing locale displays confirmation while preserving original terms"):
+  return false
+ var credits: int=scene.run_state.credits
+ await event_locale_press("interact")
+ if not check(event.state=="success" and scene.run_state.credits==credits and scene.run_state.cards.get(event.card)==1 and scene.run_state.curses.get(event.curse)==1 and scene.confirmation_terms.is_empty(),"Second E resolves the original offer once at the same price"):
+  return false
+ if not check(scene.heading.text.contains("Сделка с аномалией: успешно") and scene.prompt.text=="УСПЕШНО" and sign.text=="Сделка с аномалией / УСПЕШНО","Russian result reaches HUD, prompt and 3D terminal"):
+  return false
+ scene.apply_language("en")
+ await physics_frame
+ await process_frame
+ if not check(scene.heading.text.contains("Anomaly bargain: success") and scene.prompt.text=="SUCCESS" and sign.text=="Anomaly bargain / SUCCESS","English result reaches HUD, prompt and 3D terminal"):
+  return false
+ await event_locale_press("ability")
+ if not check(scene.feedback_label.visible and scene.feedback_label.text=="OPERATOR / ACTIVE","Ability activation reaches the English HUD"):
+  return false
+ scene.apply_language("ru")
+ if not check(scene.feedback_label.text=="ОПЕРАТОР / АКТИВНО","Active ability feedback follows new locale"):
+  return false
+ scene.ability.active_left=0.01
+ await physics_frame
+ await physics_frame
+ await process_frame
+ if not check(scene.feedback_label.visible and scene.feedback_label.text=="ДЕЙСТВИЕ СПОСОБНОСТИ ЗАКОНЧИЛОСЬ","Ability expiry reaches the Russian HUD"):
+  return false
+ var salvage_id: int=scene.world_events.keys()[1]
+ await go(scene,salvage_id,Vector3(3,0.1,-1.2))
+ scene.player.pitch=-0.25
+ scene.player.camera.rotation.x=-0.25
+ scene.run_state.credits=0
+ var reserve: int=scene.weapon.reserve
+ await event_locale_press("interact")
+ if not check(scene.world_events[salvage_id].state=="idle" and scene.run_state.credits==0 and scene.weapon.reserve==reserve and scene.heading.text.contains("Событие недоступно"),"Unaffordable event shows localized failure and leaves the offer intact"):
+  return false
+ scene.build_world(true,9)
+ var route_id: int=scene.world_events.keys()[0]
+ if not check(scene.world_events[route_id].kind=="time_trial","Seed 9 creates the timed turn marker"):
+  return false
+ var turn_sign: Label3D=scene.event_markers[route_id][0].get_child(0)
+ if not check(turn_sign.text=="РАЗВОРОТ","Timed pad is translated when built"):
+  return false
+ scene.apply_language("en")
+ if not check(turn_sign.text=="TURN","Timed pad refreshes in a live scene"):
+  return false
+ scene.apply_language(previous_locale)
+ scene.can_save=previous_save
+ scene.hud_scale=previous_scale
+ root.content_scale_mode=previous_mode
+ root.size=previous_size
+ scene.show_menu()
+ await process_frame
+ print("Event localization smoke: RU/EN terminals, selection, confirmation, result, ability feedback and 3 viewport sizes")
+ return true
+
 func run_test() -> void:
  var scene = load("res://main.tscn").instantiate()
  scene.settings_path="user://controls_smoke.cfg"
@@ -786,6 +907,8 @@ func run_test() -> void:
  if not await settings_smoke(scene):
   return
  if not await localization_navigation_smoke(scene):
+  return
+ if not await event_locale_smoke(scene):
   return
  await capture("01-menu")
  scene.profile.checkpoint={}
