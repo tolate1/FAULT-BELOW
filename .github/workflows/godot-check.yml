@@ -27,6 +27,14 @@ jobs:
             timeout 60 Godot_v4.3-stable_linux.x86_64 --headless --path . --script res://tests/$script.gd 2>&1 | tee /tmp/$script.log
             if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' /tmp/$script.log; then exit 1; fi
           done
+      - name: OpenGL ballistics regression
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -o pipefail
+          command -v xvfb-run || (sudo apt-get update && sudo apt-get install -y xvfb xauth)
+          timeout 30 xvfb-run -a Godot_v4.3-stable_linux.x86_64 --path . --audio-driver Dummy --rendering-method gl_compatibility --script res://tests/ballistics_scene_test.gd 2>&1 | tee /tmp/ballistics.log
+          if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' /tmp/ballistics.log; then exit 1; fi
       - name: Real OpenGL scene smoke
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"

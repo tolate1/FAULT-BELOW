@@ -18,6 +18,9 @@ const DATA = {
  "heavy_machinegun": ["Heavy MG",38,540,60,180,4.0,true,1,0.018],
  "pulse": ["Pulse rifle",85,100,8,40,2.3,false,1,0.002]
 }
+# Only these single-ray weapons can pass through one unprotected enemy.
+# The second hit uses this share of the shot's non-critical damage.
+const PENETRATION_DAMAGE := {"dmr": 0.45, "sniper": 0.65, "heavy_machinegun": 0.35}
 const CAPACITY := 12
 var id: String = "p9"
 var magazine: int = CAPACITY
