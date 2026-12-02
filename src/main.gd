@@ -230,6 +230,70 @@ func show_bindings() -> void:
 var control_fov: float=75.0
 var control_sensitivity: float=1.0
 var control_invert: bool=false
+var master_volume: float=1.0
+var display_fullscreen: bool=false
+var display_vsync: bool=true
+var display_fps: int=0
+const FPS_OPTIONS=[0,30,60,120,144,240]
+func apply_av_settings() -> void:
+ AudioServer.set_bus_volume_db(0,linear_to_db(maxf(master_volume,0.0001)))
+ AudioServer.set_bus_mute(0,master_volume<=0.0)
+ Engine.max_fps=display_fps
+ if DisplayServer.get_name()!="headless":
+  DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if display_fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
+  DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if display_vsync else DisplayServer.VSYNC_DISABLED)
+func show_av_settings() -> void:
+ var panel:=records_panel("AUDIO / DISPLAY")
+ var volume_label:=Label.new()
+ panel.add_child(volume_label)
+ var volume:=HSlider.new()
+ volume.min_value=0
+ volume.max_value=100
+ volume.step=1
+ volume.value=master_volume*100
+ panel.add_child(volume)
+ volume_label.text="Master volume: %d%%"%int(volume.value)
+ volume.value_changed.connect(func(value: float): volume_label.text="Master volume: %d%%"%int(value))
+ var fullscreen:=CheckButton.new()
+ fullscreen.text="Fullscreen"
+ fullscreen.button_pressed=display_fullscreen
+ panel.add_child(fullscreen)
+ var vsync:=CheckButton.new()
+ vsync.text="Vertical sync"
+ vsync.button_pressed=display_vsync
+ panel.add_child(vsync)
+ var fps_label:=Label.new()
+ fps_label.text="Frame rate limit"
+ panel.add_child(fps_label)
+ var fps:=OptionButton.new()
+ for value in FPS_OPTIONS:
+  fps.add_item("Unlimited" if value==0 else "%d FPS"%value)
+ fps.select(maxi(0,FPS_OPTIONS.find(display_fps)))
+ panel.add_child(fps)
+ var feedback:=Label.new()
+ feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ panel.add_child(feedback)
+ button(panel,"Restore defaults",func():
+  volume.value=100
+  fullscreen.button_pressed=false
+  vsync.button_pressed=true
+  fps.select(0))
+ button(panel,"Apply and save",func():
+  var previous: Array=[master_volume,display_fullscreen,display_vsync,display_fps]
+  master_volume=volume.value/100.0
+  display_fullscreen=fullscreen.button_pressed
+  display_vsync=vsync.button_pressed
+  display_fps=FPS_OPTIONS[fps.selected]
+  if save_controls():
+   apply_av_settings()
+   feedback.text="Settings saved."
+  else:
+   master_volume=previous[0]
+   display_fullscreen=previous[1]
+   display_vsync=previous[2]
+   display_fps=previous[3]
+   feedback.text="Save failed; previous settings retained.")
+ button(panel,"Back",show_controls)
 func load_controls() -> void:
  var cfg:=ConfigFile.new()
  if cfg.load(SETTINGS_PATH)!=OK:
@@ -246,12 +310,25 @@ func load_controls() -> void:
  var keys: Variant=cfg.get_value("controls","keys",DEFAULT_KEYS)
  if valid_bindings(keys):
   control_keys=keys.duplicate()
+ var volume: Variant=cfg.get_value("audio","master",1.0)
+ if (volume is int or volume is float) and is_finite(float(volume)):
+  master_volume=clampf(float(volume),0.0,1.0)
+ var fullscreen: Variant=cfg.get_value("display","fullscreen",false)
+ var vsync: Variant=cfg.get_value("display","vsync",true)
+ var fps: Variant=cfg.get_value("display","fps",0)
+ if fullscreen is bool: display_fullscreen=fullscreen
+ if vsync is bool: display_vsync=vsync
+ if fps is int and fps in FPS_OPTIONS: display_fps=fps
 func save_controls() -> bool:
  var cfg:=ConfigFile.new()
  cfg.set_value("controls","fov",control_fov)
  cfg.set_value("controls","sensitivity",control_sensitivity)
  cfg.set_value("controls","invert_y",control_invert)
  cfg.set_value("controls","keys",control_keys)
+ cfg.set_value("audio","master",master_volume)
+ cfg.set_value("display","fullscreen",display_fullscreen)
+ cfg.set_value("display","vsync",display_vsync)
+ cfg.set_value("display","fps",display_fps)
  var temp:=SETTINGS_PATH+".tmp"
  if cfg.save(temp)!=OK:
   return false
@@ -301,6 +378,7 @@ var card_gate_tweens: Dictionary={}
 func _ready() -> void:
  can_save = store.load_profile(profile)
  load_controls()
+ apply_av_settings()
  install_bindings()
  show_menu()
 func clear_scene() -> void:
@@ -509,6 +587,7 @@ func show_controls() -> void:
    control_invert=old_invert
    feedback.text="Save failed; previous settings retained.")
  button(panel,"Key bindings",show_bindings)
+ button(panel,"Audio / display",show_av_settings)
  button(panel,"Back",show_menu)
 func records_panel(title_text: String) -> VBoxContainer:
  clear_scene()
