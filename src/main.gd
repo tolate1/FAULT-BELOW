@@ -22,7 +22,7 @@ var boss_encounter: BossEncounter
 var boss_version: int=2
 const Modules=preload("res://src/room_modules.gd")
 const Exploration=preload("res://src/exploration.gd")
-const CURRENT_GEOMETRY_VERSION: int=10
+const CURRENT_GEOMETRY_VERSION: int=11
 var geometry_version: int=CURRENT_GEOMETRY_VERSION
 var secret_panel: StaticBody3D
 var secret_terminal: Node3D
@@ -107,6 +107,7 @@ var stats: Dictionary={}
 var shield: int=0
 var max_hp: int=100
 var caches: Dictionary={}
+var first_exit_light: MeshInstance3D
 var shots_fired: int=0
 var shots_hit: int=0
 const SECTORS := 3
@@ -733,6 +734,7 @@ func _exit_tree() -> void:
  if ui_translation!=null:
   TranslationServer.remove_translation(ui_translation)
 func clear_scene() -> void:
+ first_exit_light=null
  if finish_display_preview.is_valid():
   finish_display_preview.call(false)
  binding_capture=""
@@ -1697,6 +1699,8 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
     offset=positions[i-4]
    pedestal.position=shop_center+offset
    pedestal.set_meta("stage",-10-i)
+   if first_route():
+    pedestal.label_range=3.0
    stations.append(pedestal)
    pedestals.append(pedestal)
   station(shop_center+Vector3(4,0.7,4.0),"Reroll" if run_state.location_level>=3 else "Reroll / locked",-3)
@@ -1812,7 +1816,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
    update_card_gate(i,false)
   station(Vector3(-7,0.7,4.5),"Economy research",105)
   station(Vector3(7,0.7,4.5),"Location research",106)
-  station(Vector3(0,0.7,0),"Test expedition",-1)
+  build_expedition_entrance()
   station(Vector3(7,0.7,1),"Character terminal",-8)
   station(Vector3(-7,0.7,1),"Grenade research",-9)
   station(Vector3(0,0.7,-3.6),"Field archive",107)
@@ -1852,6 +1856,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   floor_map.layout=layout
   floor_map.visited=visited
   floor_map.cleared=cleared
+  floor_map.show_objective=not first_route() or first_route_goal().is_empty()
   floor_map.current=current_room
   floor_map.events=world_events
   floor_map.exploration=exploration
@@ -2270,6 +2275,91 @@ func tree_trunk(pos: Vector3,size: Vector3,color: Color) -> void:
  body.add_child(branch)
  branch.position=Vector3(0.5,0.6,0)
  branch.rotation.z=-0.9
+const ROUTE_LIGHT:=Color(0.39,0.91,0.77)
+const AMMO_LIGHT:=Color(1.0,0.70,0.28)
+
+func accent(parent: Node3D,position: Vector3,size: Vector3,color: Color,glow: bool=false) -> MeshInstance3D:
+ var mesh:=MeshInstance3D.new()
+ var shape:=BoxMesh.new()
+ shape.size=size
+ mesh.mesh=shape
+ var material:=StandardMaterial3D.new()
+ material.albedo_color=color
+ material.emission_enabled=glow
+ material.emission=color*0.65
+ mesh.material_override=material
+ parent.add_child(mesh)
+ mesh.position=position
+ return mesh
+
+func portal_sign(parent: Node3D,position: Vector3,caption: String,yaw: float) -> void:
+ var sign:=Label3D.new()
+ sign.text=loc(caption)
+ sign.font_size=42
+ sign.pixel_size=0.005
+ sign.outline_size=3
+ sign.double_sided=false
+ parent.add_child(sign)
+ sign.position=position
+ sign.rotation.y=yaw
+
+func build_expedition_entrance() -> void:
+ station(Vector3(0,0.7,0),"",-1)
+ var terminal: Node3D=stations.back()
+ var frame:=Color(0.12,0.18,0.20)
+ for side in [-1,1]:
+  box_at(Vector3(side*1.65,1.35,-0.05),Vector3(0.26,2.7,0.65),frame)
+  accent(world,Vector3(side*1.65,1.4,0.30),Vector3(0.09,2.5,0.04),ROUTE_LIGHT,true)
+ box_at(Vector3(0,2.75,-0.05),Vector3(3.55,0.48,0.65),frame)
+ portal_sign(world,Vector3(0,2.74,0.29),"EXPEDITION",0)
+ accent(terminal,Vector3(0,0.24,0.41),Vector3(0.85,0.28,0.06),ROUTE_LIGHT,true)
+ for i in range(3):
+  accent(world,Vector3(0,0.012,1.0+float(i)*0.63),Vector3(0.6,0.02,0.10),ROUTE_LIGHT,true)
+
+func first_route() -> bool:
+ return in_run and geometry_version>=11 and sector==1
+
+func mark_route(from_room: int,to: int,caption: String,color: Color) -> MeshInstance3D:
+ var center:=layout.center(from_room)
+ var normal: Vector3=(layout.center(to)-center).normalized()
+ var half: Vector2=layout.module(from_room).half
+ var edge:=center+normal*((half.x if absf(normal.x)>0.5 else half.y)-0.25)
+ var marker:=Node3D.new()
+ world.add_child(marker)
+ marker.position=edge
+ marker.rotation.y=atan2(-normal.x,-normal.z)
+ accent(marker,Vector3(0,3.18,0),Vector3(3.3,0.35,0.16),Color(0.10,0.15,0.17))
+ portal_sign(marker,Vector3(0,3.18,0.088),caption,0)
+ var lintel:=accent(marker,Vector3(0,2.95,0),Vector3(3.26,0.07,0.16),color,true)
+ for side in [-1,1]:
+  var jamb:=accent(marker,Vector3(side*1.59,1.52,0),Vector3(0.08,3.0,0.12),color,true)
+  jamb.material_override=lintel.material_override
+ return lintel
+
+func update_first_exit_light() -> void:
+ if not is_instance_valid(first_exit_light):
+  return
+ var cache: Cache=caches.get(1)
+ var color:=ROUTE_LIGHT if is_instance_valid(cache) and (cache.claimed or cache.declined) else AMMO_LIGHT
+ var material: StandardMaterial3D=first_exit_light.material_override
+ if material.albedo_color!=color:
+  material.albedo_color=color
+  material.emission=color*0.65
+
+func build_first_arena(center: Vector3,obstacles: Array) -> void:
+ # The left cabinet blocks fire at the entry; the right cart leaves a second lane.
+ var frame:=Color(0.16,0.25,0.29)
+ var cabinet:=box_at(center+Vector3(-2.6,1.15,1.65),Vector3(1.25,2.3,1.55),frame)
+ var cart:=box_at(center+Vector3(3.35,0.53,1.8),Vector3(1.6,1.06,1.2),Color(0.28,0.36,0.38))
+ obstacles.append(Rect2(-3.225,0.875,1.25,1.55))
+ obstacles.append(Rect2(2.55,1.2,1.6,1.2))
+ for side in [-1,1]:
+  accent(cabinet,Vector3(side*0.43,0,0.79),Vector3(0.08,1.9,0.05),AMMO_LIGHT)
+ accent(cabinet,Vector3(0,0.45,0.8),Vector3(0.55,0.15,0.06),ROUTE_LIGHT,true)
+ accent(cart,Vector3(0,0.54,0),Vector3(1.68,0.12,1.27),Color(0.63,0.44,0.17))
+ for x in [-1.4,1.4]:
+  accent(world,center+Vector3(x,0.012,3.9),Vector3(0.08,0.02,2.65),Color(0.60,0.72,0.69))
+
 func build_floor() -> void:
  for i in range(layout.rooms.size()):
   var center := layout.center(i)
@@ -2296,14 +2386,17 @@ func build_floor() -> void:
   world.add_child(lamp)
   lamp.position=center+Vector3.UP*(height-0.5)
   var obstacles: Array=[]
-  for prop in Modules.architecture(kind,layout.rooms[i].variant,sector,geometry_version):
+  var compact:=first_route() and i==1
+  if compact:
+   build_first_arena(center,obstacles)
+  for prop in ([] if compact else Modules.architecture(kind,layout.rooms[i].variant,sector,geometry_version)):
    var architecture_body:=box_at(center+prop.position,prop.size,prop.color)
    architecture_body.set_meta("module_structure",i)
    if float(prop.position.y)-float(prop.size.y)*0.5<1.8:
     var footprint:=Vector2(prop.size.x,prop.size.z)
     obstacles.append(Rect2(Vector2(prop.position.x,prop.position.z)-footprint*0.5,footprint))
   if kind=="combat":
-   for spec in Modules.cover(layout.rooms[i].variant,sector,geometry_version):
+   for spec in ([] if compact else Modules.cover(layout.rooms[i].variant,sector,geometry_version)):
     var p: Vector3=spec.position
     var size: Vector3=spec.size
     var footprint:=Vector2(size.x,size.z)
@@ -2332,7 +2425,7 @@ func build_floor() -> void:
     var footprint:=Vector2(1.0,1.0) if sector==3 else Vector2(1.25,1.2)
     obstacles.append(Rect2(Vector2(p.x,p.z)-footprint*0.5,footprint))
     box_at(center+p,Vector3(footprint.x,p.y*2,footprint.y),[Color(0.35,0.46,0.53),Color(0.35,0.44,0.29),Color(0.43,0.34,0.53)][sector-1])
-  if geometry_version>=10 and kind in ["combat","boss"]:
+  if geometry_version>=10 and kind in ["combat","boss"] and not compact:
    var route: Dictionary=Modules.vertical_route(layout.rooms[i].variant,sector)
    var route_x: float=route.x
    var route_start_z: float=route.start_z
@@ -2385,6 +2478,13 @@ func build_floor() -> void:
   elif edge==Vector2i(3,4) and boss_version>=2:
    var gate_size := Vector3(0.4,3.2,3.4) if along_x else Vector3(3.4,3.2,0.4)
    exit_gate=box_at(middle+Vector3.UP*1.6,gate_size,Color(0.46,0.25,0.25))
+ if first_route():
+  mark_route(0,1,"CONTAINMENT",ROUTE_LIGHT)
+  first_exit_light=mark_route(1,2,"NEXT ROOM",AMMO_LIGHT)
+  for parent in [1,2]:
+   if layout.connected(parent,5):
+    mark_route(parent,5,"AMMO",AMMO_LIGHT)
+
 func discover_room() -> void:
  var id := layout.room_at(player.global_position)
  if id<0:
@@ -2654,7 +2754,11 @@ func spawn_cache(room_id: int,expected_sector: int) -> void:
  cache.room_id=room_id
  cache.configure(Loot.generate(run_state,layout.seed_value+room_id*9109,room_id==3),"%d:%d:main"%[sector,room_id])
  world.add_child(cache)
- cache.position=layout.center(room_id)+Vector3(3,0,3)
+ cache.position=layout.center(room_id)+(Vector3(3.6,0,-4.35) if first_route() and room_id==1 else Vector3(3,0,3))
+ if first_route() and room_id==1:
+  cache.beacon=true
+  cache.refresh_visual()
+  accent(world,cache.position+Vector3(0,0.012,0.57),Vector3(1.5,0.02,0.13),AMMO_LIGHT,true)
  cache.set_meta("stage",-7)
  caches[room_id]=cache
  stations.append(cache)
@@ -2855,12 +2959,21 @@ func add_service(id: String,pos: Vector3) -> void:
  sign.font_size=28
  sign.pixel_size=0.0028
  sign.outline_size=4
+ if first_route() and id=="ammo":
+  sign.hide()
+  accent(body,Vector3(0,0.40,0),Vector3(1.45,0.12,0.90),Color(0.13,0.19,0.20))
+  for x in [-0.28,0.0,0.28]:
+   accent(body,Vector3(x,0.51,0.18),Vector3(0.12,0.20,0.28),AMMO_LIGHT)
+   accent(body,Vector3(x,0.12,0.42),Vector3(0.09,0.31,0.05),AMMO_LIGHT,true)
+  portal_sign(body,Vector3(0,0.59,0.47),"AMMO",0)
+  portal_sign(body,Vector3(0,0.59,-0.47),"AMMO",PI)
+  body.move_child(sign,-1)
 func update_service_labels() -> void:
  for body in service_bodies.values():
   var sign: Label3D=body.get_child(body.get_child_count()-1)
   var distance: float=player.camera.global_position.distance_to(sign.global_position)
   sign.pixel_size=clampf(distance*0.0012,0.0011,0.0038)
-  sign.visible=distance<9.5
+  sign.visible=distance<9.5 if not first_route() else body!=service_bodies.ammo and distance<2.8
 func use_service(id: String) -> bool:
  if not in_run or ended or services==null:
   return false
@@ -2882,7 +2995,7 @@ func use_service(id: String) -> bool:
   ability.refill_grenades(int(result.grenades))
  apply_effects()
  mark_service_used(id)
- status=str(result.text)
+ status=loc("Bought %d rounds")%int(result.ammo) if id=="ammo" and first_route() else str(result.text)
  return true
 func mark_service_used(id: String) -> void:
  var body: Node3D=service_bodies.get(id)
@@ -3699,17 +3812,50 @@ func localized_status(value: String) -> String:
  if value.ends_with(" deployed"):
   return loc("%s deployed")%loc(value.trim_suffix(" deployed"))
  return value
+func first_cache_prompt(cache: Cache) -> String:
+ if cache.claimed:
+  return loc("Empty crate")
+ if cache.declined:
+  return loc("Crate skipped")
+ var key:=tutorial_key("interact")
+ var skip:=loc("[%s] Skip")%tutorial_key("cycle")
+ if confirmation_item==cache and confirmation_left>0:
+  return loc("[%s] Confirm · %s")%[key,skip]
+ if cache.hidden:
+  return loc("[%s] Open untested crate · %s")%[key,skip]
+ if cache.reward=="trap":
+  return loc("[%s] Open trapped crate · %s")%[key,skip]
+ if cache.reward=="blueprint":
+  return loc("[%s] Replace weapon · %s")%[key,skip]
+ return loc("[%s] Open crate · %s")%[key,skip]
+
+func first_route_goal() -> String:
+ if current_room==0 or not visited.has(1):
+  return loc("Follow the lit door to containment")
+ if current_room==1:
+  if not cleared.has(1):
+   return loc("Eliminate the threats here · %d left")%int(room_enemies[1])
+  var cache: Cache=caches.get(1)
+  if is_instance_valid(cache) and not cache.claimed and not cache.declined:
+   return loc("Room clear · check the lit supply crate")
+  return loc("Follow the green exit to the next room")
+ if current_room==5 and not services.used.has("ammo"):
+  return loc("Need ammunition? Look for the amber counter")
+ return ""
+
 func build_run_heading() -> String:
  var result: String=""
  if in_run:
   var objective: String="Find exit" if cleared.has(3) else ("Defeat guardian" if cleared.has(1) and cleared.has(2) else "Clear two combat rooms")
+  var nearby_goal:=first_route_goal() if first_route() else ""
+  if not nearby_goal.is_empty():
+   return loc("SECTOR %d/%d   |   CR %d")%[sector,SECTORS,run_state.credits]+"\n"+nearby_goal
   result=loc("SECTOR %d/%d   |   CR %d   |   Threats %d\n%s\nLuck %+d | Curses %d | Tech x%.2f")%[sector,SECTORS,run_state.credits,remaining,loc(objective),shop.luck(),Effects.total_curses(run_state),float(stats.technology)]
   if current_room==3 and is_instance_valid(boss_encounter) and not boss_encounter.stopped:
    result+="\n"+loc(boss_encounter.description())
   result+="\n"+loc(RunConfig.name_for(difficulty))+" | "+loc(str(layout.rooms[current_room].kind).capitalize())+"  |  "+loc("E interact / M map / Esc pause") if current_room>=0 else "\n"+loc("E interact / M map / Esc pause")
  else:
-  result=loc("HUB | XP %d | Blueprints %d | Cards %d/%d | Class: %s")%[profile.xp,profile.unlocked.size(),profile.card_pool().size(),Catalog.DATA.size(),loc(Classes.spec(profile.selected_class)[0])]
-  result+="\n"+loc("WASD / mouse / T browse / E select\nWeapons: north / Card workshops: south\nEconomy: west / Locations: east")
+  result=loc("HUB   |   XP %d")%profile.xp+"\n"+loc("Prepare an expedition at the lit entrance")
  result+="\n"+localized_status(status)
  return result
 func _physics_process(delta: float) -> void:
@@ -3734,6 +3880,7 @@ func _physics_process(delta: float) -> void:
   if is_instance_valid(boss_encounter): boss_encounter.tick(delta)
   if ended: return
   update_service_labels()
+  update_first_exit_light()
   update_regeneration(delta)
   if Input.is_action_just_pressed("map"):
    floor_map.expanded=not floor_map.expanded
@@ -3835,6 +3982,9 @@ func _physics_process(delta: float) -> void:
   feedback_label.size.y=0
  else:
   heading.text=build_run_heading()
+  for body in stations:
+   var label: Label3D=body.get_child(2)
+   label.visible=player.global_position.distance_to(body.global_position)<3.0
  prompt.text=""
  prompt.size.y=0
  if is_instance_valid(player.ladder):
@@ -3896,7 +4046,16 @@ func _physics_process(delta: float) -> void:
   var terms:=service_terms(service_id)
   if confirmation_left>0 and confirmation_terms!=terms:
    clear_confirmation()
-  prompt.text+="\n"+terms
+  if service_id=="ammo" and first_route():
+   var price:=services.cost("ammo")
+   if services.used.has("ammo"):
+    prompt.text=loc("Ammo restock used this sector")
+   elif run_state.credits<price:
+    prompt.text=loc("Need %d more CR")%(price-run_state.credits)
+   else:
+    prompt.text=loc("[%s] Buy %d rounds · %d CR")%[tutorial_key("interact"),Economy.AMMO_RESTOCK_AMOUNT,price]
+  else:
+   prompt.text+="\n"+terms
   if needs_service_confirmation(service_id) and terms.contains("E:"):
    prompt.text+="\nE again: confirm" if confirmation_left>0 else "\nRequires confirmation"
  elif stage==-25:
@@ -3962,9 +4121,10 @@ func _physics_process(delta: float) -> void:
   var c: Array=Classes.spec(id)
   prompt.text+="\nT: browse | %s %s\nHP %d / Armor %d / Speed %.1f\n%s | %s\n%s" % [c[0],"SELECTED" if id==profile.selected_class else "",c[1],c[2],c[3],c[6],c[7],"E: Select" if profile.class_available(id) else "E: Research — "+Classes.requirement(id)]
  elif stage == -7:
-  prompt.text+="\n"+item.describe()
+  var opening_cache: bool=first_route() and item==caches.get(1)
+  prompt.text=first_cache_prompt(item) if opening_cache else "\n"+item.describe()
   if not item.claimed and not item.declined:
-   if item.requires_confirmation():
+   if item.requires_confirmation() and not opening_cache:
     prompt.text+="\nE again: confirm" if confirmation_item==item and confirmation_left>0 else "\nRequires confirmation"
    if Input.is_action_just_pressed("cycle"):
     item.decline()
@@ -3973,7 +4133,7 @@ func _physics_process(delta: float) -> void:
  elif stage == -6:
   prompt.text += "\nSupply cache empty" if supply_used else "\nE: take 30 HP and 36 reserve ammo"
  elif stage == -1:
-  prompt.text += "\nE: Prepare expedition"
+  prompt.text=loc("[%s] Prepare expedition")%tutorial_key("interact")
  else:
   prompt.text += ("\nE: Next sector" if sector<SECTORS else "\nE: Evacuate") if remaining == 0 else "\nEliminate remaining enemies"
  if Input.is_action_just_pressed("interact"):
