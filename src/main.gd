@@ -170,7 +170,7 @@ var card_gate_labels: Dictionary={}
 var card_gate_tweens: Dictionary={}
 func _ready() -> void:
  can_save = store.load_profile(profile)
- for pair in [["left",KEY_A],["right",KEY_D],["forward",KEY_W],["back",KEY_S],["sprint",KEY_SHIFT],["jump",KEY_SPACE],["crouch",KEY_CTRL],["interact",KEY_E],["reload",KEY_R],["cycle",KEY_T],["ability",KEY_Q],["grenade",KEY_G],["grenade_cycle",KEY_H],["deploy",KEY_J],["map",KEY_M],["build",KEY_TAB]]:
+ for pair in [["left",KEY_A],["right",KEY_D],["forward",KEY_W],["back",KEY_S],["sprint",KEY_SHIFT],["jump",KEY_SPACE],["crouch",KEY_CTRL],["interact",KEY_E],["reload",KEY_R],["cycle",KEY_T],["ability",KEY_Q],["grenade",KEY_G],["grenade_cycle",KEY_H],["deploy",KEY_J],["map",KEY_M],["build",KEY_TAB],["flashlight",KEY_F]]:
   var action: String = pair[0]
   if not InputMap.has_action(action):
    InputMap.add_action(action)
