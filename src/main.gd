@@ -270,8 +270,11 @@ var control_toggle_crouch: bool=false
 var control_toggle_aim: bool=false
 var control_toggle_sprint: bool=false
 var master_volume: float=1.0
-var display_fullscreen: bool=false
+var effects_volume: float=1.0
+var display_fullscreen: bool=true
 var display_window_size: Vector2i=Vector2i.ZERO
+var fit_default_window: bool=false
+var window_change_serial: int=0
 var display_vsync: bool=true
 var display_fps: int=0
 var finish_display_preview: Callable
@@ -287,38 +290,56 @@ const WINDOW_SIZE_OPTIONS=[
  Vector2i(1366,768), Vector2i(1600,900), Vector2i(1920,1080),
  Vector2i(2560,1080), Vector2i(2560,1440), Vector2i(3440,1440), Vector2i(3840,2160),
 ]
+const DEFAULT_WINDOW_SIZE:=Vector2i(1920,1080)
 const DISPLAY_PREVIEW_SECONDS:=15
 func apply_av_settings() -> void:
  AudioServer.set_bus_volume_db(0,linear_to_db(maxf(master_volume,0.0001)))
  AudioServer.set_bus_mute(0,master_volume<=0.0)
+ var effects_bus:=AudioServer.get_bus_index("Effects")
+ if effects_bus>=0:
+  AudioServer.set_bus_volume_db(effects_bus,linear_to_db(maxf(effects_volume,0.0001)))
+  AudioServer.set_bus_mute(effects_bus,effects_volume<=0.0)
  Engine.max_fps=display_fps
  if DisplayServer.get_name()!="headless":
   DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if display_vsync else DisplayServer.VSYNC_DISABLED)
 func apply_window_settings(fullscreen: bool, requested_size: Vector2i, resize: bool=true) -> void:
  if DisplayServer.get_name()=="headless":
   return
+ window_change_serial+=1
  if fullscreen:
   DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
   return
  var screen:=DisplayServer.window_get_current_screen()
+ var leaving_fullscreen:=DisplayServer.window_get_mode()!=DisplayServer.WINDOW_MODE_WINDOWED
  DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
  if not resize:
   return
+ if leaving_fullscreen:
+  # Native window managers restore their old window geometry asynchronously.
+  var serial:=window_change_serial
+  await get_tree().create_timer(0.12).timeout
+  if serial!=window_change_serial:
+   return
+ fit_window_to_screen(screen,requested_size)
+
+func fit_window_to_screen(screen: int, requested_size: Vector2i) -> void:
  var usable:=DisplayServer.screen_get_usable_rect(screen)
  var decorations:=DisplayServer.window_get_size_with_decorations()-DisplayServer.window_get_size()
  var available:=(usable.size-decorations).max(Vector2i.ONE)
  var target:=requested_size
  if target==Vector2i.ZERO:
-  target=Vector2i(ProjectSettings.get_setting("display/window/size/viewport_width"),ProjectSettings.get_setting("display/window/size/viewport_height"))
+  target=DEFAULT_WINDOW_SIZE
  var scale:=minf(1.0,minf(float(available.x)/target.x,float(available.y)/target.y))
  var fitted:=Vector2i(Vector2(target)*scale).max(Vector2i.ONE)
  DisplayServer.window_set_size(fitted)
- DisplayServer.window_set_position(usable.position+(usable.size-fitted)/2)
-func commit_av_settings(volume: float, fullscreen: bool, window_size: Vector2i, vsync: bool, fps: int) -> bool:
- var previous: Array=[master_volume,display_fullscreen,display_window_size,display_vsync,display_fps]
+ DisplayServer.window_set_position(usable.position+decorations/2+(available-fitted)/2)
+func commit_av_settings(volume: float, effects: float, fullscreen: bool, window_size: Vector2i, vsync: bool, fps: int) -> bool:
+ var previous: Array=[master_volume,display_fullscreen,display_window_size,display_vsync,display_fps,effects_volume,fit_default_window]
  master_volume=volume
+ effects_volume=effects
  display_fullscreen=fullscreen
  display_window_size=window_size
+ fit_default_window=window_size==Vector2i.ZERO
  display_vsync=vsync
  display_fps=fps
  if save_controls():
@@ -329,6 +350,8 @@ func commit_av_settings(volume: float, fullscreen: bool, window_size: Vector2i, 
  display_window_size=previous[2]
  display_vsync=previous[3]
  display_fps=previous[4]
+ effects_volume=previous[5]
+ fit_default_window=previous[6]
  return false
 func show_av_settings() -> void:
  var panel:=settings_panel("AUDIO / DISPLAY")
@@ -344,11 +367,22 @@ func show_av_settings() -> void:
  form.add_child(volume)
  volume_label.text=loc("Master volume: %d%%")%int(volume.value)
  volume.value_changed.connect(func(value: float): volume_label.text=loc("Master volume: %d%%")%int(value))
- var fullscreen:=CheckButton.new()
- fullscreen.name="DisplayFullscreen"
- fullscreen.text="Fullscreen"
- fullscreen.button_pressed=display_fullscreen
- form.add_child(fullscreen)
+ var effects_label:=Label.new()
+ effects_label.text=loc("Effects volume: %d%%")%int(effects_volume*100)
+ form.add_child(effects_label)
+ var effects:=HSlider.new()
+ effects.name="EffectsVolume"
+ effects.max_value=100
+ effects.step=1
+ effects.value=effects_volume*100
+ form.add_child(effects)
+ effects.value_changed.connect(func(value: float): effects_label.text=loc("Effects volume: %d%%")%int(value))
+ var mode:=OptionButton.new()
+ mode.name="DisplayMode"
+ mode.add_item(loc("Windowed"))
+ mode.add_item(loc("Fullscreen"))
+ mode.select(1 if display_fullscreen else 0)
+ form.add_child(mode)
  dossier_line(form,"Window size (windowed mode)",16)
  var resolution:=OptionButton.new()
  resolution.name="DisplayResolution"
@@ -357,7 +391,7 @@ func show_av_settings() -> void:
  resolution.select(WINDOW_SIZE_OPTIONS.find(display_window_size))
  resolution.disabled=display_fullscreen
  form.add_child(resolution)
- fullscreen.toggled.connect(func(enabled: bool): resolution.disabled=enabled)
+ mode.item_selected.connect(func(index: int): resolution.disabled=index==1)
  var vsync:=CheckButton.new()
  vsync.text="Vertical sync"
  vsync.button_pressed=display_vsync
@@ -393,34 +427,38 @@ func show_av_settings() -> void:
  timer.timeout.connect(func(): finish_display_preview.call(false))
  button(form,"Restore defaults",func():
   volume.value=100
-  fullscreen.button_pressed=false
+  effects.value=100
+  mode.select(1)
+  resolution.disabled=true
   resolution.select(0)
   vsync.button_pressed=true
   fps.select(0))
  var apply:=button(form,"Apply and save",func():
   var window_size: Vector2i=WINDOW_SIZE_OPTIONS[resolution.selected]
-  var mode_changed:=fullscreen.button_pressed!=display_fullscreen or window_size!=display_window_size
+  var mode_changed:=(mode.selected==1)!=display_fullscreen or window_size!=display_window_size
   if not mode_changed:
-   var saved:=commit_av_settings(volume.value/100.0,fullscreen.button_pressed,window_size,vsync.button_pressed,FPS_OPTIONS[fps.selected])
+   var saved:=commit_av_settings(volume.value/100.0,effects.value/100.0,mode.selected==1,window_size,vsync.button_pressed,FPS_OPTIONS[fps.selected])
    feedback.text="Settings saved." if saved else "Save failed. Previous settings restored."
    return
   var pending_volume:=volume.value/100.0
-  var pending_fullscreen:=fullscreen.button_pressed
+  var pending_effects:=effects.value/100.0
+  var pending_fullscreen:=mode.selected==1
   var pending_vsync:=vsync.button_pressed
   var pending_fps: int=FPS_OPTIONS[fps.selected]
   var restore_window:=preview_window_settings(pending_fullscreen,window_size)
   finish_display_preview=func(confirmed: bool):
    timer.stop()
    finish_display_preview=Callable()
-   var saved:=confirmed and commit_av_settings(pending_volume,pending_fullscreen,window_size,pending_vsync,pending_fps)
+   var saved:=confirmed and commit_av_settings(pending_volume,pending_effects,pending_fullscreen,window_size,pending_vsync,pending_fps)
    if not saved:
     restore_window.call()
-    fullscreen.button_pressed=display_fullscreen
+    mode.select(1 if display_fullscreen else 0)
+    resolution.disabled=display_fullscreen
     resolution.select(WINDOW_SIZE_OPTIONS.find(display_window_size))
    confirmation.hide()
    form.show()
    if resolution.disabled:
-    fullscreen.grab_focus()
+    mode.grab_focus()
    else:
     resolution.grab_focus()
    feedback.text="Settings saved." if saved else ("Save failed. Previous settings restored." if confirmed else "Previous display mode restored.")
@@ -438,6 +476,7 @@ func preview_window_settings(fullscreen: bool, window_size: Vector2i) -> Callabl
  var previous_position:=DisplayServer.window_get_position()
  apply_window_settings(fullscreen,window_size)
  return func():
+  window_change_serial+=1
   DisplayServer.window_set_mode(previous_mode)
   if previous_mode==DisplayServer.WINDOW_MODE_WINDOWED:
    DisplayServer.window_set_size(previous_size)
@@ -587,6 +626,7 @@ func show_graphics_settings() -> void:
 func load_controls() -> void:
  var cfg:=ConfigFile.new()
  if cfg.load(settings_path)!=OK:
+  display_fullscreen=not FileAccess.file_exists(settings_path)
   return
  ui_language=UiLocale.normalize(cfg.get_value("interface","language","en"))
  apply_language(ui_language)
@@ -614,12 +654,17 @@ func load_controls() -> void:
  var volume: Variant=cfg.get_value("audio","master",1.0)
  if (volume is int or volume is float) and is_finite(float(volume)):
   master_volume=clampf(float(volume),0.0,1.0)
+ var sfx: Variant=cfg.get_value("audio","effects",1.0)
+ if (sfx is float or sfx is int) and is_finite(float(sfx)):
+  effects_volume=clampf(float(sfx),0.0,1.0)
  var fullscreen: Variant=cfg.get_value("display","fullscreen",false)
  var window_size: Variant=cfg.get_value("display","window_size",Vector2i.ZERO)
  var vsync: Variant=cfg.get_value("display","vsync",true)
  var fps: Variant=cfg.get_value("display","fps",0)
  if fullscreen is bool: display_fullscreen=fullscreen
  display_window_size=window_size if window_size is Vector2i and window_size in WINDOW_SIZE_OPTIONS else Vector2i.ZERO
+ var fit: Variant=cfg.get_value("display","fit_default_window",false)
+ fit_default_window=fit is bool and fit
  if vsync is bool: display_vsync=vsync
  if fps is int and fps in FPS_OPTIONS: display_fps=fps
  var shadows: Variant=cfg.get_value("display","shadows",true)
@@ -645,8 +690,10 @@ func save_controls() -> bool:
  cfg.set_value("controls","toggle_sprint",control_toggle_sprint)
  cfg.set_value("controls","keys",control_keys)
  cfg.set_value("audio","master",master_volume)
+ cfg.set_value("audio","effects",effects_volume)
  cfg.set_value("display","fullscreen",display_fullscreen)
  cfg.set_value("display","window_size",display_window_size)
+ cfg.set_value("display","fit_default_window",fit_default_window)
  cfg.set_value("display","vsync",display_vsync)
  cfg.set_value("display","fps",display_fps)
  cfg.set_value("display","shadows",graphics_shadows)
@@ -736,7 +783,7 @@ func _ready() -> void:
  apply_language(ui_language)
  load_controls()
  apply_av_settings()
- apply_window_settings(display_fullscreen,display_window_size,display_window_size!=Vector2i.ZERO)
+ apply_window_settings(display_fullscreen,display_window_size,display_window_size!=Vector2i.ZERO or fit_default_window)
  install_bindings()
  get_viewport().size_changed.connect(apply_hud_layout)
  show_menu()

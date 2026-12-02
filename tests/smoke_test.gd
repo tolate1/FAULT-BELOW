@@ -174,9 +174,15 @@ func training_interact(scene: Node,body: Node3D,target_y: float) -> void:
  Input.action_release("interact")
  await physics_frame
 func display_settings_smoke(scene: Node) -> bool:
+ # Exercise preview/revert from a previously configured windowed profile.
+ scene.display_fullscreen=false
+ scene.apply_window_settings(false,Vector2i.ZERO,true)
+ if not check(scene.save_controls(),"Save prior windowed test preference"):
+  return false
+ await process_frame
  scene.show_av_settings()
  var resolution: OptionButton=scene.ui.find_child("DisplayResolution",true,false)
- var fullscreen: CheckButton=scene.ui.find_child("DisplayFullscreen",true,false)
+ var mode: OptionButton=scene.ui.find_child("DisplayMode",true,false)
  var apply: Button=scene.ui.find_child("ApplyDisplay",true,false)
  var keep: Button=scene.ui.find_child("KeepDisplayMode",true,false)
  var timer: Timer=scene.ui.find_child("DisplayPreviewTimer",true,false)
@@ -222,7 +228,8 @@ func display_settings_smoke(scene: Node) -> bool:
  scene.load_controls()
  if not check(scene.display_window_size==small and DisplayServer.window_get_size()==small,"Confirmed display resolution persists on reload"):
   return false
- fullscreen.button_pressed=true
+ mode.select(1)
+ mode.item_selected.emit(1)
  apply.pressed.emit()
  await process_frame
  # CI uses bare Xvfb, which has no window manager to honor fullscreen requests.
@@ -233,7 +240,8 @@ func display_settings_smoke(scene: Node) -> bool:
  scene.load_controls()
  if not check(scene.display_fullscreen and scene.display_window_size==small,"Confirmed fullscreen preserves the windowed resolution"):
   return false
- fullscreen.button_pressed=false
+ mode.select(0)
+ mode.item_selected.emit(0)
  resolution.select(0)
  apply.pressed.emit()
  keep.pressed.emit()

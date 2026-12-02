@@ -45,6 +45,8 @@ const RU={
  "Toggle crouch (off = hold)": "Приседание переключателем (выкл. — удержание)",
  "Toggle aiming (off = hold)": "Прицеливание переключателем (выкл. — удержание)",
  "Toggle sprint (off = hold)": "Бег переключателем (выкл. — удержание)",
+ "Windowed": "Оконный",
+ "Effects volume: %d%%": "Громкость эффектов: %d%%",
  "Fullscreen": "Полноэкранный режим",
  "Window size (windowed mode)": "Размер окна",
  "Automatic": "Автоматически",

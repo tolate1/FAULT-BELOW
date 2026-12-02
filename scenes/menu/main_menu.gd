@@ -3,6 +3,7 @@ extends Control
 const PrimaryButton = preload("res://scenes/menu/primary_button.gd")
 const DISPLAY_FONT = preload("res://assets/menu/fonts/Oswald.ttf")
 const BODY_FONT = preload("res://assets/menu/fonts/Roboto.ttf")
+const DESIGN_SIZE := Vector2(1920, 1080)
 const PAPER := Color("#c1bdb1")
 
 var title: Label
@@ -28,18 +29,22 @@ func setup(primary_caption: String, primary_action: Callable, description: Strin
  var primary_font := display.duplicate() as FontVariation
  primary_font.variation_transform = Transform2D(Vector2(1.23, 0), Vector2(0, 1), Vector2.ZERO)
  primary.add_theme_font_override("font", primary_font)
+ if primary.text == "НОВАЯ ЭКСПЕДИЦИЯ":
+  primary_font.variation_transform = Transform2D(Vector2(1.05, 0), Vector2(0, 1), Vector2.ZERO)
+  primary_font.spacing_glyph = 1
  primary.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
  primary.disabled = not can_start
  primary.pressed.connect(primary_action)
  add_child(primary)
  hint = make_label(description, BODY_FONT)
+ hint.visible = not description.is_empty()
  hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
  for item in nav:
   actions.append(make_action(item[0], item[1], item[2]))
  quit = make_action("MainQuit", quit_caption, quit_action)
  if not skip_caption.is_empty():
   skip = make_action("SkipTraining", skip_caption, skip_action)
-  skip.modulate = Color("#afaa9c")
+  skip.modulate = Color("#d5c9b5")
  notice = make_label(message, BODY_FONT)
  notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
  notice.modulate = Color("#f0b970")
@@ -109,19 +114,20 @@ func layout_menu() -> void:
  var h := size.y
  var x := w * 0.086
  var column := w * 0.278
- var scale_factor := minf(w / 1280.0, h / 720.0)
+ var scale_factor := 1.5 * minf(w / DESIGN_SIZE.x, h / DESIGN_SIZE.y)
  var action_height := h * 0.0533
  place(title, x - 3 * scale_factor, h * 0.224, column, h * 0.117, maxi(18, roundi(62 * scale_factor)))
  var primary_font := maxi(13, roundi(36 * scale_factor))
  var font: Font = primary.get_theme_font("font")
- while font.get_string_size(primary.text, HORIZONTAL_ALIGNMENT_LEFT, -1, primary_font).x > column - 41 * scale_factor and primary_font > 12:
+ while font.get_string_size(primary.text, HORIZONTAL_ALIGNMENT_LEFT, -1, primary_font).x > column - 65 * scale_factor and primary_font > 12:
   primary_font -= 1
  for state in ["normal", "hover", "pressed", "disabled"]:
   primary.get_theme_stylebox(state).content_margin_left = 23 * scale_factor
+  primary.get_theme_stylebox(state).content_margin_right = 39 * scale_factor
  place(primary, x, h * 0.365, column, h * 0.076, primary_font)
  place(hint, x, h * 0.446, column, h * 0.049, maxi(11, roundi(16 * scale_factor)))
  for i in range(actions.size()):
-  place(actions[i], x, h * 0.505 + i * action_height, column, action_height, maxi(12, roundi(21 * scale_factor)))
+  place(actions[i], x, h * (0.505 if hint.visible else 0.461) + i * action_height, column, action_height, maxi(12, roundi(21 * scale_factor)))
  var quit_size := maxi(12, roundi(20 * scale_factor))
  var quit_width := BODY_FONT.get_string_size(quit.text, HORIZONTAL_ALIGNMENT_LEFT, -1, quit_size).x + 25
  place(quit, x - 16, h * 0.833, quit_width, h * 0.048, quit_size)

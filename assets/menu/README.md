@@ -11,3 +11,5 @@ blender --background --factory-startup --python assets/menu/source/build_airlock
 Команда перезаписывает `source/airlock.blend` и `airlock.glb`. После ручных правок в Blender экспортируйте glTF Binary с камерами и применением модификаторов. Сохраните имена `MenuCamera` и `TerminalGlow`. Godot настраивает игровой свет и анимацию в `scenes/menu/airlock_background.tscn`.
 
 Oswald и Roboto поставляются с лицензиями SIL Open Font License в `fonts/`.
+
+Звуки вентиляции, труб, лампы и удара генерирует `python3 assets/menu/source/build_ambience.py`. Используется моно PCM без внешних семплов. Шина Effects передаёт сигнал на Master. Godot кэширует два вида существующей 3D-сцены и меняет яркость лампы переходом между ними. Пыль привязана к проекции кабельного лотка.

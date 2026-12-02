@@ -1,7 +1,7 @@
 name: Windows test build
 on:
   push:
-    branches: [codex/windows-a04-pickup-garage]
+    branches: [codex/windows-a04-pickup-garage, codex/airlock-menu-polish]
 permissions:
   contents: read
 jobs:
