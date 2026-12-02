@@ -1808,7 +1808,7 @@ func practice_fire() -> bool:
    projectile.global_position=player.camera.global_position
   else:
    var hit:=ray(80.0,spread)
-   if not hit.is_empty() and hit.collider in practice_targets:
+   if not hit.is_empty() and hit.collider is Enemy and hit.collider in practice_targets:
     var training_damage:=roundi(float(spec[1])*(Effects.damage(tutorial_run) if tutorial_active and tutorial_run!=null else 1.0))
     if hit.collider.hurt(training_damage):
      hit_shot=true
@@ -1848,9 +1848,9 @@ func tick_practice(delta: float) -> void:
   return
  var hit:=ray(2.5)
  if hit.is_empty(): return
- if tutorial_active and hit.collider in tutorial_pedestals:
+ if tutorial_active and hit.collider is Pedestal and hit.collider in tutorial_pedestals:
   var index:=tutorial_pedestals.find(hit.collider)
-  prompt.text=tutorial_key("interact")+": "+tutorial_shop.describe(index)
+  prompt.text=tutorial_key("interact")+": "+("LOCKED BLUEPRINT / Training research required" if index==1 and not tutorial_research_done else tutorial_shop.describe(index))
   if Input.is_action_just_pressed("interact") and not tutorial_purchase(index):
    status="Follow the current training step / offer unavailable"
   return
