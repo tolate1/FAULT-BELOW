@@ -274,6 +274,14 @@ func cashflow_matrix() -> void:
       var boss_cache_delta:=state.credits
       claim_cache_once(state,Loot.generate(state,sector_seed+3*9109,true),"%d:3:boss"%sector)
       income+=state.credits-boss_cache_delta
+      # One optional successful combat trial is included per sector in this controlled budget.
+      var trial_event:=WorldEvent.new("defense",state,sector_seed+7001)
+      trial_event.interact(state)
+      var trial_result:=trial_event.tick(state,0.01,true,true,-1,0,0)
+      check(trial_result.get("credits",0)==Economy.EVENT_DEFENSE_CREDITS,"Sector trial reward is real CR")
+      income+=int(trial_result.get("credits",0))
+      var after_trial:=state.credits
+      check(trial_event.tick(state,1.0,true,true,-1,0,0).is_empty() and state.credits==after_trial,"Sector trial reward cannot be repeated")
       var stats:=Stats.snapshot(class_id,state)
       var station:=Services.new(state,Choice.new(state,sector_seed),sector_seed+809)
       var ammo_cost:=station.cost("ammo")
