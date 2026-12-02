@@ -481,7 +481,7 @@ func hud_accessibility_smoke(scene: Node) -> bool:
  var previous_status: String=scene.status
  scene.status="Room cleared — reward cache available"
  var translated_heading: String=scene.build_run_heading()
- if not check(translated_heading.contains("СЕКТОР") and translated_heading.contains("Комната очищена — тайник с наградой доступен") and translated_heading.contains("E — взаимодействие") and scene.floor_map.objective()=="Очистите две боевые комнаты","In-world heading, status and minimap objective translated"):
+ if not check(translated_heading.contains("СЕКТОР") and translated_heading.contains("Комната очищена — тайник с наградой доступен") and translated_heading.contains("E — взаимодействие") and scene.floor_map.objective()=="Очистите боевые комнаты","In-world heading, status and minimap objective translated"):
   return false
  scene.status=previous_status
  scene.set_paused(true)

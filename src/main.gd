@@ -3827,7 +3827,7 @@ func _physics_process(delta: float) -> void:
   if weapon.jammed or weapon.clear_left>0:
    ability_hud.gun_name+=" / "+loc(weapon.state_name())
   elif weapon.reload_left>0:
-   ability_hud.gun_name+=" / RELOAD"
+   ability_hud.gun_name+=" / "+loc("RELOADING")
   ability_hud.queue_redraw()
   feedback_left=maxf(0,feedback_left-delta)
   feedback_label.visible=feedback_left>0
