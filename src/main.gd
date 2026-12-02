@@ -36,6 +36,7 @@ var electrical_zones: Array[ElectricalZone]=[]
 const RunConfig=preload("res://src/run_config.gd")
 var difficulty: String="standard"
 var briefing_from_hub: bool=false
+var last_world_checkpoint_saved: bool=false
 const Run = preload("res://src/run_state.gd")
 const Shop = preload("res://src/shop.gd")
 const Pedestal = preload("res://src/pedestal.gd")
@@ -704,7 +705,7 @@ func show_first_launch() -> void:
  button(panel,"Save and start guided training",func(): finish.call(true)).name="FirstTraining"
  button(panel,"Save and skip training",func(): finish.call(false)).name="FirstSkip"
  button(panel,"Continue without saving",show_menu)
-func show_menu() -> void:
+func show_menu(message: String="") -> void:
  clear_scene()
  in_run = false
  ended = false
@@ -723,12 +724,17 @@ func show_menu() -> void:
  if not can_save:
   info.text += "\n" + store.error
  panel.add_child(info)
+ if not message.is_empty():
+  dossier_line(panel,message,16,Color(0.94,0.65,0.43))
  if not profile.checkpoint.is_empty():
   var saved:=Label.new()
-  saved.text="Checkpoint: sector %d / %d | Seed %d\n%s"%[profile.checkpoint.sector,SECTORS,profile.checkpoint.seed,"Safe-room snapshot; resumes saved room and transactions." if profile.checkpoint.has("world") else "Resumes at sector entrance; later actions are lost."]
+  saved.text="Checkpoint: sector %d / %d | Seed %d\n%s"%[profile.checkpoint.sector,SECTORS,profile.checkpoint.seed,"Safe-room snapshot; resumes saved room and transactions." if profile.checkpoint.has("world") else "Resumes at sector entrance; later actions are lost."] if Checkpoint.valid(profile.checkpoint) else "Checkpoint invalid — cannot resume."
   panel.add_child(saved)
   if Checkpoint.valid(profile.checkpoint) and can_save:
    button(panel,"Continue expedition",resume_checkpoint)
+  var replace_button:=button(panel,"New expedition...",func(): show_briefing(false,true))
+  replace_button.name="ReplaceExpedition"
+  replace_button.disabled=not can_save
   var discard:=Button.new()
   discard.text="Discard checkpoint..."
   panel.add_child(discard)
@@ -885,8 +891,9 @@ func records_panel(title_text: String) -> VBoxContainer:
  panel.custom_minimum_size.x=width
  dossier_line(panel,title_text,28,Color(0.82,0.91,0.90))
  return panel
-func show_briefing(from_hub: bool=false) -> void:
+func show_briefing(from_hub: bool=false,replace_existing: bool=false) -> void:
  briefing_from_hub=from_hub
+ var replacing:=replace_existing and not profile.checkpoint.is_empty()
  var panel:=records_panel("EXPEDITION BRIEFING")
  dossier_line(panel,"Choose class, risk level and seed. Permanent research determines available loot.",17)
  var class_select:=OptionButton.new()
@@ -916,30 +923,44 @@ func show_briefing(from_hub: bool=false) -> void:
  seed_field.placeholder_text="Random seed (blank), or 0–4294967295"
  seed_field.max_length=10
  panel.add_child(seed_field)
- var notice:=dossier_line(panel,"Existing checkpoint must be discarded from the main menu." if not profile.checkpoint.is_empty() else (store.error if not can_save else ""),15,Color(0.94,0.65,0.43))
+ var notice:=dossier_line(panel,("Your saved expedition will be replaced only after a new checkpoint is successfully saved." if replacing else "Existing checkpoint must be discarded from the main menu.") if not profile.checkpoint.is_empty() else (store.error if not can_save else ""),15,Color(0.94,0.65,0.43))
+ var confirmation:=CheckButton.new()
+ confirmation.name="ConfirmReplacement"
+ confirmation.text="I understand that the previous expedition will be lost."
+ if replacing: panel.add_child(confirmation)
+ else: confirmation.free()
+
  var start:=Button.new()
  start.name="StartExpedition"
- start.text="Begin descent"
+ start.text="Replace checkpoint and begin" if replacing else "Begin descent"
  start.custom_minimum_size.y=44
  start.disabled=not can_save or not profile.checkpoint.is_empty()
  panel.add_child(start)
+ if replacing:
+  confirmation.toggled.connect(func(checked: bool): start.disabled=not checked or not can_save)
  start.pressed.connect(func():
   var parsed:=RunConfig.parse_seed(seed_field.text)
   if parsed==-2:
    notice.text="Invalid seed: enter a decimal number from 0 to 4294967295."
    return
   var id: String=available[class_select.selected]
-  if not start_configured(id,RunConfig.IDS[risk.selected],parsed):
+  if not start_configured(id,RunConfig.IDS[risk.selected],parsed,replacing and confirmation.button_pressed):
    notice.text="Cannot start: invalid configuration, existing checkpoint or save failure.")
  button(panel,"Back",func():
   if briefing_from_hub: build_world(false)
   else: show_menu())
-func start_configured(id: String,risk: String,seed_value: int) -> bool:
- if in_run or not can_save or not profile.checkpoint.is_empty() or not RunConfig.valid(risk) or not profile.class_available(id) or seed_value< -1 or seed_value>4294967295:
+func start_configured(id: String,risk: String,seed_value: int,replace_confirmed: bool=false) -> bool:
+ if in_run or not can_save or (not profile.checkpoint.is_empty() and not replace_confirmed) or not RunConfig.valid(risk) or not profile.class_available(id) or seed_value< -1 or seed_value>4294967295:
   return false
- if id!=profile.selected_class and not select_class(id):
-  return false
+ var old_class:=profile.selected_class
+ var old_checkpoint:=profile.checkpoint.duplicate(true)
+ profile.selected_class=id
  build_world(true,seed_value,false,{},risk)
+ if not in_run or not last_world_checkpoint_saved:
+  profile.selected_class=old_class
+  profile.checkpoint=old_checkpoint
+  show_menu("Unable to save new expedition. Previous progress retained.")
+  return false
  return true
 func open_menu_archive() -> void:
  archive_from_hub=false
@@ -1273,6 +1294,7 @@ func restore_sector_checkpoint(d: Dictionary) -> void:
 func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, restored: Dictionary={},requested_difficulty: String="standard",training: bool=false) -> void:
  if training and (run or continuing or not restored.is_empty()):
   return
+ last_world_checkpoint_saved=false
  var resuming:=run and not restored.is_empty()
  if not RunConfig.valid(requested_difficulty) or (resuming and (continuing or not Checkpoint.valid(restored))):
   return
@@ -1467,6 +1489,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   if resuming:
    status+=" | CHECKPOINT RESTORED"
   elif save_sector_checkpoint():
+   last_world_checkpoint_saved=true
    status+=" | CHECKPOINT SAVED"
   else:
    status+=" | CHECKPOINT SAVE FAILED"
