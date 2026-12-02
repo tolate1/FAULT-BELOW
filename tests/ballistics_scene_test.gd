@@ -43,8 +43,13 @@ func run_test() -> void:
  scene.can_save=false
  scene.profile.unlocked.assign(["p9","dmr","sniper","heavy_machinegun"])
  var checkpoint: Dictionary=scene.profile.checkpoint.duplicate(true)
+ scene.apply_language("ru")
  scene.open_practice()
  if not check(scene.practice_targets.size()==4,"Practice has a second target in the right lane"):
+  return
+ var localized_sign: bool=scene.world.get_children().any(
+  func(node: Node) -> bool: return node is Label3D and node.text.begins_with("ПРАВАЯ ДОРОЖКА"))
+ if not check(localized_sign,"The penetration lane sign follows the active locale"):
   return
  scene.player.position=Vector3(3,0.1,3)
  Input.action_press("aim")
@@ -57,6 +62,8 @@ func run_test() -> void:
   if not check(scene.practice_damage==entry[1] and scene.shots_hit==1,
    "Training damage for %s: expected %d, got %d"%[entry[0],entry[1],scene.practice_damage]):
    return
+ if not check(scene.heading.text.contains("Пробитие: 35%"),"Localized penetration value on the range HUD"):
+  return
  if not check(scene.profile.checkpoint==checkpoint and not scene.in_run and scene.run_state==null,
   "Range leaves expedition progression untouched"):
   return

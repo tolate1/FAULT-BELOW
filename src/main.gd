@@ -1988,7 +1988,7 @@ func open_practice() -> void:
  if in_run: return
  build_world(false,-1,false,{},"standard",true)
  add_practice_target(Vector3(3,0,-21))
- course_sign(Vector3(3,2.2,-17),"RIGHT LANE / LINE UP TWO TARGETS")
+ course_sign(Vector3(3,2.4,-4),loc("RIGHT LANE / LINE UP TWO TARGETS"))
 
 func build_practice_room() -> void:
  var concrete:=Color(0.32,0.39,0.40)
