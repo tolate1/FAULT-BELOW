@@ -36,7 +36,7 @@ const DATA={
  "adrenaline":["Adrenaline","+30% damage below 35% HP",75,1,5],
  "reserve":["Reserve","+1 grenade capacity and charge",80,2,3],
  "recycler":["Recycler","CR when declining a card group per copy",55,1,3],
- "purifier":["Purifier","+15 CR per removed curse",65,1,3],
+ "purifier":["Purifier","CR per removed curse per copy",65,1,3],
  "regeneration":["Regeneration","+1 HP per second outside combat after 5s",80,2,3],
  "epicenter":["Epicenter","Burning kills spread fire to 2 visible enemies",100,2,5],
  "scavenger":["Scavenger","+2 reserve ammunition per kill",50,0,10],
@@ -103,4 +103,5 @@ static func describe(id: String) -> String:
  var d: Array=DATA[id]
  var description: String=str(d[1])
  if id=="recycler": description="+%d CR when declining a card group per copy"%Economy.RECYCLER_DECLINE_CREDITS_PER_COPY
+ if id=="purifier": description="+%d CR per removed curse per copy"%Economy.PURIFIER_REWARD_PER_COPY
  return "%s [%s]\n%s" % [d[0],RARITIES[d[3]],description]
