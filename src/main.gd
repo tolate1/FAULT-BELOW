@@ -4571,6 +4571,7 @@ func _physics_process(delta: float) -> void:
   prompt.text+="\n"+card_choice.describe(-20-stage)
  elif stage <= -10 and is_instance_valid(trade_art):
   prompt.position.y=get_viewport().get_visible_rect().size.y*0.69
+  prompt.size.y=float(prompt.get_theme_font_size("font_size")*6)
   show_first_shop_offer(-10-stage)
  elif stage <= -10:
   var index: int=-10-stage
