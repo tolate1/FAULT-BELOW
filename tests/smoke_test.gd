@@ -2,6 +2,7 @@ extends SceneTree
 const Enemy=preload("res://src/enemy.gd")
 const Effects=preload("res://src/effects.gd")
 const Cache=preload("res://src/reward_cache.gd")
+const Economy=preload("res://src/economy_rules.gd")
 const CP=preload("res://src/checkpoint.gd")
 const Device=preload("res://src/combat_device.gd")
 const Grenade=preload("res://src/grenade.gd")
@@ -2337,10 +2338,10 @@ func run_test() -> void:
  var free_before: int=scene.run_state.credits
  var free_ammo_before: int=scene.weapon.reserve
  await training_interact(scene,supply,0.7)
- if not check(scene.supply_used and scene.run_state.credits==free_before and scene.weapon.reserve==free_ammo_before+36,"Free physical refill pays no CR and grants ammo once"):
+ if not check(scene.supply_used and scene.run_state.credits==free_before and scene.weapon.reserve==free_ammo_before+Economy.SUPPLY_CACHE_AMMO,"Free physical refill pays no CR and grants ammo once"):
   return
  await training_interact(scene,supply,0.7)
- if not check(scene.run_state.credits==free_before and scene.weapon.reserve==free_ammo_before+36,"Repeated physical refill cannot yield supplies or CR"):
+ if not check(scene.run_state.credits==free_before and scene.weapon.reserve==free_ammo_before+Economy.SUPPLY_CACHE_AMMO,"Repeated physical refill cannot yield supplies or CR"):
   return
  await go(scene,6,Vector3(3,0.1,1.8))
  for frame in range(12):
@@ -2464,7 +2465,7 @@ func run_test() -> void:
   foe.hurt(10000)
  await physics_frame
  await physics_frame
- if not check(defense_model.state=="success" and scene.run_state.credits==event_balance+100 and scene.remaining==6 and not scene.event_enemies.has(defense_id),"Defense clears without mandatory counter mutation"):
+ if not check(defense_model.state=="success" and scene.run_state.credits==event_balance+Economy.EVENT_DEFENSE_CREDITS and scene.remaining==6 and not scene.event_enemies.has(defense_id),"Defense clears without mandatory counter mutation"):
   return
  await go(scene,hunt_id,Vector3(3,0.1,-1.2))
  scene.player.pitch=-0.25
@@ -2482,6 +2483,7 @@ func run_test() -> void:
   return
  scene.build_world(true,8)
  var path_id: int=scene.world_events.keys()[0]
+ var path_balance: int=scene.run_state.credits
  await go(scene,path_id,Vector3(3,0.1,-1.2))
  scene.player.pitch=-0.25
  scene.player.camera.rotation.x=-0.25
@@ -2505,7 +2507,10 @@ func run_test() -> void:
    await physics_frame
   if not check(path_model.progress>=expected_pad_progress,"Ordered pad %d/%d: state=%s progress=%d marker=%d position=%s grounded=%s"%[expected_pad_progress,3,path_model.state,path_model.progress,marker_id,str(scene.player.position-scene.layout.center(path_id)),str(scene.player.is_on_floor())]):
    return
- if not check(path_model.state=="success" and scene.remaining==6,"Ordered pads actual collision-space positions"):
+ if not check(path_model.state=="success" and scene.remaining==6 and scene.run_state.credits==path_balance+Economy.EVENT_ANOMALY_PATH_CREDITS,"Ordered pads pay exact CR through the real scene path"):
+  return
+ var path_settled: int=scene.run_state.credits
+ if not check(path_model.interact(scene.run_state).is_empty() and scene.run_state.credits==path_settled,"Completed route cannot pay twice"):
   return
  # Real arena pattern test in each distinct sector, independent of the full-run fixtures.
  scene.build_world(true,42)
@@ -2874,7 +2879,7 @@ func run_test() -> void:
  await process_frame
  Input.action_release("interact")
  await physics_frame
- if not check(scene.exploration.claimed and scene.run_state.credits==vault_balance+70 and not scene.exploration.claim(),"Vault reward once"):
+ if not check(scene.exploration.claimed and scene.run_state.credits==vault_balance+Economy.EXPLORATION_VAULT_CREDITS and not scene.exploration.claim(),"Vault reward once"):
   return
  await go(scene,explore_id,Vector3(0,0.1,3))
  for frame in range(12): await physics_frame
@@ -2886,7 +2891,7 @@ func run_test() -> void:
  scene.show_menu()
  scene.profile=vault_profile
  scene.resume_checkpoint()
- if not check(scene.exploration.key_taken and scene.exploration.claimed and scene.vault_gate.position.y>4.0 and not scene.exploration.claim() and scene.run_state.credits==vault_balance+70,"Vault reload without duplicate loot"):
+ if not check(scene.exploration.key_taken and scene.exploration.claimed and scene.vault_gate.position.y>4.0 and not scene.exploration.claim() and scene.run_state.credits==vault_balance+Economy.EXPLORATION_VAULT_CREDITS,"Vault reload without duplicate loot"):
   return
  # Hidden alcove is physically sealed and independent of the key vault.
  # Rebuilt collision bodies need a physics synchronization before sweeping.
@@ -2931,7 +2936,7 @@ func run_test() -> void:
  await process_frame
  Input.action_release("interact")
  await physics_frame
- if not check(scene.exploration.secret_claimed and scene.run_state.credits==secret_before+45 and scene.weapon.reserve==secret_ammo_before+18 and not scene.exploration.claim_secret(),"Secret reward granted once"):
+ if not check(scene.exploration.secret_claimed and scene.run_state.credits==secret_before+Economy.EXPLORATION_SECRET_CREDITS and scene.weapon.reserve==secret_ammo_before+Economy.EXPLORATION_SECRET_AMMO and not scene.exploration.claim_secret(),"Secret reward granted once"):
   return
  await go(scene,explore_id,Vector3(0,0.1,3))
  for frame in range(12): await physics_frame
