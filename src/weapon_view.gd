@@ -2,6 +2,7 @@ extends Node3D
 var weapon_id: String=""
 var kick: float=0.0
 var flash_left: float=0.0
+var reduced_flashes: bool=false
 var flash: MeshInstance3D
 var reload_amount: float=0.0
 func block(size: Vector3,pos: Vector3,color: Color) -> MeshInstance3D:
@@ -36,14 +37,20 @@ func equip(id: String) -> void:
   block(Vector3(0.065,0.17,0.10),Vector3(0,-0.105,-length*0.55),Color(0.13,0.17,0.18))
  flash=block(Vector3(0.09,0.09,0.11),Vector3(0,0,-length-0.16),Color(1.0,0.75,0.22))
  flash.visible=false
+ flash_left=0.0
+func set_reduced_flashes(enabled: bool) -> void:
+ reduced_flashes=enabled
+ if enabled:
+  flash_left=0.0
+  if is_instance_valid(flash): flash.hide()
 func shot(strength: float) -> void:
  kick=minf(0.09,kick+strength)
- flash_left=0.045
+ flash_left=0.0 if reduced_flashes else 0.045
 func update(delta: float,aim: bool,reloading: bool) -> void:
  kick=move_toward(kick,0,delta*0.32)
  flash_left=maxf(0,flash_left-delta)
  if is_instance_valid(flash):
-  flash.visible=flash_left>0
+  flash.visible=not reduced_flashes and flash_left>0
  reload_amount=move_toward(reload_amount,1.0 if reloading else 0.0,delta*5.0)
  var desired:=Vector3(0.0,-0.068,-0.38) if aim else Vector3(0.23,-0.21,-0.38)
  desired.y-=reload_amount*0.24

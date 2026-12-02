@@ -64,6 +64,7 @@ const Device=preload("res://src/combat_device.gd")
 const Devices=preload("res://src/device_catalog.gd")
 const Grenade=preload("res://src/grenade.gd")
 const AbilityHud=preload("res://src/ability_hud.gd")
+const HitReticle=preload("res://src/hit_reticle.gd")
 const WeaponView=preload("res://src/weapon_view.gd")
 const Navigation=preload("res://src/room_navigation.gd")
 const Encounters=preload("res://src/encounters.gd")
@@ -273,6 +274,8 @@ var graphics_shadows: bool=true
 var graphics_fog: bool=true
 var graphics_brightness: float=1.0
 var reduced_motion: bool=false
+var hud_scale: float=1.0
+var reduced_flashes: bool=false
 const FPS_OPTIONS=[0,30,60,120,144,240]
 const WINDOW_SIZE_OPTIONS=[
  Vector2i.ZERO, Vector2i(960,540), Vector2i(1024,768), Vector2i(1280,720),
@@ -434,7 +437,44 @@ func preview_window_settings(fullscreen: bool, window_size: Vector2i) -> Callabl
   if previous_mode==DisplayServer.WINDOW_MODE_WINDOWED:
    DisplayServer.window_set_size(previous_size)
    DisplayServer.window_set_position(previous_position)
+func apply_hud_layout() -> void:
+ if not is_instance_valid(crosshair):
+  return
+ var viewport_size:=get_viewport().get_visible_rect().size
+ var factor:=AbilityHud.effective_scale(hud_scale,viewport_size)
+ crosshair.size=Vector2.ONE*40.0*factor
+ crosshair.position=(viewport_size-crosshair.size)*0.5
+ crosshair.queue_redraw()
+ if is_instance_valid(ability_hud):
+  ability_hud.hud_scale=hud_scale
+  ability_hud.queue_redraw()
+ var heading_right:=viewport_size.x-24.0*factor
+ if is_instance_valid(floor_map):
+  var map_size:=Vector2(300,368) if floor_map.expanded else Vector2(176,212)
+  # Keep even the expanded map above the bottom HUD.
+  var map_factor:=minf(factor,(viewport_size.y-128.0*factor)/map_size.y)
+  floor_map.size=map_size
+  floor_map.scale=Vector2.ONE*map_factor
+  floor_map.position=Vector2(viewport_size.x-16.0*factor-map_size.x*map_factor,16.0*factor)
+  heading_right=floor_map.position.x-16.0*factor
+  floor_map.queue_redraw()
+ if is_instance_valid(heading):
+  heading.add_theme_font_size_override("font_size",maxi(10,roundi(16*factor)))
+  heading.position=Vector2.ONE*24.0*factor
+  heading.size=Vector2(maxf(1.0,heading_right-heading.position.x),0)
+ if is_instance_valid(prompt):
+  prompt.add_theme_font_size_override("font_size",maxi(10,roundi(17*factor)))
+  prompt.size=Vector2(minf(640.0*factor,viewport_size.x-48.0*factor),0)
+  prompt.position=Vector2((viewport_size.x-prompt.size.x)*0.5,viewport_size.y*0.55)
+ if is_instance_valid(feedback_label):
+  feedback_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+  feedback_label.add_theme_font_size_override("font_size",maxi(10,roundi(20*factor)))
+  feedback_label.size=Vector2(minf(320.0*factor,viewport_size.x-48.0*factor),0)
+  feedback_label.position=Vector2((viewport_size.x-feedback_label.size.x)*0.5,viewport_size.y*0.18)
 func apply_graphics_settings() -> void:
+ apply_hud_layout()
+ if is_instance_valid(weapon_view): weapon_view.set_reduced_flashes(reduced_flashes)
+ if is_instance_valid(crosshair): crosshair.set_feedback(hit_timer>0.0,reduced_flashes)
  if not is_instance_valid(world):
   return
  for node in world.get_children():
@@ -492,6 +532,20 @@ func show_graphics_settings() -> void:
  motion.text="Reduce camera and weapon recoil motion"
  motion.button_pressed=reduced_motion
  panel.add_child(motion)
+ var scale_label:=dossier_line(panel,loc("HUD scale: %d%%")%roundi(hud_scale*100),16)
+ var hud_slider:=HSlider.new()
+ hud_slider.name="HudScale"
+ hud_slider.min_value=75
+ hud_slider.max_value=150
+ hud_slider.step=5
+ hud_slider.value=hud_scale*100
+ panel.add_child(hud_slider)
+ hud_slider.value_changed.connect(func(value: float): scale_label.text=loc("HUD scale: %d%%")%roundi(value))
+ var flashes:=CheckButton.new()
+ flashes.name="ReducedFlashes"
+ flashes.text="Reduce muzzle and hit-marker flashes"
+ flashes.button_pressed=reduced_flashes
+ panel.add_child(flashes)
  var feedback:=Label.new()
  panel.add_child(feedback)
  button(panel,"Restore defaults",func():
@@ -499,13 +553,17 @@ func show_graphics_settings() -> void:
   fog.set_pressed_no_signal(true)
   preset.select(1)
   brightness.value=100
-  motion.button_pressed=false)
+  motion.button_pressed=false
+  hud_slider.value=100
+  flashes.button_pressed=false)
  var apply:=button(panel,"Apply and save",func():
-  var previous: Array=[graphics_shadows,graphics_fog,reduced_motion,graphics_brightness]
+  var previous: Array=[graphics_shadows,graphics_fog,reduced_motion,graphics_brightness,hud_scale,reduced_flashes]
   graphics_shadows=shadows.button_pressed
   graphics_fog=fog.button_pressed
   graphics_brightness=brightness.value/100.0
   reduced_motion=motion.button_pressed
+  hud_scale=hud_slider.value/100.0
+  reduced_flashes=flashes.button_pressed
   if save_controls():
    apply_graphics_settings()
    feedback.text="Settings saved."
@@ -514,6 +572,10 @@ func show_graphics_settings() -> void:
    graphics_fog=previous[1]
    reduced_motion=previous[2]
    graphics_brightness=previous[3]
+   hud_scale=previous[4]
+   reduced_flashes=previous[5]
+   hud_slider.value=hud_scale*100
+   flashes.set_pressed_no_signal(reduced_flashes)
    feedback.text="Save failed; previous settings retained.")
  apply.name="ApplyGraphics"
  button(panel,"Back",show_controls)
@@ -556,6 +618,10 @@ func load_controls() -> void:
  var shadows: Variant=cfg.get_value("display","shadows",true)
  var fog: Variant=cfg.get_value("display","fog",true)
  var motion: Variant=cfg.get_value("accessibility","reduced_motion",false)
+ var scale_value: Variant=cfg.get_value("accessibility","hud_scale",1.0)
+ hud_scale=clampf(float(scale_value),0.75,1.5) if (scale_value is int or scale_value is float) and is_finite(float(scale_value)) else 1.0
+ var flash_value: Variant=cfg.get_value("accessibility","reduced_flashes",false)
+ reduced_flashes=flash_value if flash_value is bool else false
  var brightness: Variant=cfg.get_value("display","ambient_brightness",1.0)
  if (brightness is float or brightness is int) and is_finite(float(brightness)):
   graphics_brightness=clampf(float(brightness),0.65,1.5)
@@ -579,6 +645,8 @@ func save_controls() -> bool:
  cfg.set_value("display","shadows",graphics_shadows)
  cfg.set_value("display","fog",graphics_fog)
  cfg.set_value("accessibility","reduced_motion",reduced_motion)
+ cfg.set_value("accessibility","hud_scale",hud_scale)
+ cfg.set_value("accessibility","reduced_flashes",reduced_flashes)
  cfg.set_value("display","ambient_brightness",graphics_brightness)
  cfg.set_value("onboarding","complete",first_launch_complete)
  cfg.set_value("interface","language",ui_language)
@@ -602,7 +670,7 @@ var player: Player
 var ui: CanvasLayer
 var prompt: Label
 var heading: Label
-var crosshair: Label
+var crosshair: HitReticle
 var stations: Array[Node3D] = []
 var status: String = ""
 var in_run: bool = false
@@ -655,6 +723,7 @@ func _ready() -> void:
  apply_av_settings()
  apply_window_settings(display_fullscreen,display_window_size,display_window_size!=Vector2i.ZERO)
  install_bindings()
+ get_viewport().size_changed.connect(apply_hud_layout)
  if first_launch_complete:
   show_menu()
  else:
@@ -927,7 +996,7 @@ func show_menu(message: String="") -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="0.5e / GRAYBOX"
+ version.text="0.5f / GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  var info := Label.new()
@@ -1748,9 +1817,12 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   station(Vector3(0,0.7,-3.6),"Field archive",107)
   station(Vector3(0,0.7,5.5),"Training range",108)
   class_index=Classes.IDS.find(profile.selected_class)
- var panel := make_ui()
+ make_ui()
  heading = Label.new()
- panel.add_child(heading)
+ heading.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ heading.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ heading.add_theme_constant_override("outline_size",4)
+ ui.add_child(heading)
  prompt = Label.new()
  prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  prompt.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -1759,19 +1831,13 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
  prompt.add_theme_color_override("font_outline_color",Color(0.035,0.055,0.06))
  prompt.mouse_filter=Control.MOUSE_FILTER_IGNORE
  ui.add_child(prompt)
- crosshair = Label.new()
- crosshair.text = "+"
- crosshair.add_theme_font_size_override("font_size",24)
- crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
- crosshair.size = Vector2(24,32)
- crosshair.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
- crosshair.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+ crosshair=HitReticle.new()
  ui.add_child(crosshair)
- crosshair.position = get_viewport().get_visible_rect().size/2.0-crosshair.size/2.0
  if run:
   weapon_view=WeaponView.new()
   player.camera.add_child(weapon_view)
   weapon_view.equip(weapon.id)
+  weapon_view.set_reduced_flashes(reduced_flashes)
   weapon_view.scale=Vector3.ONE*0.8
   weapon_view.position=Vector3(0.23,-0.21,-0.38)
   ability_hud=AbilityHud.new()
@@ -1792,13 +1858,15 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   floor_map.player_position=player.position
   floor_map.player_yaw=player.rotation.y
   ui.add_child(floor_map)
-  floor_map.position=Vector2(get_viewport().get_visible_rect().size.x-190,16)
+  floor_map.position=Vector2.ZERO
  if practice_mode:
   weapon_view=WeaponView.new()
   player.camera.add_child(weapon_view)
   weapon_view.equip(weapon.id)
+  weapon_view.set_reduced_flashes(reduced_flashes)
   weapon_view.scale=Vector3.ONE*0.8
   weapon_view.position=Vector3(0.23,-0.21,-0.38)
+ apply_hud_layout()
  Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 func open_tutorial() -> void:
  if in_run: return
@@ -2110,8 +2178,7 @@ func tick_practice(delta: float) -> void:
   heading.text+=loc("\nGUIDED TRAINING %d/%d — %s")%[tutorial_step,TUTORIAL_TOTAL,tutorial_hint()]
   if tutorial_run!=null: heading.text+=loc("\nTraining credits: %d / Cards: %d")%[tutorial_run.credits,tutorial_run.cards.size()]
  prompt.text=""
- prompt.position=Vector2(get_viewport().get_visible_rect().size.x*0.5-240,get_viewport().get_visible_rect().size.y*0.55)
- prompt.size.x=480
+ prompt.size.y=0
  if is_instance_valid(player.ladder):
   prompt.text=loc("%s / %s climb | %s / %s detach")%[tutorial_key("forward"),tutorial_key("back"),tutorial_key("interact"),tutorial_key("jump")]
   return
@@ -3624,9 +3691,8 @@ func _physics_process(delta: float) -> void:
  confirmation_left=maxf(0.0,confirmation_left-delta)
  if confirmation_left<=0:
   clear_confirmation()
- crosshair.position = get_viewport().get_visible_rect().size/2.0-crosshair.size/2.0
  hit_timer = maxf(0.0,hit_timer-delta)
- crosshair.modulate = Color(1,0.5,0.3) if hit_timer > 0.0 else Color.WHITE
+ crosshair.set_feedback(hit_timer>0.0,reduced_flashes)
  if practice_mode:
   tick_practice(delta)
   return
@@ -3643,11 +3709,11 @@ func _physics_process(delta: float) -> void:
   update_regeneration(delta)
   if Input.is_action_just_pressed("map"):
    floor_map.expanded=not floor_map.expanded
+   apply_hud_layout()
   floor_map.current=current_room
   floor_map.player_position=player.global_position
   floor_map.player_yaw=player.rotation.y
   floor_map.visible=Effects.count(run_state,"oblivion")==0
-  floor_map.position=Vector2(get_viewport().get_visible_rect().size.x-(314 if floor_map.expanded else 190),16)
   floor_map.queue_redraw()
   advance_wheel(delta)
   if ability.tick(delta):
@@ -3738,8 +3804,7 @@ func _physics_process(delta: float) -> void:
   ability_hud.queue_redraw()
   feedback_left=maxf(0,feedback_left-delta)
   feedback_label.visible=feedback_left>0
-  feedback_label.position=Vector2(get_viewport().get_visible_rect().size.x*0.5-160,get_viewport().get_visible_rect().size.y*0.18)
-  feedback_label.size.x=320
+  feedback_label.size.y=0
  else:
   heading.text = "HUB | XP %d | Blueprints %d | Cards %d/%d | Class: %s" % [profile.xp,profile.unlocked.size(),profile.card_pool().size(),Catalog.DATA.size(),Classes.spec(profile.selected_class)[0]]
  if in_run:
@@ -3750,8 +3815,7 @@ func _physics_process(delta: float) -> void:
   heading.text+="\nWASD / mouse / T browse / E select\nWeapons: north / Card workshops: south\nEconomy: west / Locations: east"
  heading.text+="\n"+status
  prompt.text=""
- prompt.position=Vector2(get_viewport().get_visible_rect().size.x*0.5-240,get_viewport().get_visible_rect().size.y*0.55)
- prompt.size.x=480
+ prompt.size.y=0
  if is_instance_valid(player.ladder):
   prompt.text=loc("%s / %s climb | %s / %s detach")%[tutorial_key("forward"),tutorial_key("back"),tutorial_key("interact"),tutorial_key("jump")]
   clear_confirmation()

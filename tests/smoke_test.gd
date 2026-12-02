@@ -472,6 +472,161 @@ func settings_smoke(scene: Node) -> bool:
  await process_frame
  print("Settings smoke: onboarding, language preview/persistence/fallback/rollback, safe/balanced/custom graphics presets, disk roundtrip, migration, mouse remap, toggle controls, pause preservation")
  return true
+func hud_accessibility_smoke(scene: Node) -> bool:
+ # Test real expedition pause UI without touching its checkpoint file.
+ var saved: Dictionary=scene.profile.checkpoint.duplicate(true)
+ var profile_bytes:=FileAccess.get_file_as_string(scene.store.path)
+ var retained_world: Node3D=scene.world
+ var retained_player: Node3D=scene.player
+ var baseline: Array[Rect2]=scene.ability_hud.panel_rects(root.get_visible_rect().size)
+ scene.set_paused(true)
+ scene.show_graphics_settings()
+ var slider: HSlider=scene.ui.find_child("HudScale",true,false)
+ var flashes: CheckButton=scene.ui.find_child("ReducedFlashes",true,false)
+ var apply: Button=scene.ui.find_child("ApplyGraphics",true,false)
+ if not check(is_instance_valid(slider) and is_instance_valid(flashes) and is_instance_valid(apply),"HUD accessibility controls in expedition pause"):
+  return false
+ var config_path: String=scene.settings_path
+ var config_bytes:=FileAccess.get_file_as_string(config_path)
+ scene.settings_path="user://missing-hud-settings-directory/controls.cfg"
+ slider.value=150
+ flashes.button_pressed=true
+ apply.pressed.emit()
+ if not check(scene.hud_scale==1.0 and not scene.reduced_flashes and scene.ability_hud.hud_scale==1.0 and not scene.weapon_view.reduced_flashes and slider.value==100 and not flashes.button_pressed and FileAccess.get_file_as_string(config_path)==config_bytes,"Failed HUD settings write rolls back runtime and controls"):
+  return false
+ scene.settings_path=config_path
+ slider.value=150
+ flashes.button_pressed=true
+ apply.pressed.emit()
+ if not check(scene.hud_scale==1.5 and scene.reduced_flashes and scene.ability_hud.hud_scale==1.5 and scene.weapon_view.reduced_flashes and scene.world==retained_world and scene.player==retained_player and scene.profile.checkpoint==saved and FileAccess.get_file_as_string(scene.store.path)==profile_bytes,"HUD and flash preferences apply without altering the live expedition or save"):
+  return false
+ var scaled: Array[Rect2]=scene.ability_hud.panel_rects(root.get_visible_rect().size)
+ if not check(scaled[0].size.x>baseline[0].size.x and scene.heading.get_theme_font_size("font_size")>16,"HUD size actually increases"):
+  return false
+ scene.settings_back()
+ scene.set_paused(false)
+ var previous_mode:=root.content_scale_mode
+ var previous_size:=root.size
+ root.content_scale_mode=Window.CONTENT_SCALE_MODE_DISABLED
+ for resolution in [Vector2i(1280,720),Vector2i(2560,1080)]:
+  root.size=resolution
+  await process_frame
+  await process_frame
+  var view_size:=root.get_visible_rect().size
+  if not check(view_size==Vector2(resolution),"Actual viewport size "+str(resolution)+" got "+str(view_size)):
+   return false
+  scene.apply_hud_layout()
+  var bounds:=Rect2(Vector2.ZERO,view_size)
+  var panels: Array[Rect2]=scene.ability_hud.panel_rects(view_size)
+  for i in range(panels.size()):
+   if not check(bounds.encloses(panels[i]) and panels[i].size.y>=80.0,"HUD panel in readable viewport bounds"):
+    return false
+   for j in range(i+1,panels.size()):
+    if not check(not panels[i].intersects(panels[j]),"HUD panels do not overlap"):
+     return false
+  for expanded in [false,true]:
+   scene.floor_map.expanded=expanded
+   scene.apply_hud_layout()
+   await process_frame
+   var map_rect:=Rect2(scene.floor_map.position,scene.floor_map.size*scene.floor_map.scale)
+   if not check(bounds.encloses(map_rect) and not map_rect.intersects(panels[2]) and bounds.encloses(scene.heading.get_rect()) and not scene.heading.get_rect().intersects(map_rect),"Heading and compact/expanded minimap stay inside bounds"):
+    return false
+  scene.floor_map.expanded=false
+  scene.apply_hud_layout()
+  var center: Vector2=scene.crosshair.position+scene.crosshair.size*0.5
+  scene.hit_timer=0.0
+  await physics_frame
+  await process_frame
+  var normal: PackedVector2Array=scene.crosshair.marker_segments(scene.crosshair.hit_active)
+  var normal_color: Color=scene.crosshair.marker_color()
+  scene.hit_timer=0.15
+  await physics_frame
+  await process_frame
+  var marked: PackedVector2Array=scene.crosshair.marker_segments(scene.crosshair.hit_active)
+  if not check(normal.size()==8 and marked.size()==16 and normal_color==scene.crosshair.marker_color() and center==view_size*0.5 and scene.crosshair.position+scene.crosshair.size*0.5==center,"Hit mark adds shape at fixed center with identical color"):
+   return false
+  for i in range(8,marked.size(),2):
+   var direction: Vector2=marked[i+1]-marked[i]
+   if not check(absf(direction.x)>0 and absf(direction.y)>0,"Hit-specific segments are diagonal"):
+    return false
+  await capture("55-hud-accessible-%dx%d"%[resolution.x,resolution.y])
+ root.content_scale_mode=previous_mode
+ root.size=previous_size
+ await process_frame
+ scene.hit_timer=0.0
+ scene.show_menu()
+ # Create a genuinely new main scene from disk, not just an in-memory reload.
+ var restarted: Node=load("res://main.tscn").instantiate()
+ restarted.settings_path=config_path
+ restarted.store.path=scene.store.path
+ root.add_child(restarted)
+ await process_frame
+ if not check(restarted.first_launch_complete and restarted.hud_scale==1.5 and restarted.reduced_flashes and restarted.profile.checkpoint==saved,"Fresh main instance loads HUD preferences and existing checkpoint"):
+  return false
+ restarted.resume_checkpoint()
+ await physics_frame
+ await process_frame
+ if not check(restarted.in_run and restarted.run_seed==saved.seed and restarted.ability_hud.hud_scale==1.5 and restarted.weapon_view.reduced_flashes,"Restored expedition uses persisted HUD preferences"):
+  return false
+ restarted.show_menu()
+ restarted.open_practice()
+ await physics_frame
+ await physics_frame
+ # Fire the same real training shot with both visual modes. Only flash visibility
+ # changes; weapon damage, magazine, hit count and recoil stay identical.
+ var results: Array=[]
+ for quiet in [false,true]:
+  restarted.reduced_flashes=quiet
+  restarted.apply_graphics_settings()
+  if not check(restarted.practice_reset("p9"),"Reset isolated training weapon"):
+   return false
+  restarted.weapon_view.kick=0.0
+  restarted.player.pitch=-0.08
+  restarted.player.recoil_offset=0.0
+  restarted.player.camera.rotation.x=-0.08
+  await physics_frame
+  if not check(restarted.practice_fire(),"Actual practice shot for flash comparison"):
+   return false
+  restarted.weapon_view.update(0.0,false,false)
+  if not check(restarted.weapon_view.flash.visible==not quiet,"Muzzle flash visibility follows accessibility mode"):
+   return false
+  results.append([restarted.weapon.magazine,restarted.weapon.reserve,restarted.shots_hit,restarted.practice_damage,restarted.player.recoil_offset,restarted.weapon_view.kick])
+ if not check(results[0]==results[1] and results[0][2]==1 and results[0][3]>0,"Reduced flashes leave ammo, damage, hit count and recoil unchanged"):
+  return false
+ restarted.show_menu()
+ # Legacy settings with missing or malformed fields load defaults; the profile
+ # format is unchanged and still byte-identical to the pre-settings file.
+ var cfg:=ConfigFile.new()
+ if not check(cfg.load(config_path)==OK,"Load accessibility config fixture"):
+  return false
+ cfg.erase_section_key("accessibility","hud_scale")
+ cfg.erase_section_key("accessibility","reduced_flashes")
+ if not check(cfg.save(config_path)==OK,"Write old accessibility config fixture"):
+  return false
+ restarted.load_controls()
+ if not check(restarted.hud_scale==1.0 and not restarted.reduced_flashes and restarted.first_launch_complete,"Legacy HUD settings default without reopening onboarding"):
+  return false
+ cfg.set_value("accessibility","hud_scale","bad")
+ cfg.set_value("accessibility","reduced_flashes",17)
+ if not check(cfg.save(config_path)==OK,"Write malformed accessibility fixture"):
+  return false
+ restarted.load_controls()
+ if not check(restarted.hud_scale==1.0 and not restarted.reduced_flashes and restarted.profile.checkpoint==saved and FileAccess.get_file_as_string(scene.store.path)==profile_bytes,"Invalid HUD fields fall back and old save remains intact"):
+  return false
+ if not check(restarted.save_controls(),"Restore valid HUD settings after fixture"):
+  return false
+ root.remove_child(restarted)
+ restarted.queue_free()
+ scene.load_controls()
+ scene.install_bindings()
+ scene.resume_checkpoint()
+ await physics_frame
+ await process_frame
+ if not check(scene.in_run and scene.hud_scale==1.0 and not scene.reduced_flashes and scene.profile.checkpoint==saved,"Original test flow resumes existing save with defaults"):
+  return false
+ print("HUD accessibility: pause apply/rollback, fresh restart, 1280x720 and 2560x1080 bounds, monochrome hit geometry, identical shot results, legacy config/checkpoint")
+ return true
+
 func run_test() -> void:
  var scene = load("res://main.tscn").instantiate()
  scene.settings_path="user://controls_smoke.cfg"
@@ -510,6 +665,8 @@ func run_test() -> void:
  await physics_frame
  await process_frame
  if not check(scene.remaining==6 and scene.visited.size()==1,"Floor startup"):
+  return
+ if not await hud_accessibility_smoke(scene):
   return
  if not corridor_checks(scene,false):
   return

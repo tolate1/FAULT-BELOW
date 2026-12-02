@@ -191,7 +191,9 @@ const RU={
  "EQUIPPING": "ЭКИПИРОВКА",
  "EMPTY": "ПУСТО",
  "RECOVERY": "ВОССТАНОВЛЕНИЕ",
- "Already assigned to %s. Choose another.": "Уже назначено на «%s». Выберите другую клавишу."
+ "Already assigned to %s. Choose another.": "Уже назначено на «%s». Выберите другую клавишу.",
+ "HUD scale: %d%%": "Масштаб HUD: %d%%",
+ "Reduce muzzle and hit-marker flashes": "Уменьшить вспышки оружия и отметки попадания"
 }
 static func normalize(value: Variant) -> String:
  return value if value is String and value in IDS else "en"
