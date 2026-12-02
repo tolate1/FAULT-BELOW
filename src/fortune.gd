@@ -38,6 +38,10 @@ func center_angle(index: int) -> float:
  return TAU*(prior+weights[index]*0.5)/total_weight()
 func cost() -> int:
  return Effects.price(state,Economy.fortune_base_cost(spins))
+static func outcome_name(index: int) -> String:
+ if index==2: return "%d CR"%Economy.FORTUNE_SMALL_CREDITS
+ if index==5: return "%d CR"%Economy.FORTUNE_JACKPOT_CREDITS
+ return NAMES[index] if index>=0 and index<NAMES.size() else ""
 func start() -> bool:
  if pending>=0 or spins>=MAX_SPINS or state.credits<cost():
   return false
@@ -76,7 +80,7 @@ func tick(delta: float) -> Dictionary:
  pending=-1
  pending_id=""
  var heal := 0
- last=NAMES[result]
+ last=outcome_name(result)
  match result:
   0,7:
    if state.grant_card(id):
