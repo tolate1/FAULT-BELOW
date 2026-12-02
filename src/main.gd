@@ -687,6 +687,9 @@ var tutorial_research_done: bool=false
 var tutorial_gates: Array[StaticBody3D]=[]
 var tutorial_airlock: StaticBody3D
 var tutorial_airlock_open: bool=false
+const SupplyRoomArt=preload("res://scenes/tutorial/supply_room_art.tscn")
+const SupplyGate=preload("res://assets/tutorial/supply/models/PressureGate.glb")
+const SupplyTerminal=preload("res://assets/tutorial/supply/models/RefillTerminal.glb")
 const TUTORIAL_AIRLOCK:=Vector3(COURSE_X,1.5,-58.0)
 const TUTORIAL_TOTAL:=10
 var practice_ids: Array[String]=[]
@@ -1899,8 +1902,23 @@ func build_tutorial_route() -> void:
  add_practice_target(Vector3(COURSE_X+1.5,0,-31))
  practice_targets[0].label.hide()
  station(Vector3(COURSE_X+1.7,0.7,-39),"",111)
+ dress_tutorial_supply_room(stations.back(),tutorial_gates[2])
  build_tutorial_shop()
  station(Vector3(COURSE_X,0.7,-64),"",109)
+func dress_tutorial_supply_room(terminal: StaticBody3D,gate: StaticBody3D) -> void:
+ var room:=SupplyRoomArt.instantiate() as Node3D
+ world.add_child(room)
+ room.position=Vector3(COURSE_X,0,-40)
+ var gate_art:=SupplyGate.instantiate() as Node3D
+ world.add_child(gate_art)
+ gate_art.position=gate.position
+ # Only the leaf follows the existing moving physics body.
+ var leaf: Node3D=gate_art.get_node("Leaf")
+ leaf.reparent(gate,false)
+ (gate.get_child(0) as MeshInstance3D).hide()
+ (terminal.get_child(0) as MeshInstance3D).hide()
+ terminal.add_child(SupplyTerminal.instantiate())
+
 func tutorial_key(action: String) -> String:
  return binding_label(int(control_keys.get(action,DEFAULT_KEYS.get(action,KEY_NONE))))
 func tutorial_hint() -> String:

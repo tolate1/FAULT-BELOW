@@ -1,0 +1,109 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/tutorial/supply/models/WallPanel.glb" id="1_wall"]
+[ext_resource type="PackedScene" path="res://assets/tutorial/supply/models/ServiceCrate.glb" id="2_crate"]
+[ext_resource type="PackedScene" path="res://assets/tutorial/supply/models/CeilingFixture.glb" id="3_fixture"]
+
+[sub_resource type="BoxShape3D" id="Box_partition"]
+size = Vector3(2.43, 3.54, 0.21)
+
+[sub_resource type="BoxShape3D" id="Box_crate"]
+size = Vector3(0.86, 0.45, 0.63)
+
+[sub_resource type="StandardMaterial3D" id="Material_walkway"]
+albedo_color = Color(0.15, 0.18, 0.17, 1)
+roughness = 0.92
+
+[sub_resource type="BoxShape3D" id="Box_lining"]
+size = Vector3(0.18, 3.54, 9.7)
+
+[sub_resource type="BoxMesh" id="Box_walkway"]
+material = SubResource("Material_walkway")
+size = Vector3(2.15, 0.012, 9.55)
+
+[node name="SupplyRoomArt" type="Node3D"]
+
+[node name="WallLining" type="StaticBody3D" parent="."]
+
+[node name="Left" type="CollisionShape3D" parent="WallLining"]
+position = Vector3(-3.17, 1.77, 0)
+shape = SubResource("Box_lining")
+
+[node name="Right" type="CollisionShape3D" parent="WallLining"]
+position = Vector3(3.17, 1.77, 0)
+shape = SubResource("Box_lining")
+
+[node name="LeftPanel1" parent="." instance=ExtResource("1_wall")]
+position = Vector3(-3.24, 0, 3.67)
+rotation = Vector3(0, 1.5707963, 0)
+
+[node name="LeftPanel2" parent="." instance=ExtResource("1_wall")]
+position = Vector3(-3.24, 0, 1.22)
+rotation = Vector3(0, 1.5707963, 0)
+
+[node name="LeftPanel3" parent="." instance=ExtResource("1_wall")]
+position = Vector3(-3.24, 0, -1.23)
+rotation = Vector3(0, 1.5707963, 0)
+
+[node name="LeftPanel4" parent="." instance=ExtResource("1_wall")]
+position = Vector3(-3.24, 0, -3.68)
+rotation = Vector3(0, 1.5707963, 0)
+
+[node name="RightPanel1" parent="." instance=ExtResource("1_wall")]
+position = Vector3(3.24, 0, 3.67)
+rotation = Vector3(0, -1.5707963, 0)
+
+[node name="RightPanel2" parent="." instance=ExtResource("1_wall")]
+position = Vector3(3.24, 0, 1.22)
+rotation = Vector3(0, -1.5707963, 0)
+
+[node name="RightPanel3" parent="." instance=ExtResource("1_wall")]
+position = Vector3(3.24, 0, -1.23)
+rotation = Vector3(0, -1.5707963, 0)
+
+[node name="RightPanel4" parent="." instance=ExtResource("1_wall")]
+position = Vector3(3.24, 0, -3.68)
+rotation = Vector3(0, -1.5707963, 0)
+
+[node name="TerminalPartition" type="StaticBody3D" parent="."]
+position = Vector3(2.39, 0, 0.59)
+
+[node name="Panel" parent="TerminalPartition" instance=ExtResource("1_wall")]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="TerminalPartition"]
+position = Vector3(0, 1.77, 0.02)
+shape = SubResource("Box_partition")
+
+[node name="StorageCase" type="StaticBody3D" parent="."]
+position = Vector3(-2.58, 0, -2.9)
+rotation = Vector3(0, -0.10, 0)
+
+[node name="Model" parent="StorageCase" instance=ExtResource("2_crate")]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="StorageCase"]
+position = Vector3(0, 0.225, 0)
+shape = SubResource("Box_crate")
+
+[node name="WorkLight" parent="." instance=ExtResource("3_fixture")]
+position = Vector3(0.82, 3.65, 1.78)
+
+[node name="DoorLight" parent="." instance=ExtResource("3_fixture")]
+position = Vector3(0, 3.65, -3.58)
+
+[node name="WorkPool" type="OmniLight3D" parent="."]
+position = Vector3(0.88, 3.24, 1.77)
+light_color = Color(1, 0.91, 0.74, 1)
+light_energy = 1.35
+omni_range = 5.2
+omni_attenuation = 0.9
+
+[node name="PassagePool" type="OmniLight3D" parent="."]
+position = Vector3(0, 3.23, -3.57)
+light_color = Color(0.88, 0.94, 0.87, 1)
+light_energy = 0.98
+omni_range = 4.7
+omni_attenuation = 1.1
+
+[node name="Aisle" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.006, -0.04)
+mesh = SubResource("Box_walkway")

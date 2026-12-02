@@ -177,14 +177,48 @@ func route() -> bool:
   return false
  if not await course() or not await shooting():
   return false
- if not await move_to(-33.0) or not await move_to(-29.0) or not await move_to(-38.5):
+ if not await move_to(-33.0) or not await move_to(-29.0) or not await move_to(-35.6):
   return false
- await interact(Vector3(scene.COURSE_X+1.7,0.8,-39))
+ aim(Vector3(scene.COURSE_X+0.7,1.35,-43.0))
+ await frames()
+ await capture(language+"-supply-entry")
+ if not await move_to(-37.45):
+  return false
+ aim(Vector3(scene.COURSE_X+1.7,0.91,-39))
+ await frames()
+ await capture(language+"-supply-terminal")
+ if not await move_to(-38.5):
+  return false
+ var terminal: StaticBody3D
+ for node in scene.stations:
+  if node.get_meta("stage",0)==111: terminal=node
+ aim(terminal.global_position+Vector3.UP*0.1)
+ await frames()
+ if not check(scene.ray(2.5).get("collider")==terminal,"The visible terminal face targets the original interaction body"):
+  return false
+ await tap("interact")
  if not check(scene.tutorial_step==6,"Refill at right console"):
+  return false
+ if not await move_to(-43.3):
+  return false
+ var crate: StaticBody3D=scene.world.get_node("SupplyRoomArt/StorageCase")
+ aim(crate.global_position+Vector3.UP*0.23)
+ await frames()
+ if not check(scene.ray(4).get("collider")==crate,"The storage case matches its visible collision"):
+  return false
+ aim(Vector3(scene.COURSE_X,scene.player.camera.global_position.y,-45.0))
+ var supply_gate: StaticBody3D=scene.tutorial_gates[2]
+ var leaf: Node3D=supply_gate.get_node("Leaf")
+ Input.action_press("forward")
+ await frames(30)
+ Input.action_release("forward")
+ if not check(scene.player.position.z> -45 and scene.ray(2.5).get("collider")==supply_gate and leaf.global_position.is_equal_approx(supply_gate.global_position),"The closed leaf and its collision block walking before purchase"):
   return false
  if not await move_to(-41.5): return false
  await interact(Vector3(scene.COURSE_X-1.6,0.85,-42))
  if not check(scene.tutorial_step==7 and scene.tutorial_run.credits==105 and scene.tutorial_run.cards.get("damage",0)==1,"Buy Calibration using isolated CR"):
+  return false
+ if not await move_to(-46.0) or not check(leaf.global_position.y>4.0 and leaf.global_position.is_equal_approx(supply_gate.global_position),"The visible leaf lifts with its collision and allows walking into research"):
   return false
  if not await move_to(-48.5): return false
  await interact(Vector3(scene.COURSE_X+1.7,0.8,-49))
