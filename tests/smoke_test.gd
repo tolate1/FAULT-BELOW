@@ -901,7 +901,7 @@ func endless_smoke(scene: Node) -> bool:
  filter.select(2)
  filter.item_selected.emit(2)
  var entry: Button=scene.ui.find_child("JournalRecord0",true,false)
- if not check(is_instance_valid(entry) and entry.text.contains("Endless"),"History mode filter reveals extracted run"):
+ if not check(is_instance_valid(entry) and scene.journal_mode==2 and entry.text.contains(str(record.seed)),"History mode filter reveals extracted run in the current locale"):
   return false
  entry.pressed.emit()
  var replay: Button=scene.ui.find_child("ReplaySeed",true,false)
