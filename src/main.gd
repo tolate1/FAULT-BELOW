@@ -46,6 +46,8 @@ const Pedestal = preload("res://src/pedestal.gd")
 const Effects = preload("res://src/effects.gd")
 const Economy=preload("res://src/economy_rules.gd")
 const Fortune = preload("res://src/fortune.gd")
+const TradeArt=preload("res://src/first_trade_art.gd")
+var trade_art: TradeArt
 const Wheel = preload("res://src/wheel.gd")
 const Layout = preload("res://src/floor_layout.gd")
 const WorldEvent=preload("res://src/world_event.gd")
@@ -937,6 +939,7 @@ func station_reward_point(body: Node3D) -> Vector3:
 
 func clear_scene() -> void:
  first_arena_art=null
+ trade_art=null
  reward_pickups.clear()
  if finish_display_preview.is_valid():
   finish_display_preview.call(false)
@@ -1090,6 +1093,9 @@ func menu_scroll_panel(width: float=440.0) -> VBoxContainer:
 func apply_language(locale: String) -> void:
  TranslationServer.set_locale(UiLocale.normalize(locale))
  update_first_arena_signs()
+ if is_instance_valid(trade_art):
+  trade_art.sync(shop,hp>=max_hp,true)
+  wheel.update(fortune)
  if tutorial_active and tutorial_shop!=null:
   update_tutorial_shop()
   tutorial_refill_label.text=loc("Ammunition")
@@ -1951,6 +1957,10 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   build_floor()
   shop=Shop.new(run_state,seed_value,sector)
   var shop_center := layout.center(5)
+  if sector==1:
+   trade_art=TradeArt.new()
+   world.add_child(trade_art)
+   trade_art.arrange(layout)
   for i in range(shop.offers.size()):
    var pedestal := Pedestal.new()
    world.add_child(pedestal)
@@ -1961,13 +1971,25 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
      positions.push_front(Vector3(0,0,4))
     offset=positions[i-4]
    pedestal.position=shop_center+offset
+   if is_instance_valid(trade_art):
+    trade_art.dress_offer(pedestal,offset.z<0.0)
    pedestal.set_meta("stage",-10-i)
    stations.append(pedestal)
    pedestals.append(pedestal)
   station(shop_center+Vector3(4,0.7,4.0),"Reroll" if run_state.location_level>=3 else "Reroll / locked",-3)
+  if is_instance_valid(trade_art):
+   trade_art.dress_reroll(stations.back())
   refresh_shop()
   fortune=Fortune.new(run_state,seed_value+103)
   wheel=Wheel.new()
+  if is_instance_valid(trade_art):
+   wheel.industrial=true
+   var facing:=Vector3(-0.45,0,1.0)
+   for edge in layout.links:
+    if 6 in [edge.x,edge.y]:
+     var neighbor:=edge.y if edge.x==6 else edge.x
+     facing+=(layout.center(neighbor)-layout.center(6)).normalized()
+   wheel.face_angle=clampf(atan2(facing.x,maxf(facing.z,0.25)),-0.68,0.68)
   world.add_child(wheel)
   wheel.position=layout.center(6)+Vector3(3,0,-3.0)
   wheel.set_meta("stage",-4)
@@ -2037,6 +2059,8 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   current_room=0
   if not world_save.is_empty():
    SectorSnapshot.restore(self,world_save)
+   if is_instance_valid(trade_art):
+    trade_art.sync(shop,hp>=max_hp,true)
   update_first_arena_signs()
   if resuming:
    for reward in restored.get("pickups",[]):
@@ -3284,15 +3308,20 @@ func add_service(id: String,pos: Vector3) -> void:
   var parent:=1 if layout.connected(1,5) else 2
   var toward_entry: Vector3=(layout.center(parent)-layout.center(5)).normalized()
   first_arena_art.dress_ammo(body,toward_entry)
-  # Keep the original sign as the final child for existing label handling.
+ elif id in ["armory","armor","grenades"] and is_instance_valid(trade_art):
+  trade_art.dress_service(body,id)
+ if is_instance_valid(trade_art) and id in ["ammo","armory","armor","grenades"]:
   body.move_child(sign,-1)
   sign.hide()
 func update_service_labels() -> void:
- for body in service_bodies.values():
+ if is_instance_valid(trade_art):
+  trade_art.sync(shop,hp>=max_hp)
+ for id in service_bodies:
+  var body: Node3D=service_bodies[id]
   var sign: Label3D=body.get_child(body.get_child_count()-1)
   var distance: float=player.camera.global_position.distance_to(sign.global_position)
   sign.pixel_size=clampf(distance*0.0012,0.0011,0.0038)
-  sign.visible=distance<9.5 and not (is_instance_valid(first_arena_art) and body==service_bodies.get("ammo"))
+  sign.visible=distance<9.5 and not (is_instance_valid(first_arena_art) and id in ["ammo","armory","armor","grenades"])
 func use_service(id: String) -> bool:
  if not in_run or ended or services==null:
   return false
@@ -3341,6 +3370,9 @@ func refresh_shop() -> void:
   event.reveal_information(run_state)
 func refresh_stock(model: Shop,stands: Array) -> void:
  model.reveal_information()
+ if model==shop and is_instance_valid(trade_art):
+  trade_art.sync(model,hp>=max_hp,true)
+  return
  for i in range(stands.size()):
   var offer: Dictionary = model.offers[i]
   var tier:=int(Catalog.DATA[offer.id][3]) if offer.kind=="card" else -1
@@ -3685,6 +3717,97 @@ func claim_starter_blueprint() -> bool:
  apply_effects()
  status="Starter blueprint acquired"
  return true
+func show_first_shop_offer(index: int) -> void:
+ var offer: Dictionary=shop.offers[index]
+ var reason:=TradeArt.unavailable(offer,shop,hp>=max_hp)
+ var item_title:=TradeArt.offer_title(offer)
+ if offer.sold or offer.kind=="empty":
+  prompt.text=item_title+" · "+loc(reason) if not offer.sold else loc("SOLD")
+  return
+ var price: int=Effects.price(run_state,int(offer.price))
+ prompt.text=loc("%s — %d CR")%[item_title,price]
+ if not reason.is_empty():
+  prompt.text+="\n"+loc(reason)
+  return
+ var details:=shop.describe(index).split("\n")
+ if offer.kind=="card":
+  prompt.text+="\n"+loc(Catalog.DATA[offer.id][1])
+ elif offer.kind=="mystery" and not offer.get("revealed",false):
+  prompt.text+="\n"+loc("One researched card, identity revealed after purchase")
+ else:
+  for line in details.slice(1):
+   if not line.ends_with(" CR"):
+    prompt.text+="\n"+loc(line)
+ var action: String=tutorial_key("interact")
+ if offer.kind in ["weapon","mystery"] and confirmation_left>0:
+  prompt.text+="\n"+loc("%s again: confirm purchase")%action
+ else:
+  prompt.text+="\n"+loc("%s: Buy")%action
+
+func show_first_reroll() -> void:
+ if run_state.location_level<3:
+  prompt.text=loc("Locked: research Locations III in hub")
+  return
+ prompt.text=loc("%s: Reroll — %d CR")%[tutorial_key("interact"),shop.reroll_cost()]
+ if run_state.location_level>=5:
+  if Input.is_action_just_pressed("cycle"):
+   shop.next_category()
+  prompt.text+="\n"+loc("%s: Assortment — %s")%[tutorial_key("cycle"),loc(Shop.CATEGORIES[shop.category])]
+ if run_state.credits<shop.reroll_cost():
+  prompt.text+="\n"+loc("Insufficient credits")
+
+func first_wheel_blocker() -> String:
+ if fortune.pending>=0:
+  return "Spinning…"
+ if wheel_pending():
+  return "Another wheel is spinning"
+ if fortune.spins>=Fortune.MAX_SPINS:
+  return "No spins remaining"
+ if run_state.credits<fortune.cost():
+  return "Insufficient credits"
+ return ""
+
+func show_first_wheel() -> void:
+ var blocker:=first_wheel_blocker()
+ if fortune.pending>=0:
+  prompt.text=loc(blocker)
+  return
+ if Input.is_action_just_pressed("cycle") and confirmation_left>0:
+  clear_confirmation()
+  status="Spin cancelled"
+  return
+ var terms:=str(fortune.spins)+":"+str(fortune.cost())
+ var armed:=confirmation_stage==-4 and confirmation_left>0 and confirmation_terms==terms
+ prompt.text=loc("%d CR · %s")%[fortune.cost(),loc("Hidden sectors" if fortune.hidden else "Open sectors")]
+ if fortune.spins>0:
+  prompt.text=loc("Last result: %s")%Wheel.translated_result(fortune.last)+"\n"+prompt.text
+ if not blocker.is_empty():
+  prompt.text+="\n"+loc(blocker)
+ elif armed:
+  prompt.text+="\n"+loc("%s: Confirm spin / %s: Cancel")%[tutorial_key("interact"),tutorial_key("cycle")]
+ else:
+  prompt.text+="\n"+loc("%s: Prepare spin")%tutorial_key("interact")
+ if not fortune.hidden and blocker.is_empty():
+  fortune.refresh()
+  for i in range(Fortune.NAMES.size()):
+   prompt.text+=("\n" if i%2==0 else "  |  ")+loc(Fortune.NAMES[i])+" %.1f%%"%(fortune.weights[i]/fortune.total_weight()*100.0)
+
+func confirm_first_wheel() -> void:
+ if not first_wheel_blocker().is_empty():
+  clear_confirmation()
+  status="Spin unavailable"
+  return
+ var terms:=str(fortune.spins)+":"+str(fortune.cost())
+ if confirmation_stage==-4 and confirmation_left>0 and confirmation_terms==terms:
+  clear_confirmation()
+  if not start_spin():
+   status="Spin unavailable"
+  return
+ confirmation_stage=-4
+ confirmation_item=wheel
+ confirmation_left=4.0
+ confirmation_terms=terms
+
 func shop_terms(index: int,model: Shop=null) -> String:
  if model==null:
   model=shop
@@ -4351,17 +4474,23 @@ func _physics_process(delta: float) -> void:
   prompt.text+="\nCard group closed" if card_choice.resolved else "\nE: Decline all cards%s"%(" / +%d CR"%(20*Catalog.count(run_state.cards,"recycler")) if Catalog.count(run_state.cards,"recycler")>0 else "")
  elif stage<=-20 and stage>=-22:
   prompt.text+="\n"+card_choice.describe(-20-stage)
+ elif stage <= -10 and is_instance_valid(trade_art):
+  show_first_shop_offer(-10-stage)
  elif stage <= -10:
   var index: int=-10-stage
   prompt.text+="\nE: "+shop_terms(index)
   if index>=0 and index<shop.offers.size() and not shop.offers[index].sold and shop.offers[index].kind in ["weapon","mystery"]:
    prompt.text+="\nE again: confirm" if confirmation_left>0 else "\nRequires confirmation"
+ elif stage == -3 and is_instance_valid(trade_art):
+  show_first_reroll()
  elif stage == -3:
   if run_state.location_level>=5:
    if Input.is_action_just_pressed("cycle"):
     shop.next_category()
    prompt.text+="\nT: next assortment — "+str(Shop.CATEGORIES[shop.category])
   prompt.text += "\nE: Reroll — %d CR" % shop.reroll_cost() if run_state.location_level>=3 else "\nLocked: research Locations III in hub"
+ elif stage == -4 and is_instance_valid(trade_art):
+  show_first_wheel()
  elif stage == -4:
   if fortune.pending>=0:
    prompt.text += "\nSpinning..."
@@ -4443,6 +4572,8 @@ func _physics_process(delta: float) -> void:
     status = "Shop refreshed"
    else:
     status = "Reroll research required" if run_state.location_level<3 else "Insufficient credits"
+  elif stage == -4 and is_instance_valid(trade_art):
+   confirm_first_wheel()
   elif stage == -4:
    if not start_spin():
     status="Spin unavailable"

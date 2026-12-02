@@ -127,6 +127,8 @@ func present(text: String, kind: String,tier: int=-1) -> void:
   material.albedo_color=RARITY_COLORS[tier]
  plate.material_override = material
 func _process(delta: float) -> void:
+ if has_meta("trade_display"):
+  return
  time += delta
  var camera:=get_viewport().get_camera_3d()
  if is_instance_valid(camera):
