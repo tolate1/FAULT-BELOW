@@ -4,9 +4,9 @@ const Effects = preload("res://src/effects.gd")
 const Catalog=preload("res://src/card_catalog.gd")
 const Economy=preload("res://src/economy_rules.gd")
 const NAMES = ["Rare card","Curse","80 CR","25 HP","Empty","200 CR","Cleanse","Card"]
-const WEIGHTS = [12.0,18.0,20.0,15.0,20.0,2.0,5.0,8.0]
-const SENSITIVITY = [1.0,-0.65,0.0,0.0,-0.65,1.5,0.5,0.0]
-const DURATION := 3.5
+const WEIGHTS = Economy.FORTUNE_WEIGHTS
+const SENSITIVITY = Economy.FORTUNE_SENSITIVITY
+const DURATION := Economy.FORTUNE_DURATION
 const MAX_SPINS := Economy.FORTUNE_MAX_SPINS
 var state: Run
 var rng := RandomNumberGenerator.new()
@@ -82,19 +82,19 @@ func tick(delta: float) -> Dictionary:
    if state.grant_card(id):
     last="Card: "+str(Catalog.DATA[id][0])
    else:
-    state.credits+=25
+    state.credits+=Economy.CARD_VOUCHER_CREDITS
     last="Card unavailable: +25 CR"
   1:
    if Effects.add_curse(state,id):
     last="Curse: "+str(Effects.CURSES[id][0])
    else:
     last="Curse at limit"
-  2: state.credits+=80
-  3: heal=25
-  5: state.credits+=200
+  2: state.credits+=Economy.FORTUNE_SMALL_CREDITS
+  3: heal=Economy.FORTUNE_HEAL_AMOUNT
+  5: state.credits+=Economy.FORTUNE_JACKPOT_CREDITS
   6:
    if id.is_empty() or not Effects.cleanse(state,id,true):
-    state.credits+=25
+    state.credits+=Economy.FORTUNE_CLEANSE_FALLBACK_CREDITS
     last="No eligible curse: +25 CR"
    else:
     last="Cleansed "+str(Effects.CURSES[id][0])

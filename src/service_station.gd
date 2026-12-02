@@ -93,7 +93,7 @@ func describe(id: String,hp: int,max_hp: int,armor: int,max_armor: int,charges: 
     return "T: Select | E: Duplicate %s — %d CR"%[title,price]
    return "T: Select | E: %s to %s — %d CR"%[title,Catalog.DATA[replacement(card)][0],price]
   "medical":
-   return "Full health" if hp>=max_hp else "E: Restore up to 25 HP — %d CR"%price
+   return "Full health" if hp>=max_hp else "E: Restore up to %d HP — %d CR"%[Economy.HEAL_AMOUNT,price]
   "armory":
    if blueprint.is_empty() or blueprint==run.weapon:
     return "No alternate researched blueprint"
@@ -102,9 +102,9 @@ func describe(id: String,hp: int,max_hp: int,armor: int,max_armor: int,charges: 
    if altar_card.is_empty() or altar_curse.is_empty() or not Catalog.can_add(run.cards,altar_card) or Effects.count(run,altar_curse)>=20:
     return "No eligible bargain"
    return "E: %s + %s curse — %d CR\n%s\n%s"%[Catalog.DATA[altar_card][0],Effects.CURSES[altar_curse][0],price,Catalog.DATA[altar_card][1],Effects.CURSES[altar_curse][1]]
-  "ammo": return "E: +24 reserve ammunition — %d CR"%price
-  "armor": return "Armor full" if armor>=max_armor else "E: Restore up to 25 armor — %d CR"%price
-  "grenades": return "Grenades full" if charges>=capacity else "E: +1 grenade — %d CR"%price
+  "ammo": return "E: +%d reserve ammunition — %d CR"%[Economy.AMMO_RESTOCK_AMOUNT,price]
+  "armor": return "Armor full" if armor>=max_armor else "E: Restore up to %d armor — %d CR"%[Economy.ARMOR_AMOUNT,price]
+  "grenades": return "Grenades full" if charges>=capacity else "E: +%d grenade — %d CR"%[Economy.GRENADE_AMOUNT,price]
  return "Unavailable"
 func transact(id: String,hp: int,max_hp: int,armor: int,max_armor: int,charges: int,capacity: int) -> Dictionary:
  if not id in IDS or used.has(id):

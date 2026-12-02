@@ -20,6 +20,10 @@ func _initialize() -> void:
  check(Economy.AMMO_RESTOCK_CREDITS==15 and Economy.HEAL_CREDITS==30 and Economy.HEAL_AMOUNT==25,"GDD supply prices")
  check(Economy.SHOP_BLUEPRINT_CREDITS==80 and Economy.SHOP_SUPPLY_BUNDLE_CREDITS==45 and Economy.SHOP_MEDICAL_CREDITS==30,"Shop price catalog")
  check(Economy.SERVICE_BASE.size()==Services.IDS.size(),"One price per service")
+ check(Economy.ECONOMY_RESEARCH_COSTS==[50,100,150] and Economy.LOCATION_RESEARCH_COSTS==[50,75,100,125,150,175],"Meta progression prices are centralized")
+ check(Economy.FORTUNE_SMALL_CREDITS==80 and Economy.FORTUNE_JACKPOT_CREDITS==200 and Economy.FORTUNE_HEAL_AMOUNT==25 and Economy.CARD_VOUCHER_CREDITS==25,"Fortune and card-voucher rewards are centralized")
+ check(Economy.BUNDLE_HEAL_AMOUNT==20 and Economy.BUNDLE_AMMO_AMOUNT==24 and Economy.FORTUNE_DURATION==3.5,"Bundle and roulette timing values are centralized")
+ check(Economy.FORTUNE_WEIGHTS==[12.0,18.0,20.0,15.0,20.0,2.0,5.0,8.0] and Economy.FORTUNE_SENSITIVITY.size()==8,"Fortune odds are centralized")
  for id in Services.IDS:
   check(Economy.service_base_cost(id)==Services.BASE[Services.IDS.find(id)],"Shared service price: "+id)
  var price_cases:=0

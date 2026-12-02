@@ -127,7 +127,7 @@ func describe(index: int) -> String:
   var d: Array=Devices.spec(o.id)
   return "%s — %d CR\nJ / %.0f seconds / %s%s"%[d[0],Effects.price(run,int(o.price)),d[2],Devices.description(o.id)," / INVENTORY FULL" if run.portable_charges>=1 else ""]
  if o.kind=="medical":
-  return "Medical kit — %d CR\nRestores 25 HP (before modifiers)"%Effects.price(run,int(o.price))
+  return "Medical kit — %d CR\nRestores %d HP (before modifiers)"%[Effects.price(run,int(o.price)),Economy.HEAL_AMOUNT]
  if o.kind=="bundle":
-  return "Supply bundle\n+20 HP / +24 reserve ammo\n%d CR"%Effects.price(run,int(o.price))
+  return "Supply bundle\n+%d HP / +%d reserve ammo\n%d CR"%[Economy.BUNDLE_HEAL_AMOUNT,Economy.BUNDLE_AMMO_AMOUNT,Effects.price(run,int(o.price))]
  return "%s\n%d CR%s" % [Catalog.describe(o.id),Effects.price(run,int(o.price))," / MAX COPIES" if not Catalog.can_add(run.cards,o.id) else ""]
