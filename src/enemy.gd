@@ -54,6 +54,7 @@ var slow_left: float=0
 var burn_left: float=0
 var burn_clock: float=0
 var burn_damage: int=0
+var strike_multiplier: float=1.0
 var reveal_left: float=0
 var support_clock: float=0
 func set_elite(kind: String) -> void:
@@ -226,11 +227,11 @@ func resolve_attack() -> void:
   if attack=="shot":
    var hit:=cast(aim_direction,13.0)
    if not hit.is_empty() and hit.collider==target and not smoke_blocks(origin(),target_point()):
-    strike.emit(18 if boss else int(TYPES[archetype][2]))
+    strike.emit(roundi(float(18 if boss else TYPES[archetype][2])*strike_multiplier))
   else:
    var reach:=4.8 if attack=="pulse" else (3.4 if attack=="burst" else (2.4 if boss or archetype=="brute" else 1.9))
    if global_position.distance_to(target.global_position)<reach and visible_target():
-    strike.emit(20 if boss else int(TYPES[archetype][2]))
+    strike.emit(roundi(float(20 if boss else TYPES[archetype][2])*strike_multiplier))
  attack=""
  beam.visible=false
  cooldown=((1.3-0.18*phase) if boss else float(TYPES[archetype][4]))*(0.7 if elite=="frenzied" else 1.0)

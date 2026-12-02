@@ -40,6 +40,7 @@ var screen_back_action: Callable
 var screen_revision: int=0
 var journal_page: int=0
 var journal_difficulty: int=0
+var journal_mode: int=0
 var journal_outcome: int=0
 var journal_seed: String=""
 const JOURNAL_PAGE_SIZE:=8
@@ -123,6 +124,8 @@ const SECTORS := 3
 const SECTOR_NAMES = ["Research complex","Maintenance tunnels","Dead forest"]
 var sector: int=0
 var completed_sectors: int=0
+var run_mode: String=RunConfig.EXPEDITION
+var endless_depth: int=1
 var run_seed: int=0
 var results_shown: bool=false
 var layout: Layout
@@ -1091,7 +1094,7 @@ func show_menu(message: String="") -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="0.5i / GRAYBOX"
+ version.text="0.6a / GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  dossier_line(panel,local_text("XP: %d | Blueprints: %d")%[profile.xp,profile.unlocked.size()],16)
@@ -1104,7 +1107,8 @@ func show_menu(message: String="") -> void:
  var valid_checkpoint:=has_checkpoint and Checkpoint.valid(profile.checkpoint)
  if valid_checkpoint:
   var cp: Dictionary=profile.checkpoint
-  var summary:=local_text("Checkpoint: sector %d / %d | Seed %d\n%s")%[cp.sector,SECTORS,cp.seed,local_text("Safe-room snapshot; resumes saved room and transactions.") if cp.has("world") else local_text("Resumes at sector entrance; later actions are lost.")]
+  var checkpoint_type:=local_text("Safe-room snapshot; resumes saved room and transactions.") if cp.has("world") else local_text("Resumes at sector entrance; later actions are lost.")
+  var summary:=local_text("Endless checkpoint: floor %d | Seed %d\n%s")%[cp.depth,cp.seed,checkpoint_type] if cp.get("mode")==RunConfig.ENDLESS else local_text("Checkpoint: sector %d / %d | Seed %d\n%s")%[cp.sector,SECTORS,cp.seed,checkpoint_type]
   dossier_line(panel,summary,16).name="CheckpointSummary"
  elif has_checkpoint:
   dossier_line(panel,local_text("Checkpoint invalid — cannot resume."),16).name="CheckpointError"
@@ -1305,6 +1309,13 @@ func show_briefing(from_hub: bool=false,replace_existing: bool=false,previous: D
  var panel:=records_panel("EXPEDITION BRIEFING")
  dossier_line(panel,local_text("Solo expedition • Offline"),18)
  dossier_line(panel,local_text("Research carries over. Credits, cards and weapons start fresh."),16)
+ var mode:=OptionButton.new()
+ mode.name="ModeChoice"
+ for title in RunConfig.MODE_NAMES: mode.add_item(local_text(title))
+ mode.select(maxi(0,RunConfig.MODES.find(previous.get("mode",RunConfig.EXPEDITION))))
+ panel.add_child(mode)
+ var mode_details:=dossier_line(panel,local_text(RunConfig.MODE_DETAILS[mode.selected]),16)
+ mode.item_selected.connect(func(index: int): mode_details.text=local_text(RunConfig.MODE_DETAILS[index]))
  var class_select:=OptionButton.new()
  class_select.name="ClassChoice"
  var chosen_class: String=previous.get("class",profile.selected_class)
@@ -1377,8 +1388,9 @@ func show_briefing(from_hub: bool=false,replace_existing: bool=false,previous: D
   var id: String=Classes.IDS[class_select.selected]
   var difficulty_id: String=RunConfig.IDS[risk.selected]
   var replace_confirmed:=replacing and confirmation.button_pressed
+  var chosen_mode: String=RunConfig.MODES[mode.selected]
   begin_menu_transition(local_text("Preparing expedition…"),func():
-   if not start_configured(id,difficulty_id,parsed,replace_confirmed) and is_instance_valid(ui) and ui.find_child("LoadingScreen",true,false)!=null:
+   if not start_configured(id,difficulty_id,parsed,replace_confirmed,chosen_mode) and is_instance_valid(ui) and ui.find_child("LoadingScreen",true,false)!=null:
     show_menu("Cannot start the expedition. Check the configuration and saved profile."))
  start.pressed.connect(begin)
  seed_field.text_submitted.connect(func(_text: String): begin.call())
@@ -1391,13 +1403,13 @@ func show_briefing(from_hub: bool=false,replace_existing: bool=false,previous: D
  add_screen_back(panel,"Back",back)
  class_select.grab_focus()
 
-func start_configured(id: String,risk: String,seed_value: int,replace_confirmed: bool=false) -> bool:
- if in_run or not can_save or (not profile.checkpoint.is_empty() and not replace_confirmed) or not RunConfig.valid(risk) or not profile.class_available(id) or seed_value< -1 or seed_value>4294967295:
+func start_configured(id: String,risk: String,seed_value: int,replace_confirmed: bool=false,mode: String=RunConfig.EXPEDITION) -> bool:
+ if in_run or not can_save or (not profile.checkpoint.is_empty() and not replace_confirmed) or not RunConfig.valid(risk) or not RunConfig.valid_mode(mode) or not profile.class_available(id) or seed_value< -1 or seed_value>4294967295:
   return false
  var old_class:=profile.selected_class
  var old_checkpoint:=profile.checkpoint.duplicate(true)
  profile.selected_class=id
- build_world(true,seed_value,false,{},risk)
+ build_world(true,seed_value,false,{},risk,false,mode)
  if not in_run or not last_world_checkpoint_saved:
   profile.selected_class=old_class
   profile.checkpoint=old_checkpoint
@@ -1499,13 +1511,15 @@ func show_history() -> void:
  var favorite_weapon:=History.favorite(totals.weapons)
  dossier_line(panel,local_text("Damage dealt %d   |   Damage received %d")%[totals.dealt,totals.received],17)
  dossier_line(panel,local_text("Most played: %s   |   Most fired: %s")%[local_text(Classes.spec(favorite_class)[0]) if not favorite_class.is_empty() else "—",Weapon.DATA[favorite_weapon][0] if not favorite_weapon.is_empty() else "—"],16)
+ if totals.endless_best>0:
+  dossier_line(panel,local_text("Deepest endless descent · %d floors cleared")%totals.endless_best,16)
  if totals.partial>0:
   dossier_line(panel,local_text("Some legacy checkpoints contain only partial damage/room telemetry."),15,Color(0.92,0.72,0.45))
  var filters:=HFlowContainer.new()
  panel.add_child(filters)
  var outcome:=OptionButton.new()
  outcome.name="JournalOutcome"
- for title in ["All outcomes","Victories","Failed or abandoned"]:
+ for title in ["All outcomes","Evacuated or extracted","Failed or abandoned"]:
   outcome.add_item(local_text(title))
  outcome.select(journal_outcome)
  filters.add_child(outcome)
@@ -1515,6 +1529,12 @@ func show_history() -> void:
  for title in RunConfig.NAMES: risk.add_item(local_text(title))
  risk.select(journal_difficulty)
  filters.add_child(risk)
+ var mode:=OptionButton.new()
+ mode.name="JournalMode"
+ mode.add_item(local_text("All modes"))
+ for title in RunConfig.MODE_NAMES: mode.add_item(local_text(title))
+ mode.select(journal_mode)
+ filters.add_child(mode)
  var query:=LineEdit.new()
  query.name="JournalSeed"
  query.placeholder_text=local_text("Find seed")
@@ -1539,7 +1559,7 @@ func show_history() -> void:
   for child in rows.get_children():
    rows.remove_child(child)
    child.queue_free()
-  var matching:=History.matching_indices(profile.history,journal_seed,journal_outcome,RunConfig.IDS[journal_difficulty-1] if journal_difficulty>0 else "")
+  var matching:=History.matching_indices(profile.history,journal_seed,journal_outcome,RunConfig.IDS[journal_difficulty-1] if journal_difficulty>0 else "",RunConfig.MODES[journal_mode-1] if journal_mode>0 else "")
   var last:=maxi(0,ceili(float(matching.size())/JOURNAL_PAGE_SIZE)-1)
   journal_page=clampi(journal_page,0,last)
   earlier.disabled=journal_page==0
@@ -1550,7 +1570,10 @@ func show_history() -> void:
   for offset in range(journal_page*JOURNAL_PAGE_SIZE,mini(matching.size(),(journal_page+1)*JOURNAL_PAGE_SIZE)):
    var index: int=matching[offset]
    var record: Dictionary=profile.history[index]
-   var summary:=local_text("#%d · %s · %s · %d/3 sectors · %s")%[record.seed,local_text(History.reason_name(record.reason)),local_text(Classes.spec(record["class"])[0]),record.sectors,History.duration(record.time)]
+   var outcome_text:=local_text(History.reason_name(record.reason))
+   var role:=local_text(Classes.spec(record["class"])[0])
+   var duration:=History.duration(record.time)
+   var summary:=local_text("#%d · Endless · %s · %d cleared · %s")%[record.seed,outcome_text,record.sectors,duration] if record.get("mode")==RunConfig.ENDLESS else local_text("#%d · %s · %s · %d/3 sectors · %s")%[record.seed,outcome_text,role,record.sectors,duration]
    var open:=button(rows,summary,show_record.bind(index))
    open.name="JournalRecord%d"%index
    open.alignment=HORIZONTAL_ALIGNMENT_LEFT
@@ -1570,6 +1593,10 @@ func show_history() -> void:
   journal_difficulty=index
   journal_page=0
   refresh.call())
+ mode.item_selected.connect(func(index: int):
+  journal_mode=index
+  journal_page=0
+  refresh.call())
  query.text_changed.connect(func(value: String):
   journal_seed=value
   journal_page=0
@@ -1584,14 +1611,20 @@ func show_record(index: int) -> void:
  var r: Dictionary=profile.history[index]
  var panel:=records_panel(History.reason_name(r.reason))
  dossier_line(panel,local_text("SEED %d  /  GENERATOR %d  /  +%d XP")%[r.seed,r.generator,r.xp],16,Color(0.62,0.81,0.79)).name="RecordSeed"
- dossier_line(panel,local_text("%s  |  %s  |  Sector %d/3  |  %s")%[local_text(Classes.spec(r["class"])[0]),Weapon.DATA[r.weapon][0],r.sector,History.duration(r.time)],19)
+ var class_title:=local_text(Classes.spec(r["class"])[0])
+ var endless: bool=r.get("mode")==RunConfig.ENDLESS
+ if endless:
+  dossier_line(panel,local_text("Endless descent · Floor %d · %s")%[r.depth,History.duration(r.time)],19)
+  dossier_line(panel,"%s · %s"%[class_title,Weapon.DATA[r.weapon][0]],16)
+ else:
+  dossier_line(panel,local_text("%s  |  %s  |  Sector %d/3  |  %s")%[class_title,Weapon.DATA[r.weapon][0],r.sector,History.duration(r.time)],19)
  dossier_line(panel,local_text("Difficulty: %s")%local_text(RunConfig.name_for(r.get("difficulty","standard"))),16)
- dossier_line(panel,local_text("%d sectors completed  /  %d eliminations  /  %s accuracy (%d/%d)")%[r.sectors,r.kills,History.accuracy(r.shots,r.hits),r.hits,r.shots],17)
+ dossier_line(panel,local_text("%d floors cleared  /  %d eliminations  /  %s accuracy (%d/%d)" if endless else "%d sectors completed  /  %d eliminations  /  %s accuracy (%d/%d)")%[r.sectors,r.kills,History.accuracy(r.shots,r.hits),r.hits,r.shots],17)
  dossier_line(panel,local_text("Dealt %d  /  Received %d  /  Rooms visited %d  /  Rooms cleared %d  /  Bosses %d")%[r.metrics.totals.dealt,r.metrics.totals.received,r.metrics.totals.visited,r.metrics.totals.cleared,r.metrics.totals.bosses],16)
  if not r.metrics.complete:
   dossier_line(panel,local_text("Partial telemetry: restored from a legacy checkpoint."),15,Color(0.92,0.72,0.45))
  if RunConfig.parse_seed(str(r.seed))>=0 and can_save:
-  var params:={"seed":r.seed,"class":r["class"],"difficulty":r.get("difficulty","standard"),"record_index":index}
+  var params:={"seed":r.seed,"class":r["class"],"difficulty":r.get("difficulty","standard"),"mode":r.get("mode",RunConfig.EXPEDITION),"record_index":index}
   button(panel,local_text("Set up another run with this seed"),func(): show_briefing(false,not profile.checkpoint.is_empty(),params)).name="ReplaySeed"
  panel.add_child(HSeparator.new())
  dossier_line(panel,local_text("FINAL BUILD"),19,Color(0.62,0.81,0.79))
@@ -1696,7 +1729,7 @@ func resume_checkpoint() -> void:
   return
  build_world(true,-1,false,profile.checkpoint.duplicate(true))
 func save_sector_checkpoint() -> bool:
- if not in_run or ended or not can_save or visited.size()!=1 or remaining!=6 or current_room!=0:
+ if not in_run or ended or not can_save or visited.size()!=1 or remaining!=initial_threat_count() or current_room!=0:
   return false
  var old:=profile.checkpoint
  profile.checkpoint=Checkpoint.capture(self)
@@ -1733,7 +1766,7 @@ func save_safe_checkpoint() -> bool:
   status=reason
   return false
  var snapshot:=Checkpoint.capture(self)
- snapshot.version=Checkpoint.SAFE_VERSION
+ snapshot.version=Checkpoint.safe_version(run_mode)
  snapshot["world"]=SectorSnapshot.capture(self)
  if not Checkpoint.valid(snapshot):
   status="Snapshot validation failed"
@@ -1754,6 +1787,8 @@ func save_and_exit() -> void:
 func restore_sector_checkpoint(d: Dictionary) -> void:
  run_state=Checkpoint.decode_run(d)
  sector=d.sector
+ run_mode=d.get("mode",RunConfig.EXPEDITION)
+ endless_depth=int(d.get("depth",1))
  completed_sectors=d.completed
  run_seed=d.seed
  elapsed=d.elapsed
@@ -1782,14 +1817,21 @@ func restore_sector_checkpoint(d: Dictionary) -> void:
  weapon.clear_left=d.clear_left
  weapon.equip_left=d.equip_left
  weapon.jammed=d.jammed
-func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, restored: Dictionary={},requested_difficulty: String="standard",training: bool=false) -> void:
+func floor_depth() -> int:
+ return endless_depth if run_mode==RunConfig.ENDLESS else sector
+
+func initial_threat_count() -> int:
+ var counts:=RunConfig.threat_counts(run_mode,floor_depth())
+ return counts[1]+counts[2]+counts[3]
+
+func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, restored: Dictionary={},requested_difficulty: String="standard",training: bool=false,requested_mode: String=RunConfig.EXPEDITION) -> void:
  if training and (run or continuing or not restored.is_empty()):
   return
  last_world_checkpoint_saved=false
  var resuming:=run and not restored.is_empty()
- if not RunConfig.valid(requested_difficulty) or (resuming and (continuing or not Checkpoint.valid(restored))):
+ if not RunConfig.valid(requested_difficulty) or not RunConfig.valid_mode(requested_mode) or (resuming and (continuing or not Checkpoint.valid(restored))):
   return
- var keep := run and continuing and in_run and ended and run_state!=null and sector<SECTORS and completed_sectors==sector
+ var keep := run and continuing and in_run and ended and run_state!=null and floor_depth()<RunConfig.max_depth(run_mode) and completed_sectors==floor_depth()
  if continuing and not keep:
   return
  var previous_run: Run=run_state if keep else null
@@ -1798,7 +1840,9 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
  var encounter_version: int=int(restored.get("boss_version",1)) if resuming else (boss_version if keep else 2)
  var chosen_geometry: int=int(restored.get("geometry_version",1)) if resuming else (geometry_version if keep else CURRENT_GEOMETRY_VERSION)
  var chosen_difficulty: String=restored.get("difficulty","standard") if resuming else (difficulty if keep else requested_difficulty)
+ var chosen_mode: String=restored.get("mode",RunConfig.EXPEDITION) if resuming else (run_mode if keep else requested_mode)
  clear_scene()
+ run_mode=chosen_mode if run else RunConfig.EXPEDITION
  difficulty=chosen_difficulty
  geometry_version=chosen_geometry
  event_catalog=catalog_version
@@ -1811,12 +1855,18 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
  remaining=0
  hit_timer=0.0
  if keep:
-  sector+=1
+  if run_mode==RunConfig.ENDLESS:
+   endless_depth+=1
+   sector=RunConfig.biome(endless_depth)
+   previous_run.sold.clear()
+  else:
+   sector+=1
   run_state=previous_run
   ability.leave_sector()
   shield=0
  else:
-  sector=1 if run else 0
+  sector=int(restored.sector) if resuming else (1 if run else 0)
+  endless_depth=int(restored.get("depth",1)) if resuming else 1
   completed_sectors=0
   run_seed=(randi() if requested_seed<0 else requested_seed) if run else 0
   elapsed=0.0
@@ -1879,7 +1929,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
    run_state.events.publish("weapon_equipped",{"weapon":"p9"})
    if difficulty=="anomaly": Effects.add_curse(run_state,RunConfig.starting_curse(run_seed))
   rule_cache_enabled=bool(restored.get("rule_cache_enabled",false)) if resuming else Catalog.count(run_state.cards,"hoarder")>0
-  var seed_value := run_seed+(sector-1)*100003
+  var seed_value:=RunConfig.floor_seed(run_seed,floor_depth())
   shot_rng.seed=seed_value
   card_events=CardEvents.new(seed_value+719)
   var world_save: Dictionary=restored.get("world",{}) if resuming else {}
@@ -1887,7 +1937,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   if not resuming:
    run_state.events.publish("sector_generated",{"sector":sector,"seed":seed_value,"rooms":layout.rooms.size()})
   build_floor()
-  shop=Shop.new(run_state,seed_value,sector)
+  shop=Shop.new(run_state,seed_value,floor_depth())
   var shop_center := layout.center(5)
   for i in range(shop.offers.size()):
    var pedestal := Pedestal.new()
@@ -1930,7 +1980,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
    extra_cache.position=layout.center(8)+Vector3(0,0,-3)
    extra_cache.set_meta("stage",-24)
    stations.append(extra_cache)
-  if sector==1 and run_state.location_level>=6 and not run_state.starter_claimed:
+  if floor_depth()==1 and run_state.location_level>=6 and not run_state.starter_claimed:
    var candidates: Array[String]=[]
    for id in run_state.allowed:
     if id!="p9" and Weapon.DATA.has(id):
@@ -1967,10 +2017,11 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   add_service("ammo",shop_center+Vector3(-4.5,0.7,-1.2))
   add_service("armor",shop_center+Vector3(4.5,0.7,-1.2))
   add_service("grenades",shop_center+Vector3(4.5,0.7,1.2))
-  station(layout.center(4)+Vector3(3,0.7,-3.0),"Next sector" if sector<SECTORS else "Evacuation",-2)
+  var exit_name: String=local_text("Descent / Extraction") if run_mode==RunConfig.ENDLESS else ("Next sector" if sector<SECTORS else "Evacuation")
+  station(layout.center(4)+Vector3(3,0.7,-3.0),exit_name,-2)
   cleanse_index=0
-  room_enemies={1:2,2:3,3:1}
-  remaining=6
+  room_enemies=RunConfig.threat_counts(run_mode,floor_depth())
+  remaining=initial_threat_count()
   visited[0]=true
   current_room=0
   if not world_save.is_empty():
@@ -2668,7 +2719,7 @@ func discover_room() -> void:
  if not room_enemies.has(id):
   return
  var center := layout.center(id)
- var offsets := [Vector3(-3,0.1,-2),Vector3(3,0.1,-2),Vector3(0,0.1,3)]
+ var offsets := [Vector3(-3,0.1,-2),Vector3(3,0.1,-2),Vector3(0,0.1,3),Vector3(-4.3,0.1,-4.3)]
  for i in range(int(room_enemies[id])):
   var foe := Enemy.new()
   foe.target=player
@@ -2677,7 +2728,7 @@ func discover_room() -> void:
   foe.navigation=navigation_rooms.get(id)
   foe.boss=kind=="boss"
   if foe.boss:
-   foe.hp=360+120*(sector-1)
+   foe.hp=roundi((360+120*(sector-1))*RunConfig.health_scale(run_mode,floor_depth()))
    foe.boss_name=["WARDEN","OVERSEER","NULL GUARD"][sector-1]
    foe.boss_style=sector
    if boss_version==2:
@@ -2685,9 +2736,11 @@ func discover_room() -> void:
     foe.boss_rules=BossRules.new(sector,foe.hp)
   else:
    var types: Array=Encounters.roster(sector,id,difficulty)
-   foe.configure(types[i],sector)
+   foe.configure(types[posmod(i,types.size())],sector)
    if geometry_version>=3 and sector==3: foe.vision_range=9.5
    foe.set_elite(Encounters.elite(sector,id,i,layout.seed_value,difficulty))
+   foe.hp=roundi(foe.hp*RunConfig.health_scale(run_mode,floor_depth()))
+  foe.strike_multiplier=RunConfig.strike_scale(run_mode,floor_depth())
   world.add_child(foe)
   foe.position=center+(Vector3(0,0.1,0) if foe.boss else offsets[i])
   foe.damaged.connect(on_enemy_damage)
@@ -2911,7 +2964,7 @@ func on_kill(room_id: int,foe: Enemy) -> void:
   run_feedback(local_text(status),3)
   if room_id!=3:
    ability.refill_grenades(Catalog.count(run_state.cards,"replenish"))
-  spawn_cache.call_deferred(room_id,sector)
+  spawn_cache.call_deferred(room_id,floor_depth())
   if room_id!=3 and cleared.has(1) and cleared.has(2) and is_instance_valid(boss_gate):
    boss_gate.set_deferred("position",boss_gate.position+Vector3.UP*4.0)
   if room_id==3:
@@ -2920,8 +2973,8 @@ func on_kill(room_id: int,foe: Enemy) -> void:
    status="Guardian defeated. Find sector exit."
  if remaining==0:
   status="Sector cleared. Find exit."
-func spawn_cache(room_id: int,expected_sector: int) -> void:
- if not in_run or ended or sector!=expected_sector or caches.has(room_id):
+func spawn_cache(room_id: int,expected_depth: int) -> void:
+ if not in_run or ended or floor_depth()!=expected_depth or caches.has(room_id):
   return
  var cache:=Cache.new()
  cache.room_id=room_id
@@ -3002,7 +3055,7 @@ func on_damage(amount: int,source: String="combat") -> void:
  regen_clock=0.0
  ability.cooldown=maxf(0.0,ability.cooldown-0.1*amount*Catalog.count(run_state.cards,"absorption"))
  resolve_lethal(source)
-func request_exit() -> bool:
+func request_exit(extract: bool=false) -> bool:
  if not in_run or ended or remaining!=0 or not cleared.has(3):
   return false
  if wheel_pending() or has_live_grenade() or has_live_pulse():
@@ -3011,11 +3064,15 @@ func request_exit() -> bool:
  for id in world_events:
   if world_events[id].state=="active":
    apply_world_event(id,world_events[id].resolve(run_state,false))
- if completed_sectors>=sector:
+ var depth:=floor_depth()
+ if ended or completed_sectors>=depth:
   return false
- completed_sectors=sector
+ completed_sectors=depth
  ended=true
- if sector<SECTORS:
+ var endless:=run_mode==RunConfig.ENDLESS
+ if endless and (extract or depth>=RunConfig.MAX_ENDLESS_DEPTH):
+  call_deferred("finish_run",false,"extracted")
+ elif depth<RunConfig.max_depth(run_mode):
   call_deferred("build_world",true,-1,true)
  else:
   call_deferred("finish_run",true)
@@ -3024,8 +3081,11 @@ func finish_run(won: bool,reason: String="failed") -> void:
  if results_shown or not in_run:
   return
  results_shown=true
- won=won and completed_sectors==SECTORS
- reason="evacuated" if won else (reason if reason!="evacuated" else "failed")
+ var endless:=run_mode==RunConfig.ENDLESS
+ won=not endless and won and completed_sectors==SECTORS
+ if not won and reason=="extracted" and (not endless or not ended or remaining!=0 or not cleared.has(3) or completed_sectors!=floor_depth()):
+  reason="failed"
+ reason="evacuated" if won else ("failed" if reason=="evacuated" else reason)
  ended = true
  player.active = false
  world.process_mode = Node.PROCESS_MODE_DISABLED
@@ -3037,7 +3097,7 @@ func finish_run(won: bool,reason: String="failed") -> void:
  dossier_line(panel,local_text("EXPEDITION SUMMARY"),28)
  var result:=dossier_line(panel,"",20)
  var reward := 0
- var earned := RunConfig.xp(completed_sectors,won,difficulty)
+ var earned:=RunConfig.endless_xp(completed_sectors,reason,difficulty) if endless else RunConfig.xp(completed_sectors,won,difficulty)
  run_state.events.publish("run_finished",{"won":won,"class":ability.class_id,"sectors":completed_sectors})
  var record:=History.capture(self,won,reason,earned)
  var saved_progress:=false
@@ -3051,7 +3111,8 @@ func finish_run(won: bool,reason: String="failed") -> void:
   new_discoveries=Discoveries.merge(profile.discoveries,run_state.discoveries.seen)
   profile.checkpoint={}
   History.append(profile.history,record)
-  profile.merge_challenges(run_state.challenges.progress)
+  if not endless:
+   profile.merge_challenges(run_state.challenges.progress)
   profile.xp+=earned
   if store.save_profile(profile):
    reward=earned
@@ -3063,7 +3124,10 @@ func finish_run(won: bool,reason: String="failed") -> void:
    profile.history.assign(old_history)
    profile.discoveries=old_discoveries
    new_discoveries=0
- result.text=local_text("%s\nSectors: %d/%d | Kills: %d | Time: %s\nSaved XP: +%d") % [local_text(History.reason_name(reason)),completed_sectors,SECTORS,kills,History.duration(elapsed),reward]
+ if endless:
+  result.text=local_text("%s\nFloors cleared: %d | Kills: %d | Time: %s\nSaved XP: +%d")%[local_text(History.reason_name(reason)),completed_sectors,kills,History.duration(elapsed),reward]
+ else:
+  result.text=local_text("%s\nSectors: %d/%d | Kills: %d | Time: %s\nSaved XP: +%d") % [local_text(History.reason_name(reason)),completed_sectors,SECTORS,kills,History.duration(elapsed),reward]
  if not saved_progress:
   result.text += local_text("\nProfile write failed or disabled; XP/challenges not saved.")
  result.text+=local_text("\nShots: %d | Hit shots: %d | Accuracy %s")%[shots_fired,shots_hit,History.accuracy(shots_fired,shots_hit)]
@@ -3324,7 +3388,7 @@ func exploration_interaction(item: Node3D) -> bool:
    run_state.events.publish("world_event",{"room":exploration.room,"kind":"vault","state":"success"})
  return true
 func build_event_room(id: int,seed_value: int,index: int) -> void:
- var event:=WorldEvent.new(WorldEvent.kind_for(run_seed,sector,index,event_catalog),run_state,seed_value+id*233)
+ var event:=WorldEvent.new(WorldEvent.kind_for(run_seed,floor_depth(),index,event_catalog),run_state,seed_value+id*233)
  world_events[id]=event
  station(layout.center(id)+Vector3(3,0.7,-3),WorldEvent.NAMES[WorldEvent.IDS.find(event.kind)],-800-id)
  var body: Node3D=stations.back()
@@ -3469,7 +3533,7 @@ func event_interaction(item: Node3D,stage: int) -> bool:
 func build_bonus_room(id: int,seed_value: int) -> void:
  var center:=layout.center(id)
  if layout.rooms[id].kind=="shop":
-  var model:=Shop.new(run_state,seed_value+id*17011,sector*100+id)
+  var model:=Shop.new(run_state,seed_value+id*17011,floor_depth()*100+id)
   bonus_shops[id]=model
   var stands: Array[Pedestal]=[]
   for i in range(model.offers.size()):
@@ -3518,7 +3582,7 @@ func claim_choice(index: int) -> bool:
  apply_effects()
  return true
 func claim_starter_blueprint() -> bool:
- if not in_run or ended or sector!=1 or not is_instance_valid(starter_pedestal) or not Weapon.DATA.has(starter_offer) or not run_state.claim_starter(starter_offer):
+ if not in_run or ended or floor_depth()!=1 or not is_instance_valid(starter_pedestal) or not Weapon.DATA.has(starter_offer) or not run_state.claim_starter(starter_offer):
   return false
  weapon.equip(run_state.weapon)
  weapon_view.equip(weapon.id)
@@ -4089,7 +4153,7 @@ func _physics_process(delta: float) -> void:
   prompt.text=source
 
 func update_run_hud(spec: Array,delta: float) -> void:
- heading.text=local_text("Sector %d/%d · %s")%[sector,SECTORS,local_text(SECTOR_NAMES[sector-1])]
+ heading.text=local_text("Floor %d · %s")%[endless_depth,local_text(SECTOR_NAMES[sector-1])] if run_mode==RunConfig.ENDLESS else local_text("Sector %d/%d · %s")%[sector,SECTORS,local_text(SECTOR_NAMES[sector-1])]
  heading.text+="\n"+local_text(RunConfig.name_for(difficulty))+" · "+local_text("%s map")%tutorial_key("map")
  if not floor_map.visible:
   heading.text+="\n"+local_text("Map hidden by Oblivion")
@@ -4273,8 +4337,26 @@ func update_world_prompt() -> void:
   prompt.text += "\nSupply cache empty" if supply_used else "\nE: take 30 HP and 36 reserve ammo"
  elif stage == -1:
   prompt.text += "\nE: Prepare expedition"
- else:
-  prompt.text += ("\nE: Next sector" if sector<SECTORS else "\nE: Evacuate") if remaining == 0 else "\nEliminate remaining enemies"
+ elif stage==-2:
+  if remaining>0:
+   prompt.text+="\n"+local_text("Eliminate remaining enemies")
+  elif run_mode==RunConfig.ENDLESS:
+   if endless_depth>=RunConfig.MAX_ENDLESS_DEPTH:
+    prompt.text+="\n"+local_text("E: Extract")
+   else:
+    prompt.text+="\n"+local_text("E: Descend · T: Extract")
+    if confirmation_stage==stage and confirmation_terms=="endless_extract":
+     prompt.text+="\n"+local_text("T again: confirm extraction")
+    if Input.is_action_just_pressed("cycle"):
+     if confirmation_stage==stage and confirmation_terms=="endless_extract" and confirmation_left>0:
+      clear_confirmation()
+      request_exit(true)
+     else:
+      confirmation_stage=stage
+      confirmation_terms="endless_extract"
+      confirmation_left=4.0
+  else:
+   prompt.text+=("\nE: Next sector" if sector<SECTORS else "\nE: Evacuate")
  if Input.is_action_just_pressed("interact"):
   if stage == -1:
    show_briefing.call_deferred(true,not profile.checkpoint.is_empty())
@@ -4491,7 +4573,8 @@ func set_paused(value: bool) -> void:
    exit_save.disabled=not can_save or profile.checkpoint.is_empty()
    exit_save.name="ExitPreviousCheckpoint"
    var abandon:=button(actions,local_text("Abandon expedition..."),func():
-    show_pause_confirmation(actions,notice,"Abandon expedition...","Current sector progress is lost. Completed sector XP is retained.",func():
+    var warning: String="Abandoning Endless descent records the run without XP." if run_mode==RunConfig.ENDLESS else "Current sector progress is lost. Completed sector XP is retained."
+    show_pause_confirmation(actions,notice,"Abandon expedition...",warning,func():
      set_paused(false)
      ended=true
      finish_run(false,"abandoned")))

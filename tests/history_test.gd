@@ -28,6 +28,16 @@ func _initialize() -> void:
  won.sectors=3
  check(History.matching_indices([record,won],"42",0,"")==[0,1] and History.matching_indices([record,won]," 42 ",2,"standard")==[0],"Journal matches seed, outcome and legacy standard difficulty")
  check(History.matching_indices([record,won],"42",1,"high")==[1] and History.matching_indices([record,won],"439",0,"").is_empty(),"Journal handles matching wins and empty filters")
+ var extracted:=record.duplicate(true)
+ extracted.mode="endless"
+ extracted.depth=4
+ extracted.sectors=4
+ extracted.reason="extracted"
+ extracted.xp=80
+ check(History.valid_record(extracted) and History.totals([extracted]).endless_best==4 and History.totals([extracted]).wins==0,"Endless extraction separate from expedition victories")
+ check(History.matching_indices([record,extracted],"42",0,"","endless")==[1] and History.matching_indices([record,extracted],"42",1,"")==[1],"Endless filter and successful extraction")
+ extracted.won=true
+ check(not History.valid_record(extracted),"Endless does not award expedition victories")
  var latest_geometry_record:=record.duplicate(true)
  latest_geometry_record.geometry_version=10
  check(History.valid_record(latest_geometry_record),"V10 geometry history record")

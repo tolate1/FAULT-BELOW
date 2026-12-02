@@ -13,6 +13,11 @@ func _initialize() -> void:
  for s in ["-1","+1","12.5","123a","4294967296","99999999999"]:
   check(Config.parse_seed(s)==-2,"Reject "+s)
  check(Config.xp(3,true,"standard")==225 and Config.xp(3,true,"high")==281 and Config.xp(3,true,"anomaly")==338,"Difficulty XP")
+ check(Config.valid_mode(Config.ENDLESS) and not Config.valid_mode("invalid") and Config.biome(4)==1 and Config.biome(7)==1,"Distinct loop mode and biome repeat")
+ check(Config.floor_seed(42,1)==42 and Config.floor_seed(42,4)==300051 and Config.floor_seed(42,4)!=Config.floor_seed(42,1),"Depth changes the seed when a biome repeats")
+ check(Config.threat_counts(Config.ENDLESS,1)=={1:2,2:3,3:1} and Config.threat_counts(Config.ENDLESS,4)=={1:3,2:3,3:1} and Config.threat_counts(Config.ENDLESS,7)=={1:3,2:4,3:1},"Growing encounter budget")
+ check(Config.health_scale(Config.ENDLESS,7)>Config.health_scale(Config.ENDLESS,4) and Config.health_scale(Config.ENDLESS,21)==Config.health_scale(Config.ENDLESS,4096) and Config.strike_scale(Config.EXPEDITION,3)==1.0,"Combat scaling plateaus")
+ check(Config.endless_xp(4,"extracted","standard")==80 and Config.endless_xp(4,"combat","standard")==40 and Config.endless_xp(4,"abandoned","standard")==0 and Config.endless_xp(4096,"extracted","anomaly")==450,"Bounded endless settlements")
  for s in range(1,4):
   for room in [1,2]:
    for risk in Config.IDS:

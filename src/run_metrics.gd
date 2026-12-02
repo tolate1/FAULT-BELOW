@@ -1,5 +1,6 @@
 extends RefCounted
 const Weapon=preload("res://src/weapon.gd")
+const Config=preload("res://src/run_config.gd")
 const FIELDS=["dealt","received","visited","cleared","bosses"]
 var totals: Dictionary={"dealt":0,"received":0,"visited":0,"cleared":0,"bosses":0}
 var weapon_shots: Dictionary={}
@@ -24,7 +25,7 @@ func restore(d: Dictionary) -> void:
  totals=d.totals.duplicate(true)
  weapon_shots=d.weapon_shots.duplicate(true)
  complete=d.complete
-static func valid(d: Variant) -> bool:
+static func valid(d: Variant,mode: String=Config.EXPEDITION) -> bool:
  if not d is Dictionary or typeof(d.get("complete"))!=TYPE_BOOL or not d.get("totals") is Dictionary or not d.get("weapon_shots") is Dictionary:
   return false
  if d.totals.size()!=FIELDS.size():
@@ -33,7 +34,7 @@ static func valid(d: Variant) -> bool:
   var n: Variant=d.totals.get(field)
   if typeof(n)!=TYPE_INT or n<0 or n>1000000000:
    return false
- if d.totals.bosses>d.totals.cleared or d.totals.cleared>d.totals.visited or d.totals.bosses>3 or d.totals.cleared>9 or d.totals.visited>48:
+ if d.totals.bosses>d.totals.cleared or d.totals.cleared>d.totals.visited or d.totals.bosses>Config.max_depth(mode) or d.totals.cleared>3*Config.max_depth(mode) or d.totals.visited>16*Config.max_depth(mode):
   return false
  for id in d.weapon_shots:
   if not Weapon.DATA.has(id) or typeof(d.weapon_shots[id])!=TYPE_INT or d.weapon_shots[id]<1 or d.weapon_shots[id]>100000000:

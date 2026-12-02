@@ -51,12 +51,13 @@ func corridor_checks(scene: Node,gate_open: bool) -> bool:
 func kill_rooms(scene: Node) -> bool:
  for id in [1,2]:
   await go(scene,id)
+  var expected_count: int=scene.RunConfig.threat_counts(scene.run_mode,scene.floor_depth())[id]
   var n := 0
   for node in scene.world.get_children():
    if node is Enemy and node.room_center==scene.layout.center(id):
     n+=1
     node.hurt(1000)
-  if not check(n==(2 if id==1 else 3) and scene.cleared.has(id),"Combat room reward"):
+  if not check(n==expected_count and scene.cleared.has(id),"Combat room reward"):
    return false
   await process_frame
   await physics_frame
@@ -113,23 +114,34 @@ func defeat_guardian(scene: Node,foe: Enemy) -> bool:
   return false
  foe.hurt(100000)
  return check(foe.dead and encounter.stopped,"Boss defeat cleans hazards")
-func use_exit(scene: Node) -> bool:
+func use_exit(scene: Node,extract: bool=false) -> bool:
  await go(scene,4,Vector3(3,0.1,-1.1))
- var sector: int=scene.sector
+ var depth: int=scene.floor_depth()
  scene.player.pitch=-0.25
  scene.player.camera.rotation.x=-0.25
  await physics_frame
  var target: Dictionary=scene.ray(2.5)
  if not check(not target.is_empty() and target.collider.get_meta("stage",0)==-2,"Exit raycast"):
   return false
- # Exercise the same InputMap path as the E key.
- Input.action_press("interact")
+ # Exercise the actual station bindings after a controlled approach.
+ var action: String="cycle" if extract else "interact"
+ Input.action_press(action)
  await physics_frame
  await process_frame
- Input.action_release("interact")
+ Input.action_release(action)
  await physics_frame
  await process_frame
- return check(scene.completed_sectors==sector and (scene.sector==sector+1 or scene.results_shown),"E sector transition")
+ if extract:
+  if not check(not scene.results_shown and scene.confirmation_terms=="endless_extract","Extraction needs a second press"):
+   return false
+  Input.action_press(action)
+  await physics_frame
+  await process_frame
+  Input.action_release(action)
+  await physics_frame
+  await process_frame
+  return check(scene.completed_sectors==depth and scene.results_shown,"Repeat interaction extracts on the current floor")
+ return check(scene.completed_sectors==depth and (scene.floor_depth()==depth+1 or scene.results_shown),"E sector transition")
 # Controlled approach to each actual 3D interaction target; E is real input.
 func training_interact(scene: Node,body: Node3D,target_y: float) -> void:
  scene.player.position=Vector3(body.position.x,0.10,body.position.z+1.8)
@@ -819,6 +831,86 @@ func expedition_hud_smoke(scene: Node) -> bool:
   return false
  scene.set_paused(false)
  print("Expedition HUD: regions, known map objectives, low HP and jam, hidden odds, dossier sources and cancel-safe pause")
+ return true
+
+func endless_smoke(scene: Node) -> bool:
+ scene.show_menu()
+ var starting_xp: int=scene.profile.xp
+ var challenges: Dictionary=scene.profile.challenge_progress.duplicate(true)
+ scene.show_briefing()
+ var mode: OptionButton=scene.ui.find_child("ModeChoice",true,false)
+ var seed: LineEdit=scene.ui.find_child("SeedInput",true,false)
+ var start: Button=scene.ui.find_child("StartExpedition",true,false)
+ mode.select(1)
+ mode.item_selected.emit(1)
+ seed.text="20261202"
+ start.pressed.emit()
+ for frame in range(4): await process_frame
+ await physics_frame
+ if not check(scene.run_mode=="endless" and scene.sector==1 and scene.floor_depth()==1 and scene.profile.checkpoint.version==CP.ENDLESS_VERSION and not scene.request_exit(true),"Briefing starts Endless and extraction is gated"):
+  return false
+ var initial_seed: int=scene.layout.seed_value
+ scene.run_state.credits=600
+ scene.run_state.cards["damage"]=1
+ for depth in range(1,4):
+  if not await kill_rooms(scene):
+   return false
+  if not await use_exit(scene):
+   return false
+  if not check(scene.floor_depth()==depth+1 and scene.profile.checkpoint.depth==depth+1 and not scene.results_shown,"Endless advances without campaign settlement"):
+   return false
+ if not check(scene.sector==1 and scene.floor_depth()==4 and scene.layout.seed_value!=initial_seed and scene.remaining==7 and scene.run_state.cards.damage==1 and scene.run_state.credits>600 and scene.profile.xp==starting_xp,"Floor 4 loops biome, grows budget, carries the build and delays XP"):
+  return false
+ var disk: Dictionary=scene.profile.checkpoint.duplicate(true)
+ scene.show_menu()
+ var fresh=load("res://src/progression.gd").new()
+ var loaded: bool=scene.store.load_profile(fresh)
+ var saved: Dictionary=fresh.checkpoint.duplicate(true)
+ # ConfigFile serializes seconds as decimal text.
+ var same_elapsed:=is_equal_approx(float(saved.get("elapsed",-1.0)),float(disk.elapsed))
+ saved.erase("elapsed")
+ disk.erase("elapsed")
+ if not check(loaded and same_elapsed and saved==disk,"Floor 4 checkpoint is readable on disk"):
+  for key in disk:
+   if disk[key]!=saved.get(key): print("Endless checkpoint differs: ",key," (",disk[key],", ",saved.get(key),")")
+  return false
+ scene.profile=fresh
+ scene.resume_checkpoint()
+ if not check(scene.floor_depth()==4 and scene.remaining==7 and scene.layout.seed_value!=initial_seed,"Endless resume rebuilds the exact floor budget"):
+  return false
+ if not await kill_rooms(scene):
+  return false
+ await go(scene,4,Vector3(3,0.1,-1.1))
+ for frame in range(8): await physics_frame
+ if not check(scene.save_safe_checkpoint() and scene.profile.checkpoint.version==CP.ENDLESS_SAFE_VERSION,"Endless safe-room snapshot after all seven enemies"):
+  return false
+ scene.show_menu()
+ scene.resume_checkpoint()
+ if not check(scene.remaining==0 and scene.cleared.size()==3 and scene.floor_depth()==4 and scene.exit_gate.position.y>4.0,"Safe resume preserves grown counts and the open exit"):
+  return false
+ if not await use_exit(scene,true):
+  return false
+ var record: Dictionary=scene.profile.history[0]
+ if not check(record.mode=="endless" and record.depth==4 and record.sectors==4 and record.reason=="extracted" and not record.won and record.xp==80 and scene.profile.xp==starting_xp+80 and scene.profile.challenge_progress==challenges and scene.profile.checkpoint.is_empty(),"Single atomic Endless settlement with separate records and challenge progress"):
+  return false
+ scene.finish_run(false,"extracted")
+ if not check(scene.profile.xp==starting_xp+80,"Repeat settlement pays no XP"):
+  return false
+ scene.show_history()
+ var filter: OptionButton=scene.ui.find_child("JournalMode",true,false)
+ filter.select(2)
+ filter.item_selected.emit(2)
+ var entry: Button=scene.ui.find_child("JournalRecord0",true,false)
+ if not check(is_instance_valid(entry) and entry.text.contains("Endless"),"History mode filter reveals extracted run"):
+  return false
+ entry.pressed.emit()
+ var replay: Button=scene.ui.find_child("ReplaySeed",true,false)
+ replay.pressed.emit()
+ mode=scene.ui.find_child("ModeChoice",true,false)
+ if not check(mode.selected==1,"Endless seed replay preserves mode"):
+  return false
+ scene.show_menu()
+ print("Endless smoke: four physical floors, loop budget, carryover, safe and entrance resume, extraction, journal and XP")
  return true
 
 func run_test() -> void:
@@ -3536,6 +3628,8 @@ func run_test() -> void:
   if not await use_exit(scene):
    return
  if not check(scene.results_shown and scene.completed_sectors==3 and scene.run_seed==314159 and scene.geometry_version==10 and scene.profile.xp==225 and scene.kills==21 and scene.profile.history.size()==1 and scene.profile.history[0].seed==314159 and scene.profile.history[0].geometry_version==10 and scene.profile.checkpoint.is_empty(),"Second full v10 walkthrough and persisted rewards: seed=%d xp=%d kills=%d history=%s"%[scene.run_seed,scene.profile.xp,scene.kills,str(scene.profile.history)]):
+  return
+ if not await endless_smoke(scene):
   return
  scene.show_menu()
  for suffix in ["",".bak",".tmp"]:

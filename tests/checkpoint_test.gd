@@ -3,6 +3,8 @@ const P=preload("res://src/progression.gd")
 const Store=preload("res://src/profile_store.gd")
 const CP=preload("res://src/checkpoint.gd")
 const C=preload("res://src/card_catalog.gd")
+const Config=preload("res://src/run_config.gd")
+const Metrics=preload("res://src/run_metrics.gd")
 var failures:=0
 func check(ok: bool,msg: String) -> void:
  if not ok:
@@ -13,6 +15,27 @@ func _initialize() -> void:
  p.unlocked.append("compact_smg")
  var d: Dictionary={"version":1,"seed":42,"sector":2,"completed":1,"credits":321,"weapon":"compact_smg","allowed":["p9","compact_smg"],"allowed_cards":C.STARTER.duplicate(),"sold":{"1:0:0":true},"cards":{"damage":2},"curses":{"burden":1},"second_wind_used":false,"location_level":0,"starter_claimed":false,"portable_unlocked":false,"portable_charges":0,"challenges":{"damage":300},"event_serial":45,"class":"operator","ability_cooldown":8.0,"grenades":1,"grenade":"frag","grenade_options":["frag"],"hp":81,"armor":13,"magazine":7,"reserve":91,"cooldown":0.2,"reload_left":0.0,"clear_left":0.0,"equip_left":0.0,"jammed":false,"elapsed":120.5,"kills":6,"shots":20,"hits":12}
  check(CP.valid(d),"Valid checkpoint")
+ var endless:=d.duplicate(true)
+ endless.version=CP.ENDLESS_VERSION
+ endless.mode=Config.ENDLESS
+ endless.depth=4
+ endless.sector=1
+ endless.completed=3
+ endless.metrics=Metrics.new().snapshot()
+ endless.metrics.totals={"dealt":2100,"received":75,"visited":51,"cleared":9,"bosses":3}
+ check(CP.valid(endless),"Endless checkpoint carries telemetry over the legacy sector bounds")
+ var invalid_endless:=endless.duplicate(true)
+ invalid_endless.sector=3
+ check(not CP.valid(invalid_endless),"Reject inconsistent biome on floor four")
+ invalid_endless=endless.duplicate(true)
+ invalid_endless.erase("depth")
+ check(not CP.valid(invalid_endless),"Reject missing depth for noninitial endless")
+ invalid_endless=endless.duplicate(true)
+ invalid_endless.version=CP.VERSION
+ check(not CP.valid(invalid_endless),"Reject endless encoded as a legacy checkpoint")
+ invalid_endless=endless.duplicate(true)
+ invalid_endless.depth=Config.MAX_ENDLESS_DEPTH+1
+ check(not CP.valid(invalid_endless),"Reject unsupported depth")
  var latest_geometry:=d.duplicate(true)
  latest_geometry.geometry_version=7
  check(CP.valid(latest_geometry),"V7 geometry checkpoint")
