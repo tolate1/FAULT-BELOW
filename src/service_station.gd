@@ -101,7 +101,7 @@ func describe(id: String,hp: int,max_hp: int,armor: int,max_armor: int,charges: 
   "altar":
    if altar_card.is_empty() or altar_curse.is_empty() or not Catalog.can_add(run.cards,altar_card) or Effects.count(run,altar_curse)>=20:
     return "No eligible bargain"
-   return "E: %s + %s curse — %d CR\n%s\n%s"%[Catalog.DATA[altar_card][0],Effects.CURSES[altar_curse][0],price,Catalog.DATA[altar_card][1],Effects.CURSES[altar_curse][1]]
+   return "E: %s + %s curse — %d CR\n%s\n%s"%[Catalog.DATA[altar_card][0],Effects.CURSES[altar_curse][0],price,Catalog.DATA[altar_card][1],Effects.curse_description(altar_curse)]
   "ammo": return "E: +%d reserve ammunition — %d CR"%[Economy.AMMO_RESTOCK_AMOUNT,price]
   "armor": return "Armor full" if armor>=max_armor else "E: Restore up to %d armor — %d CR"%[Economy.ARMOR_AMOUNT,price]
   "grenades": return "Grenades full" if charges>=capacity else "E: +%d grenade — %d CR"%[Economy.GRENADE_AMOUNT,price]
