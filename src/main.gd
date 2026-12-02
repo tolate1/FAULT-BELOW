@@ -2959,7 +2959,7 @@ func build_exploration(id: int) -> void:
  box_at(c+Vector3(4.5,1.45,-6.5),Vector3(3.3,2.9,0.3),steel)
  box_at(c+Vector3(4.5,3.0,-4.65),Vector3(3.3,0.2,3.7),steel)
  vault_gate=box_at(c+Vector3(4.5,1.45,-2.8),Vector3(3.0,2.9,0.25),Color(0.57,0.34,0.22))
- station(c+Vector3(4.5,0.7,-5.7),"Sealed reserve / 70 CR + 24 ammo",-901)
+ station(c+Vector3(4.5,0.7,-5.7),"Sealed reserve / %d CR + %d ammo"%[Economy.EXPLORATION_VAULT_CREDITS,Economy.EXPLORATION_VAULT_AMMO],-901)
  vault_terminal=stations.back()
  vault_terminal.set_meta("exploration","vault")
  if exploration.has_secret:
@@ -3006,13 +3006,13 @@ func build_secret_alcove(c: Vector3,steel: Color) -> void:
  seam.material_override=mat
  secret_panel.add_child(seam)
  seam.position=Vector3(0.9,0,-0.135)
- station(c+Vector3(-4.5,0.7,5.75),"Maintenance reserve / 45 CR + 18 ammo",-903)
+ station(c+Vector3(-4.5,0.7,5.75),"Maintenance reserve / %d CR + %d ammo"%[Economy.EXPLORATION_SECRET_CREDITS,Economy.EXPLORATION_SECRET_AMMO],-903)
  secret_terminal=stations.back()
  secret_terminal.set_meta("exploration","secret_reward")
 func refresh_exploration() -> void:
  if exploration==null: return
  key_terminal.get_child(key_terminal.get_child_count()-1).text="Key collected" if exploration.key_taken else "Access key / upper platform"
- vault_terminal.get_child(vault_terminal.get_child_count()-1).text="Reserve collected" if exploration.claimed else ("Reserve / 70 CR + 24 ammo" if exploration.key_taken else "Reserve locked")
+ vault_terminal.get_child(vault_terminal.get_child_count()-1).text="Reserve collected" if exploration.claimed else ("Reserve / %d CR + %d ammo"%[Economy.EXPLORATION_VAULT_CREDITS,Economy.EXPLORATION_VAULT_AMMO] if exploration.key_taken else "Reserve locked")
  vault_gate.position.y=4.65 if exploration.key_taken else 1.45
  if exploration.has_secret:
   secret_panel.position.y=4.45 if exploration.secret_open else 1.4
@@ -3026,10 +3026,10 @@ func exploration_interaction(item: Node3D) -> bool:
    refresh_exploration()
    status="Concealed maintenance alcove discovered"
  elif item==secret_terminal:
-  prompt.text+="\nReserve recovered" if exploration.secret_claimed else ("\nE: Collect 45 CR + 18 ammo" if exploration.secret_open else "\nPanel locked")
+  prompt.text+="\nReserve recovered" if exploration.secret_claimed else ("\nE: Collect %d CR + %d ammo"%[Economy.EXPLORATION_SECRET_CREDITS,Economy.EXPLORATION_SECRET_AMMO]" if exploration.secret_open else "\nPanel locked")
   if Input.is_action_just_pressed("interact") and exploration.claim_secret():
-   run_state.credits+=45
-   weapon.reserve+=18
+   run_state.credits+=Economy.EXPLORATION_SECRET_CREDITS
+   weapon.reserve+=Economy.EXPLORATION_SECRET_AMMO
    refresh_exploration()
    status="Secret reserve recovered"
    run_state.events.publish("world_event",{"room":exploration.room,"kind":"secret","state":"success"})
@@ -3039,10 +3039,10 @@ func exploration_interaction(item: Node3D) -> bool:
    refresh_exploration()
    status="Access key acquired — reserve door unlocked"
  elif item==vault_terminal:
-  prompt.text+="\nReserve collected" if exploration.claimed else ("\nE: Collect 70 CR + 24 ammo" if exploration.key_taken else "\nRequires access key")
+  prompt.text+="\nReserve collected" if exploration.claimed else ("\nE: Collect %d CR + %d ammo"%[Economy.EXPLORATION_VAULT_CREDITS,Economy.EXPLORATION_VAULT_AMMO]" if exploration.key_taken else "\nRequires access key")
   if Input.is_action_just_pressed("interact") and exploration.claim():
-   run_state.credits+=70
-   weapon.reserve+=24
+   run_state.credits+=Economy.EXPLORATION_VAULT_CREDITS
+   weapon.reserve+=Economy.EXPLORATION_VAULT_AMMO
    refresh_exploration()
    status="Hidden reserve collected"
    run_state.events.publish("world_event",{"room":exploration.room,"kind":"vault","state":"success"})
