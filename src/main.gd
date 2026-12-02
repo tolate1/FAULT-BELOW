@@ -1871,7 +1871,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
  Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 func open_tutorial() -> void:
  if in_run: return
- open_practice()
+ build_world(false,-1,false,{},"standard",true)
  tutorial_active=true
  tutorial_step=0
  tutorial_origin=player.position
@@ -1987,6 +1987,8 @@ func tutorial_purchase(index: int) -> bool:
 func open_practice() -> void:
  if in_run: return
  build_world(false,-1,false,{},"standard",true)
+ add_practice_target(Vector3(3,0,-21))
+ course_sign(Vector3(3,2.2,-17),"RIGHT LANE / LINE UP TWO TARGETS")
 
 func build_practice_room() -> void:
  var concrete:=Color(0.32,0.39,0.40)
@@ -2001,21 +2003,24 @@ func build_practice_room() -> void:
  weapon=Weapon.new()
  shot_rng.seed=19271
  for p in [Vector3(0,0,-6),Vector3(-3,0,-12),Vector3(3,0,-18)]:
-  var dummy:=Enemy.new()
-  dummy.hp=1000000
-  dummy.objective_name="TRAINING TARGET"
-  world.add_child(dummy)
-  dummy.position=p
-  dummy.set_physics_process(false)
-  dummy.label.text=loc("TRAINING TARGET / %.0f m")%player.position.distance_to(p)
-  dummy.damaged.connect(practice_hit.bind(dummy))
-  practice_targets.append(dummy)
+  add_practice_target(p)
  station(Vector3(-3,0.7,2),"T / E: Weapon selection",110)
  station(Vector3(3,0.7,2),"Reset ammunition / metrics",111)
  station(Vector3(0,0.7,7),"Return to main menu",109)
  build_practice_course()
  build_vertical_training()
  status="Practice only: no XP, discoveries or run progress"
+
+func add_practice_target(position: Vector3) -> void:
+ var dummy:=Enemy.new()
+ dummy.hp=1000000
+ dummy.objective_name="TRAINING TARGET"
+ world.add_child(dummy)
+ dummy.position=position
+ dummy.set_physics_process(false)
+ dummy.label.text=loc("TRAINING TARGET / %.0f m")%player.position.distance_to(position)
+ dummy.damaged.connect(practice_hit.bind(dummy))
+ practice_targets.append(dummy)
 
 func stair_flight(start: Vector3,count: int,rise: float,tread: float,width: float,color: Color,z_direction: float=-1.0) -> Array[StaticBody3D]:
  var steps: Array[StaticBody3D]=[]
@@ -2148,10 +2153,12 @@ func practice_fire() -> bool:
    world.add_child(projectile)
    projectile.global_position=player.camera.global_position
   else:
-   var hit:=ray(80.0,spread)
-   if not hit.is_empty() and hit.collider is Enemy and hit.collider in practice_targets:
-    var training_damage:=roundi(float(spec[1])*(Effects.damage(tutorial_run) if tutorial_active and tutorial_run!=null else 1.0))
-    if hit.collider.hurt(training_damage):
+   var targets:=ballistic_targets(spread)
+   var training_damage:=float(spec[1])*(Effects.damage(tutorial_run) if tutorial_active and tutorial_run!=null else 1.0)
+   for i in range(targets.size()):
+    var target:=targets[i]
+    var factor:=1.0 if i==0 else float(Weapon.PENETRATION_DAMAGE[weapon.id])
+    if target in practice_targets and target.hurt(roundi(training_damage*factor)):
      hit_shot=true
  if hit_shot: shots_hit+=1
  player.add_recoil(0.0 if reduced_motion else (0.018 if bool(spec[6]) else 0.035))
@@ -2173,6 +2180,8 @@ func tick_practice(delta: float) -> void:
  if wants_fire and not fire_blocked: practice_fire()
  weapon_view.update(delta,player.aiming,weapon.reload_left>0 or weapon.equip_left>0)
  heading.text=loc("TRAINING / NO PROGRESSION\n%s | %d / %d %s | %s\nShots %d | Hits %d | Damage %d | Avg DPS %.1f\n%s fire / %s aim / %s reload / %s stations\n%s")%[spec[0],weapon.magazine,weapon.reserve,weapon.ammo_type(),loc(weapon.state_name()),shots_fired,shots_hit,practice_damage,practice_damage/maxf(0.1,practice_elapsed),tutorial_key("fire"),tutorial_key("aim"),tutorial_key("reload"),tutorial_key("interact"),loc(status)]
+ if Weapon.PENETRATION_DAMAGE.has(weapon.id):
+  heading.text+="\n"+loc("Penetration: %d%% damage to a second target")%roundi(float(Weapon.PENETRATION_DAMAGE[weapon.id])*100.0)
  heading.text+=loc("\nMovement: %s | %.2fs | Best %s")%[loc(COURSE_NAMES[course_step]),course_time,("%.2fs"%course_best if course_best>0 else "—")]
  update_tutorial()
  if tutorial_active:
@@ -2513,6 +2522,29 @@ func ray(distance: float, spread: float = 0.0) -> Dictionary:
  var query := PhysicsRayQueryParameters3D.create(origin,origin+direction*distance)
  query.exclude = [player.get_rid()]
  return player.get_world_3d().direct_space_state.intersect_ray(query)
+# Recast along the same ray with only the first target excluded. World
+# geometry and all other bodies still block the path.
+func ballistic_targets(spread: float) -> Array[Enemy]:
+ var targets: Array[Enemy]=[]
+ var origin:=player.camera.global_position
+ var query:=PhysicsRayQueryParameters3D.create(origin,origin+aim_direction(spread)*80.0)
+ var space:=player.get_world_3d().direct_space_state
+ query.exclude=[player.get_rid()]
+ var first:=space.intersect_ray(query)
+ if first.is_empty() or not first.collider is Enemy:
+  return targets
+ var front: Enemy=first.collider
+ targets.append(front)
+ if not Weapon.PENETRATION_DAMAGE.has(weapon.id) or front.dead or front.boss or front.elite=="armored" or front.elite_shield>0:
+  return targets
+ if not front.objective_name.is_empty() and not (practice_mode and front in practice_targets):
+  return targets
+ query.exclude=[player.get_rid(),front.get_rid()]
+ var second:=space.intersect_ray(query)
+ if not second.is_empty() and second.collider is Enemy:
+  targets.append(second.collider)
+ return targets
+
 func on_enemy_damage(event: Dictionary) -> void:
  if not in_run or ended or run_state==null:
   return
@@ -3796,13 +3828,20 @@ func _physics_process(delta: float) -> void:
      var crit: bool=float(stats.critical_chance)>0 and shot_rng.randf()<float(stats.critical_chance)
      launch_pulse(spread,roundi(float(spec[1])*multiplier*(float(stats.critical_multiplier) if crit else 1.0)),crit)
     else:
-     var hit:=ray(80.0,spread)
-     if not hit.is_empty() and hit.collider is Enemy:
-      var critical: bool=float(stats.critical_chance)>0 and shot_rng.randf()<float(stats.critical_chance)
-      var damage:=roundi(float(spec[1])*multiplier*(float(stats.critical_multiplier) if critical else 1.0))
-      if hit_with_cards(hit.collider,damage,critical):
-       hit_timer=0.15
+     var targets:=ballistic_targets(spread)
+     if targets.is_empty():
+      continue
+     var critical: bool=float(stats.critical_chance)>0 and shot_rng.randf()<float(stats.critical_chance)
+     var base_damage:=float(spec[1])*multiplier
+     var damage:=roundi(base_damage*(float(stats.critical_multiplier) if critical else 1.0))
+     if hit_with_cards(targets[0],damage,critical):
+      hit_shot=true
+     if targets.size()>1:
+      var secondary_damage:=roundi(base_damage*float(Weapon.PENETRATION_DAMAGE[weapon.id]))
+      if targets[1].hurt(secondary_damage,shot_source(false)):
        hit_shot=true
+     if hit_shot:
+      hit_timer=0.15
    if hit_shot:
     shots_hit+=1
    elif weapon.id!="pulse":

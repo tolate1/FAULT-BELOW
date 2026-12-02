@@ -129,6 +129,8 @@ const RU={
  "Calibration purchased — training weapon damage increased": "Калибровка приобретена — урон учебного оружия повышен",
  "Blueprint equipped — proceed to the training airlock": "Чертёж установлен — пройдите к учебному шлюзу",
  "Practice only: no XP, discoveries or run progress": "Тренировка: без опыта, открытий и прогресса забега",
+ "RIGHT LANE / LINE UP TWO TARGETS": "ПРАВАЯ ДОРОЖКА / СОВМЕСТИТЕ ДВЕ МИШЕНИ",
+ "Penetration: %d%% damage to a second target": "Пробитие: %d%% урона второй цели",
  "TRAINING TARGET / %.0f m": "МИШЕНЬ / %.0f м",
  "TRAINING TARGET / HIT %d": "МИШЕНЬ / УРОН %d",
  "T / E: Weapon selection": "Выбор оружия",
