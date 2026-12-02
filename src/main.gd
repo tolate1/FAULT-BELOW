@@ -234,11 +234,12 @@ func show_bindings() -> void:
  panel.add_child(binding_feedback)
  binding_feedback.text="Keyboard and mouse buttons supported. Esc is reserved."
  refresh_binding_labels()
- button(panel,"Restore default keys",func():
+ var reset_button:=button(panel,"Restore default keys",func():
   pending_keys=DEFAULT_KEYS.duplicate()
   binding_capture=""
   refresh_binding_labels())
- button(panel,"Apply bindings",func():
+ reset_button.name="ResetBindings"
+ var apply_button:=button(panel,"Apply bindings",func():
   if not valid_bindings(pending_keys):
    binding_feedback.text="Invalid or conflicting keys."
    return
@@ -250,6 +251,7 @@ func show_bindings() -> void:
   else:
    control_keys=previous
    binding_feedback.text="Save failed; previous bindings retained.")
+ apply_button.name="ApplyBindings"
  button(panel,"Back",show_controls)
 var control_fov: float=75.0
 var control_sensitivity: float=1.0
@@ -668,6 +670,7 @@ func show_first_launch() -> void:
  dossier_line(panel,"Solo is offline. Use the guided range to learn the controls without spending resources or changing your expedition.",16)
  var volume_label:=dossier_line(panel,"Master volume: %d%%"%int(master_volume*100),16)
  var volume:=HSlider.new()
+ volume.name="FirstVolume"
  volume.min_value=0
  volume.max_value=100
  volume.step=1
@@ -676,6 +679,7 @@ func show_first_launch() -> void:
  volume.value_changed.connect(func(value: float): volume_label.text="Master volume: %d%%"%int(value))
  var bright_label:=dossier_line(panel,"Ambient brightness: %d%%"%int(graphics_brightness*100),16)
  var brightness:=HSlider.new()
+ brightness.name="FirstBrightness"
  brightness.min_value=65
  brightness.max_value=150
  brightness.step=5
@@ -697,8 +701,8 @@ func show_first_launch() -> void:
   apply_av_settings()
   if training: open_tutorial()
   else: show_menu()
- button(panel,"Save and start guided training",func(): finish.call(true))
- button(panel,"Save and skip training",func(): finish.call(false))
+ button(panel,"Save and start guided training",func(): finish.call(true)).name="FirstTraining"
+ button(panel,"Save and skip training",func(): finish.call(false)).name="FirstSkip"
  button(panel,"Continue without saving",show_menu)
 func show_menu() -> void:
  clear_scene()
@@ -793,13 +797,14 @@ func show_controls() -> void:
  refresh.call()
  fov_slider.value_changed.connect(func(_value: float): refresh.call())
  sensitivity_slider.value_changed.connect(func(_value: float): refresh.call())
- button(panel,"Restore defaults",func():
+ var reset_button:=button(panel,"Restore defaults",func():
   fov_slider.value=75
   sensitivity_slider.value=1
   invert_check.button_pressed=false
   crouch_check.button_pressed=false
   aim_check.button_pressed=false
   sprint_check.button_pressed=false)
+ reset_button.name="ResetControls"
  var apply_button:=button(panel,"Apply and save",func():
   var old_fov:=control_fov
   var old_sensitivity:=control_sensitivity
