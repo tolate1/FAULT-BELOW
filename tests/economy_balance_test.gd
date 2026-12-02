@@ -16,6 +16,7 @@ const Cache=preload("res://src/reward_cache.gd")
 const Progression=preload("res://src/progression.gd")
 const Challenges=preload("res://src/challenges.gd")
 const WorldEvent=preload("res://src/world_event.gd")
+const Exploration=preload("res://src/exploration.gd")
 var failures:=0
 func check(ok: bool,msg: String) -> void:
  if not ok:
@@ -200,6 +201,17 @@ func trial_event_economy_tests() -> void:
   else:
    check(result.get("credits",0)==0 and result.get("damage",0)==Economy.EVENT_UNKNOWN_CACHE_DAMAGE and state.credits==0,"Unknown cache trap outcome")
   check(unknown.interact(state).is_empty(),"Unknown cache resolves once")
+
+func exploration_reward_tests() -> void:
+ check(Economy.EXPLORATION_VAULT_CREDITS==70 and Economy.EXPLORATION_VAULT_AMMO==24,"Vault reserve reward is centralized")
+ check(Economy.EXPLORATION_SECRET_CREDITS==45 and Economy.EXPLORATION_SECRET_AMMO==18,"Secret reserve reward is centralized")
+ var vault:=Exploration.new(4,true)
+ check(not vault.claim(),"Vault cannot pay before key")
+ vault.key_taken=true
+ check(vault.claim() and not vault.claim(),"Vault reward state is one-time")
+ var secret:=Exploration.new(4,true)
+ check(not secret.claim_secret(),"Secret cannot pay before discovery")
+ check(secret.reveal_secret() and secret.claim_secret() and not secret.claim_secret(),"Secret reserve state is one-time")
 
 func challenge_reward_tests() -> void:
  var profile:=Progression.new()
@@ -426,6 +438,7 @@ func _initialize() -> void:
     check(station.transact(id,50,100,0,25,0,2).is_empty() and state.credits==after,"Service cannot be repeated: "+id)
  cache_economy_tests()
  trial_event_economy_tests()
+ exploration_reward_tests()
  challenge_reward_tests()
  cashflow_matrix()
  print("Economy balance failures: ",failures,"; price cases: ",price_cases,"; reroll/fortune seeds: 500; service seeds: 100")
