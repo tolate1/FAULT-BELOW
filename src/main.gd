@@ -408,6 +408,11 @@ var stations: Array[Node3D] = []
 var status: String = ""
 var in_run: bool = false
 var practice_mode: bool=false
+var tutorial_active: bool=false
+var tutorial_step: int=0
+var tutorial_origin: Vector3=Vector3.ZERO
+var tutorial_reloads: int=0
+const TUTORIAL_STEPS=["Move at least two metres","Hit a training target","Reload the weapon","Toggle the flashlight","Complete the movement course","Interact with the refill station","Training complete — return to the menu"]
 var practice_ids: Array[String]=[]
 var practice_targets: Array[Enemy]=[]
 var practice_damage: int=0
@@ -446,6 +451,9 @@ func clear_scene() -> void:
  binding_buttons.clear()
  binding_feedback=null
  practice_mode=false
+ tutorial_active=false
+ tutorial_step=0
+ tutorial_reloads=0
  practice_ids.clear()
  practice_targets.clear()
  practice_ladder=null
@@ -594,6 +602,7 @@ func show_menu() -> void:
   button(panel,"Enter hub",func(): build_world(false))
   button(panel,"New expedition",func(): show_briefing(false))
  button(panel,"Training range",open_practice)
+ button(panel,"Guided training",open_tutorial)
  button(panel,"Challenges",show_challenges)
  button(panel,"Expedition records",show_history)
  button(panel,"Field archive",open_menu_archive)
@@ -1373,6 +1382,38 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   weapon_view.scale=Vector3.ONE*0.8
   weapon_view.position=Vector3(0.23,-0.21,-0.38)
  Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+func open_tutorial() -> void:
+ if in_run: return
+ open_practice()
+ tutorial_active=true
+ tutorial_step=0
+ tutorial_origin=player.position
+ tutorial_reloads=0
+ status="Guided training — no resources or progression consumed"
+func tutorial_key(action: String) -> String:
+ return OS.get_keycode_string(int(control_keys.get(action,DEFAULT_KEYS.get(action,KEY_NONE))))
+func tutorial_hint() -> String:
+ match tutorial_step:
+  0: return "%s / %s / %s / %s — move two metres"%[tutorial_key("forward"),tutorial_key("left"),tutorial_key("back"),tutorial_key("right")]
+  1: return "Aim at a training target and fire"
+  2: return tutorial_key("reload")+" — reload after hitting a target"
+  3: return tutorial_key("flashlight")+" — turn on the flashlight"
+  4: return "East lane: cross START, jump, crouch, climb the ramp and reach FINISH"
+  5: return "Return to the refill station at spawn and press "+tutorial_key("interact")
+ return "Training complete. Use the exit station or Esc to return."
+func update_tutorial() -> void:
+ if not tutorial_active or tutorial_step>=6:
+  return
+ var done:=false
+ match tutorial_step:
+  0: done=Vector2(player.position.x-tutorial_origin.x,player.position.z-tutorial_origin.z).length()>=2.0
+  1: done=shots_hit>0
+  2: done=tutorial_reloads>0 and weapon.reload_left<=0.0
+  3: done=player.flashlight_enabled
+  4: done=course_step==5
+ if done:
+  tutorial_step+=1
+  status="Training step %d/6 complete"%tutorial_step
 func open_practice() -> void:
  if in_run: return
  build_world(false,-1,false,{},"standard",true)
@@ -1551,13 +1592,20 @@ func tick_practice(delta: float) -> void:
  update_practice_course(delta)
  if shots_fired>0: practice_elapsed+=delta
  if fire_blocked and not Input.is_action_pressed("fire"): fire_blocked=false
- if Input.is_action_just_pressed("reload"): weapon.reload()
+ if Input.is_action_just_pressed("reload"):
+  var before_reload: float=weapon.reload_left
+  weapon.reload()
+  if tutorial_active and tutorial_step==2 and before_reload<=0 and weapon.reload_left>0:
+   tutorial_reloads+=1
  var spec: Array=weapon.spec()
  var wants_fire:=Input.is_action_pressed("fire") if bool(spec[6]) else Input.is_action_just_pressed("fire")
  if wants_fire and not fire_blocked: practice_fire()
  weapon_view.update(delta,player.aiming,weapon.reload_left>0 or weapon.equip_left>0)
  heading.text="TRAINING / NO PROGRESSION\n%s | %d / %d %s | %s\nShots %d | Hits %d | Damage %d | Avg DPS %.1f\nLMB fire / RMB aim / R reload / E stations\n%s"%[spec[0],weapon.magazine,weapon.reserve,weapon.ammo_type(),weapon.state_name(),shots_fired,shots_hit,practice_damage,practice_damage/maxf(0.1,practice_elapsed),status]
  heading.text+="\nMovement: %s | %.2fs | Best %s"%[COURSE_NAMES[course_step],course_time,("%.2fs"%course_best if course_best>0 else "—")]
+ update_tutorial()
+ if tutorial_active:
+  heading.text+="\nGUIDED TRAINING %d/6 — %s"%[tutorial_step,tutorial_hint()]
  prompt.text=""
  prompt.position=Vector2(get_viewport().get_visible_rect().size.x*0.5-240,get_viewport().get_visible_rect().size.y*0.55)
  prompt.size.x=480
@@ -1583,6 +1631,9 @@ func tick_practice(delta: float) -> void:
    prompt.text="E: Refill ammunition and clear metrics"
    if Input.is_action_just_pressed("interact"):
     if not practice_reset(weapon.id): status="Wait for projectile to settle"
+    elif tutorial_active and tutorial_step==5:
+     tutorial_step=6
+     status="Guided training complete — no XP awarded"
 
 func wall(center: Vector3,direction: Vector2i,opening: bool,half: Vector2,height: float,color: Color) -> void:
  var normal:=Vector3(direction.x,0,direction.y)
