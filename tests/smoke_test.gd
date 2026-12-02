@@ -219,7 +219,13 @@ func settings_smoke(scene: Node) -> bool:
  var volume: HSlider=scene.ui.find_child("FirstVolume",true,false)
  var brightness: HSlider=scene.ui.find_child("FirstBrightness",true,false)
  var skip: Button=scene.ui.find_child("FirstSkip",true,false)
- if not check(not scene.first_launch_complete and is_instance_valid(volume) and is_instance_valid(brightness) and is_instance_valid(skip),"Clean first launch opens setup"):
+ var language: OptionButton=scene.ui.find_child("LanguageChoice",true,false)
+ if not check(not scene.first_launch_complete and is_instance_valid(volume) and is_instance_valid(brightness) and is_instance_valid(skip) and is_instance_valid(language) and language.item_count==2,"Clean first launch opens setup with language choice"):
+  return false
+ language.select(1)
+ language.item_selected.emit(1)
+ await process_frame
+ if not check(TranslationServer.get_locale()=="ru" and scene.ui_language=="en" and str(TranslationServer.translate("Settings"))=="Настройки","First launch language preview without commit"):
   return false
  volume.value=72
  brightness.value=115
@@ -228,8 +234,27 @@ func settings_smoke(scene: Node) -> bool:
  if not check(scene.first_launch_complete and FileAccess.file_exists(scene.settings_path) and is_equal_approx(scene.master_volume,0.72) and is_equal_approx(scene.graphics_brightness,1.15),"First launch preferences saved"):
   return false
  scene.first_launch_complete=false
+ scene.ui_language="en"
+ scene.apply_language("en")
  scene.load_controls()
- if not check(scene.first_launch_complete,"First launch completion persists"):
+ if not check(scene.first_launch_complete and scene.ui_language=="ru" and TranslationServer.get_locale()=="ru","First launch completion and Russian locale persist"):
+  return false
+ var locale_cfg:=ConfigFile.new()
+ if not check(locale_cfg.load(scene.settings_path)==OK and locale_cfg.get_value("interface","language","")=="ru","Language stored in controls file"):
+  return false
+ locale_cfg.set_value("interface","language",17)
+ if not check(locale_cfg.save(scene.settings_path)==OK,"Write invalid-language fixture"):
+  return false
+ scene.load_controls()
+ if not check(scene.ui_language=="en" and TranslationServer.get_locale()=="en" and scene.first_launch_complete,"Malformed language falls back without resetting onboarding"):
+  return false
+ locale_cfg.erase_section_key("interface","language")
+ if not check(locale_cfg.save(scene.settings_path)==OK,"Write legacy-language fixture"):
+  return false
+ scene.load_controls()
+ if not check(scene.ui_language=="en" and scene.first_launch_complete,"Legacy settings use English without repeating first launch"):
+  return false
+ if not check(not scene.change_language("invalid"),"Unsupported locale rejected"):
   return false
  if not await display_settings_smoke(scene):
   return false
@@ -368,6 +393,27 @@ func settings_smoke(scene: Node) -> bool:
  apply_paused.pressed.emit()
  if not check(scene.player.base_fov==75.0 and not scene.player.toggle_crouch and not scene.player.toggle_aim and not scene.player.toggle_sprint,"Reset controls applies during pause"):
   return false
+ scene.show_language_settings()
+ var pause_language: OptionButton=scene.ui.find_child("LanguageChoice",true,false)
+ var apply_language: Button=scene.ui.find_child("ApplyLanguage",true,false)
+ if not check(is_instance_valid(pause_language) and is_instance_valid(apply_language),"Language settings accessible in pause"):
+  return false
+ pause_language.select(1)
+ var preserved_profile: Dictionary=scene.profile.checkpoint.duplicate(true)
+ var good_path: String=scene.settings_path
+ scene.settings_path="user://missing-settings-smoke-directory/controls.cfg"
+ apply_language.pressed.emit()
+ if not check(scene.ui_language=="en" and TranslationServer.get_locale()=="en" and pause_language.selected==0,"Failed language write rolls back locale and selection"):
+  return false
+ scene.settings_path=good_path
+ pause_language.select(1)
+ apply_language.pressed.emit()
+ if not check(scene.ui_language=="ru" and TranslationServer.get_locale()=="ru" and scene.paused and scene.world==retained_world and scene.player==retained_player and scene.profile.checkpoint==preserved_profile,"Language change preserves paused world and checkpoint"):
+  return false
+ pause_language.select(0)
+ apply_language.pressed.emit()
+ if not check(scene.ui_language=="en" and TranslationServer.get_locale()=="en","Language can switch back to English"):
+  return false
  scene.settings_back()
  if not check(scene.paused and not is_instance_valid(scene.pause_settings_panel),"Back returns to pause"):
   return false
@@ -389,7 +435,7 @@ func settings_smoke(scene: Node) -> bool:
   return false
  scene.show_menu()
  await process_frame
- print("Settings smoke: onboarding, disk roundtrip, failure rollback, migration, mouse remap, toggle controls, pause preservation")
+ print("Settings smoke: onboarding, language preview/persistence/fallback/rollback, disk roundtrip, migration, mouse remap, toggle controls, pause preservation")
  return true
 func run_test() -> void:
  var scene = load("res://main.tscn").instantiate()
@@ -2743,7 +2789,11 @@ func run_test() -> void:
  var practice_history: Array=scene.profile.history.duplicate(true)
  var practice_challenges: Dictionary=scene.profile.challenge_progress.duplicate(true)
  scene.show_menu()
+ if not check(scene.change_language("ru"),"Set Russian for guided training regression"):
+  return
  scene.open_tutorial()
+ if not check(scene.tutorial_hint().contains("пройдите два метра"),"Russian lesson text reflects active locale"):
+  return
  await physics_frame
  await physics_frame
  if not check(scene.practice_mode and not scene.in_run and scene.run_state==null and scene.practice_targets.size()==3 and scene.tutorial_active and scene.tutorial_step==0,"Isolated training scene"):
@@ -2914,7 +2964,9 @@ func run_test() -> void:
  if not check(scene.tutorial_step==scene.TUTORIAL_TOTAL and scene.player.position.z>doorway.z+1.0,"Walking through the airlock completes guided training"):
   return
  await capture("55-training-airlock")
- print("Guided tutorial: 10 lessons, input interaction, physical airlock and isolated economy")
+ if not check(scene.tutorial_hint().contains("Обучение завершено"),"Russian tutorial completion text"):
+  return
+ print("Guided tutorial: 10 lessons in Russian, input interaction, physical airlock and isolated economy")
  # A new attempt that leaves the lane is abandoned; it cannot overwrite best time.
  var best_time: float=scene.course_best
  scene.player.position=Vector3(scene.COURSE_X,0.1,3)
@@ -3034,6 +3086,8 @@ func run_test() -> void:
  Input.action_release("interact")
  await physics_frame
  await process_frame
+ if not check(scene.change_language("en"),"Restore English after localized training"):
+  return
  if not check(not scene.practice_mode and scene.profile.xp==practice_xp and scene.profile.checkpoint==practice_cp and scene.profile.history==practice_history and scene.profile.challenge_progress==practice_challenges,"Training leaves profile and checkpoint untouched"):
   return
  # A failed expedition cannot remain stuck under the map or grant duplicate XP.
