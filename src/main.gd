@@ -132,6 +132,101 @@ var profile: Progression = Progression.new()
 var store: Store = Store.new()
 var can_save: bool = true
 const SETTINGS_PATH="user://controls.cfg"
+const DEFAULT_KEYS={"left":KEY_A,"right":KEY_D,"forward":KEY_W,"back":KEY_S,"sprint":KEY_SHIFT,"jump":KEY_SPACE,"crouch":KEY_CTRL,"interact":KEY_E,"reload":KEY_R,"cycle":KEY_T,"ability":KEY_Q,"grenade":KEY_G,"grenade_cycle":KEY_H,"deploy":KEY_J,"map":KEY_M,"build":KEY_TAB,"flashlight":KEY_F}
+var control_keys: Dictionary=DEFAULT_KEYS.duplicate()
+var pending_keys: Dictionary={}
+var binding_capture: String=""
+var binding_buttons: Dictionary={}
+var binding_feedback: Label
+func valid_bindings(candidate: Variant) -> bool:
+ if not candidate is Dictionary or candidate.size()!=DEFAULT_KEYS.size():
+  return false
+ var used: Dictionary={}
+ for action in DEFAULT_KEYS:
+  var key: Variant=candidate.get(action,0)
+  if not key is int or key<=0 or key==KEY_ESCAPE or OS.get_keycode_string(key).is_empty() or used.has(key):
+   return false
+  used[key]=true
+ return true
+func install_bindings() -> void:
+ for action in control_keys:
+  if not InputMap.has_action(action):
+   InputMap.add_action(action)
+  Input.action_release(action)
+  InputMap.action_erase_events(action)
+  var event:=InputEventKey.new()
+  event.physical_keycode=control_keys[action]
+  InputMap.action_add_event(action,event)
+ for action in ["fire","aim"]:
+  if not InputMap.has_action(action):
+   InputMap.add_action(action)
+  InputMap.action_erase_events(action)
+  var click:=InputEventMouseButton.new()
+  click.button_index=MOUSE_BUTTON_LEFT if action=="fire" else MOUSE_BUTTON_RIGHT
+  InputMap.action_add_event(action,click)
+func refresh_binding_labels() -> void:
+ for action in binding_buttons:
+  if is_instance_valid(binding_buttons[action]):
+   binding_buttons[action].text=str(action).capitalize()+": "+("Press a key..." if binding_capture==action else OS.get_keycode_string(pending_keys[action]))
+func capture_binding(event: InputEvent) -> bool:
+ if binding_capture.is_empty() or not event is InputEventKey or not event.pressed or event.echo:
+  return false
+ var key: int=event.physical_keycode
+ if key==KEY_ESCAPE:
+  binding_capture=""
+  binding_feedback.text="Binding cancelled."
+ elif key<=0 or OS.get_keycode_string(key).is_empty():
+  binding_feedback.text="Unsupported key."
+ else:
+  var conflict: String=""
+  for action in pending_keys:
+   if pending_keys[action]==key and action!=binding_capture:
+    conflict=action
+    break
+  if not conflict.is_empty():
+   binding_feedback.text="Key already assigned to "+conflict+". Choose another."
+  else:
+   pending_keys[binding_capture]=key
+   binding_capture=""
+   binding_feedback.text="Binding changed. Apply to save."
+ refresh_binding_labels()
+ return true
+func show_bindings() -> void:
+ var panel:=records_panel("KEY BINDINGS")
+ pending_keys=control_keys.duplicate()
+ var grid:=GridContainer.new()
+ grid.columns=3
+ panel.add_child(grid)
+ for action in DEFAULT_KEYS:
+  var b:=Button.new()
+  b.custom_minimum_size=Vector2(230,40)
+  grid.add_child(b)
+  binding_buttons[action]=b
+  b.pressed.connect(func():
+   binding_capture=action
+   binding_feedback.text="Press a key; Esc cancels."
+   refresh_binding_labels())
+ binding_feedback=Label.new()
+ panel.add_child(binding_feedback)
+ binding_feedback.text="Mouse fire and aim are fixed in this version. Esc is reserved."
+ refresh_binding_labels()
+ button(panel,"Restore default keys",func():
+  pending_keys=DEFAULT_KEYS.duplicate()
+  binding_capture=""
+  refresh_binding_labels())
+ button(panel,"Apply bindings",func():
+  if not valid_bindings(pending_keys):
+   binding_feedback.text="Invalid or conflicting keys."
+   return
+  var previous:=control_keys
+  control_keys=pending_keys.duplicate()
+  if save_controls():
+   install_bindings()
+   binding_feedback.text="Bindings saved."
+  else:
+   control_keys=previous
+   binding_feedback.text="Save failed; previous bindings retained.")
+ button(panel,"Back",show_controls)
 var control_fov: float=75.0
 var control_sensitivity: float=1.0
 var control_invert: bool=false
@@ -148,11 +243,15 @@ func load_controls() -> void:
   control_sensitivity=clampf(float(sensitivity),0.25,3.0)
  if invert is bool:
   control_invert=invert
+ var keys: Variant=cfg.get_value("controls","keys",DEFAULT_KEYS)
+ if valid_bindings(keys):
+  control_keys=keys.duplicate()
 func save_controls() -> bool:
  var cfg:=ConfigFile.new()
  cfg.set_value("controls","fov",control_fov)
  cfg.set_value("controls","sensitivity",control_sensitivity)
  cfg.set_value("controls","invert_y",control_invert)
+ cfg.set_value("controls","keys",control_keys)
  var temp:=SETTINGS_PATH+".tmp"
  if cfg.save(temp)!=OK:
   return false
@@ -202,25 +301,12 @@ var card_gate_tweens: Dictionary={}
 func _ready() -> void:
  can_save = store.load_profile(profile)
  load_controls()
- for pair in [["left",KEY_A],["right",KEY_D],["forward",KEY_W],["back",KEY_S],["sprint",KEY_SHIFT],["jump",KEY_SPACE],["crouch",KEY_CTRL],["interact",KEY_E],["reload",KEY_R],["cycle",KEY_T],["ability",KEY_Q],["grenade",KEY_G],["grenade_cycle",KEY_H],["deploy",KEY_J],["map",KEY_M],["build",KEY_TAB],["flashlight",KEY_F]]:
-  var action: String = pair[0]
-  if not InputMap.has_action(action):
-   InputMap.add_action(action)
-  var event := InputEventKey.new()
-  event.physical_keycode = pair[1]
-  InputMap.action_add_event(action,event)
- if not InputMap.has_action("fire"):
-  InputMap.add_action("fire")
- var click := InputEventMouseButton.new()
- click.button_index = MOUSE_BUTTON_LEFT
- InputMap.action_add_event("fire",click)
- if not InputMap.has_action("aim"):
-  InputMap.add_action("aim")
- var aim_event:=InputEventMouseButton.new()
- aim_event.button_index=MOUSE_BUTTON_RIGHT
- InputMap.action_add_event("aim",aim_event)
+ install_bindings()
  show_menu()
 func clear_scene() -> void:
+ binding_capture=""
+ binding_buttons.clear()
+ binding_feedback=null
  practice_mode=false
  practice_ids.clear()
  practice_targets.clear()
@@ -422,6 +508,7 @@ func show_controls() -> void:
    control_sensitivity=old_sensitivity
    control_invert=old_invert
    feedback.text="Save failed; previous settings retained.")
+ button(panel,"Key bindings",show_bindings)
  button(panel,"Back",show_menu)
 func records_panel(title_text: String) -> VBoxContainer:
  clear_scene()
@@ -3265,6 +3352,9 @@ func set_paused(value: bool) -> void:
   fire_blocked=true
   Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
 func _input(event: InputEvent) -> void:
+ if capture_binding(event):
+  get_viewport().set_input_as_handled()
+  return
  if not event is InputEventKey or not event.pressed or event.echo or not is_instance_valid(player) or ended:
   return
  if event.is_action_pressed("build") and in_run:
