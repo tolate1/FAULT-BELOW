@@ -335,6 +335,19 @@ func cashflow_matrix() -> void:
        var settled:=state.credits
        for repeat in range(3):
         check(station.transact("ammo",1,int(stats.max_hp),0,int(stats.max_armor),0,2).is_empty() and state.credits==settled,"No repeated ammo refill")
+       var grenade_cost:=station.cost("grenades")
+       var grenade_result:=station.transact("grenades",1,int(stats.max_hp),0,int(stats.max_armor),0,2)
+       check(grenade_result.get("grenades",0)==Economy.GRENADE_AMOUNT,"Grenade purchase")
+       expenses+=grenade_cost
+       settled=state.credits
+       check(station.transact("grenades",1,int(stats.max_hp),0,int(stats.max_armor),0,2).is_empty() and state.credits==settled,"No repeated grenade refill")
+       if int(stats.max_armor)>0:
+        var armor_cost:=station.cost("armor")
+        var armor_result:=station.transact("armor",1,int(stats.max_hp),0,int(stats.max_armor),0,2)
+        check(armor_result.get("armor",0)==Economy.ARMOR_AMOUNT,"Armor purchase")
+        expenses+=armor_cost
+        settled=state.credits
+        check(station.transact("armor",1,int(stats.max_hp),0,int(stats.max_armor),0,2).is_empty() and state.credits==settled,"No repeated armor refill")
        var shop:=Shop.new(state,sector_seed,sector)
        # One researched blueprint and one card are bought in each sector.
        check(shop.offers[0].kind=="weapon" and shop.offers[2].kind=="card","Active shop policy has a weapon and card offer")
