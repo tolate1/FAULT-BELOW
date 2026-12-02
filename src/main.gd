@@ -212,7 +212,7 @@ func capture_binding(event: InputEvent) -> bool:
     conflict=action
     break
   if not conflict.is_empty():
-   binding_feedback.text="Already assigned to "+conflict+". Choose another."
+   binding_feedback.text=loc("Already assigned to %s. Choose another.")%loc(conflict.capitalize())
   else:
    pending_keys[binding_capture]=code
    binding_capture=""
@@ -448,16 +448,38 @@ func apply_graphics_settings() -> void:
   if reduced_motion:
    player.recoil_offset=0.0
    player.camera.rotation.x=player.pitch
+const GRAPHICS_PRESET_NAMES=["Safe (shadows and fog off)","Balanced (shadows and fog on)","Custom"]
+func graphics_preset_index(shadows: bool,fog: bool) -> int:
+ return 0 if not shadows and not fog else (1 if shadows and fog else 2)
+func graphics_preset_selector(panel: VBoxContainer,selected: int,allow_custom: bool) -> OptionButton:
+ dossier_line(panel,"Graphics preset",16)
+ var selector:=OptionButton.new()
+ selector.name="GraphicsPreset"
+ for i in range(3 if allow_custom else 2):
+  selector.add_item(GRAPHICS_PRESET_NAMES[i])
+ selector.select(selected)
+ panel.add_child(selector)
+ return selector
 func show_graphics_settings() -> void:
  var panel:=settings_panel("GRAPHICS / ACCESSIBILITY")
+ var preset:=graphics_preset_selector(panel,graphics_preset_index(graphics_shadows,graphics_fog),true)
+
  var shadows:=CheckButton.new()
+ shadows.name="GraphicsShadows"
  shadows.text="Dynamic shadows"
  shadows.button_pressed=graphics_shadows
  panel.add_child(shadows)
  var fog:=CheckButton.new()
+ fog.name="GraphicsFog"
  fog.text="Forest fog"
  fog.button_pressed=graphics_fog
  panel.add_child(fog)
+ preset.item_selected.connect(func(index: int):
+  if index<2:
+   shadows.set_pressed_no_signal(index==1)
+   fog.set_pressed_no_signal(index==1))
+ shadows.toggled.connect(func(_enabled: bool): preset.select(graphics_preset_index(shadows.button_pressed,fog.button_pressed)))
+ fog.toggled.connect(func(_enabled: bool): preset.select(graphics_preset_index(shadows.button_pressed,fog.button_pressed)))
  var bright_label:=dossier_line(panel,loc("Ambient brightness: %d%%")%int(graphics_brightness*100),16)
  var brightness:=HSlider.new()
  brightness.min_value=65
@@ -473,11 +495,12 @@ func show_graphics_settings() -> void:
  var feedback:=Label.new()
  panel.add_child(feedback)
  button(panel,"Restore defaults",func():
-  shadows.button_pressed=true
-  fog.button_pressed=true
+  shadows.set_pressed_no_signal(true)
+  fog.set_pressed_no_signal(true)
+  preset.select(1)
   brightness.value=100
   motion.button_pressed=false)
- button(panel,"Apply and save",func():
+ var apply:=button(panel,"Apply and save",func():
   var previous: Array=[graphics_shadows,graphics_fog,reduced_motion,graphics_brightness]
   graphics_shadows=shadows.button_pressed
   graphics_fog=fog.button_pressed
@@ -492,6 +515,7 @@ func show_graphics_settings() -> void:
    reduced_motion=previous[2]
    graphics_brightness=previous[3]
    feedback.text="Save failed; previous settings retained.")
+ apply.name="ApplyGraphics"
  button(panel,"Back",show_controls)
 func load_controls() -> void:
  var cfg:=ConfigFile.new()
@@ -789,6 +813,8 @@ func menu_scroll_panel(width: float=440.0) -> VBoxContainer:
  return panel
 func apply_language(locale: String) -> void:
  TranslationServer.set_locale(UiLocale.normalize(locale))
+ if tutorial_active and tutorial_shop!=null:
+  update_tutorial_shop()
 func loc(source: String) -> String:
  return UiLocale.message(TranslationServer.get_locale(),source)
 func language_selector(panel: VBoxContainer,selected_language: String) -> OptionButton:
@@ -834,6 +860,8 @@ func show_first_launch() -> void:
  var panel:=menu_scroll_panel()
  dossier_line(panel,"WELCOME TO FAULT BELOW",28)
  var language:=language_selector(panel,ui_language)
+ var preset:=graphics_preset_selector(panel,0,false)
+ dossier_line(panel,"Choose the safe preset for lower graphics load. You can change it later.",15)
  dossier_line(panel,"Solo is offline. Use the guided range to learn the controls without spending resources or changing your expedition.",16)
  var volume_label:=dossier_line(panel,loc("Master volume: %d%%")%int(master_volume*100),16)
  var volume:=HSlider.new()
@@ -853,9 +881,11 @@ func show_first_launch() -> void:
  brightness.value=graphics_brightness*100
  panel.add_child(brightness)
  brightness.value_changed.connect(func(value: float): bright_label.text=loc("Ambient brightness: %d%%")%int(value))
- var notice:=dossier_line(panel,"Safe defaults: windowed, VSync on, FOV 75°. More settings are available in the main menu.",15)
+ var notice:=dossier_line(panel,"Safe display defaults: windowed, VSync on, FOV 75°.",15)
  var finish:=func(training: bool):
-  var old: Array=[master_volume,graphics_brightness,first_launch_complete,ui_language]
+  var old: Array=[master_volume,graphics_brightness,first_launch_complete,ui_language,graphics_shadows,graphics_fog]
+  graphics_shadows=preset.selected==1
+  graphics_fog=preset.selected==1
   ui_language=UiLocale.IDS[language.selected]
   master_volume=volume.value/100.0
   graphics_brightness=brightness.value/100.0
@@ -865,6 +895,8 @@ func show_first_launch() -> void:
    graphics_brightness=old[1]
    first_launch_complete=old[2]
    ui_language=old[3]
+   graphics_shadows=old[4]
+   graphics_fog=old[5]
    apply_language(ui_language)
    language.select(UiLocale.IDS.find(ui_language))
    volume_label.text=loc("Master volume: %d%%")%int(volume.value)
@@ -2071,7 +2103,7 @@ func tick_practice(delta: float) -> void:
  var wants_fire:=Input.is_action_pressed("fire") if bool(spec[6]) else Input.is_action_just_pressed("fire")
  if wants_fire and not fire_blocked: practice_fire()
  weapon_view.update(delta,player.aiming,weapon.reload_left>0 or weapon.equip_left>0)
- heading.text=loc("TRAINING / NO PROGRESSION\n%s | %d / %d %s | %s\nShots %d | Hits %d | Damage %d | Avg DPS %.1f\n%s fire / %s aim / %s reload / %s stations\n%s")%[spec[0],weapon.magazine,weapon.reserve,weapon.ammo_type(),weapon.state_name(),shots_fired,shots_hit,practice_damage,practice_damage/maxf(0.1,practice_elapsed),tutorial_key("fire"),tutorial_key("aim"),tutorial_key("reload"),tutorial_key("interact"),loc(status)]
+ heading.text=loc("TRAINING / NO PROGRESSION\n%s | %d / %d %s | %s\nShots %d | Hits %d | Damage %d | Avg DPS %.1f\n%s fire / %s aim / %s reload / %s stations\n%s")%[spec[0],weapon.magazine,weapon.reserve,weapon.ammo_type(),loc(weapon.state_name()),shots_fired,shots_hit,practice_damage,practice_damage/maxf(0.1,practice_elapsed),tutorial_key("fire"),tutorial_key("aim"),tutorial_key("reload"),tutorial_key("interact"),loc(status)]
  heading.text+=loc("\nMovement: %s | %.2fs | Best %s")%[loc(COURSE_NAMES[course_step]),course_time,("%.2fs"%course_best if course_best>0 else "—")]
  update_tutorial()
  if tutorial_active:
