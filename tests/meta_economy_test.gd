@@ -18,14 +18,14 @@ func _initialize() -> void:
  var r:=R.new()
  r.credits=100
  var s:=S.new(r,42)
- check(s.offers.size()==7 and not s.reroll(s.revision,s.reroll_cost()) and r.credits==100,"Locked stock")
+ check(s.offers.size()==7 and not s.reroll() and r.credits==100,"Locked stock")
  r.location_level=1
  s.generate()
  check(s.offers.size()==8 and s.offers[4].kind=="bundle","Supply bundle")
  check(s.buy(4,0) and r.credits==55 and not s.buy(4,0),"Atomic bundle")
- check(not s.reroll(s.revision,s.reroll_cost()),"Level 1 cannot reroll")
+ check(not s.reroll(),"Level 1 cannot reroll")
  r.location_level=3
- check(s.reroll(s.revision,s.reroll_cost()) and r.credits==35 and not s.offers[4].sold and not s.buy(4,0),"Unlocked reroll and stale revision")
+ check(s.reroll() and r.credits==35 and not s.offers[4].sold and not s.buy(4,0),"Unlocked reroll and stale revision")
  check(not s.next_category(),"Category gated")
  p.xp=1000
  for i in range(3):
@@ -33,10 +33,10 @@ func _initialize() -> void:
  check(p.location_level==6 and p.xp==550 and not p.research_location(),"Location max")
  r.location_level=5
  r.credits=500
- check(s.next_category() and s.category==1 and s.reroll(s.revision,s.reroll_cost()),"Weapon assortment")
+ check(s.next_category() and s.category==1 and s.reroll(),"Weapon assortment")
  for i in range(4):
   check(s.offers[i].kind in ["weapon","empty"],"Weapons only")
- check(s.next_category() and s.category==2 and s.reroll(s.revision,s.reroll_cost()),"Card assortment")
+ check(s.next_category() and s.category==2 and s.reroll(),"Card assortment")
  for i in range(4):
   check(s.offers[i].kind=="card","Cards only")
  r.allowed.append("compact_smg")

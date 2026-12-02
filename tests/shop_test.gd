@@ -24,9 +24,9 @@ func _initialize() -> void:
  check(shop.buy(2,0),"card purchase")
  check(state.cards.size()==1,"card recorded")
  var credits := state.credits
- check(not shop.reroll(shop.revision,shop.reroll_cost()) and state.credits==credits,"Reroll locked")
+ check(not shop.reroll() and state.credits==credits,"Reroll locked")
  state.location_level=3
- check(shop.reroll(shop.revision,shop.reroll_cost()),"reroll")
+ check(shop.reroll(),"reroll")
  check(state.credits==credits-20 and shop.reroll_cost()==35,"reroll price")
  check(not shop.buy(2,0),"stale offer")
  var stock:=shop.offers.duplicate(true)
@@ -35,7 +35,7 @@ func _initialize() -> void:
  check(shop.revision==1 and shop.offers==stock and shop.rng.state==rng and state.credits==credits-20,"Rejected quotes do not mutate transaction state")
  check(state.cards.size()==1,"reroll preserves cards")
  state.credits=0
- check(not shop.reroll(shop.revision,shop.reroll_cost()) and not shop.buy(2,1),"affordability")
+ check(not shop.reroll() and not shop.buy(2,1),"affordability")
  for stage in Progression.STAGES:
   for id in stage:
    check(Weapon.DATA.has(id),"catalog missing "+id)

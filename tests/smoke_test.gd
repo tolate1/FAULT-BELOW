@@ -1684,7 +1684,7 @@ func run_test() -> void:
  await physics_frame
  if not check(scene.hp>40 and scene.weapon.reserve==old_ammo+24 and scene.run_state.credits==65 and not scene.buy_offer(4),"Bundle grants supplies once"):
   return
- if not check(scene.shop.reroll(scene.shop.revision,scene.shop.reroll_cost()) and scene.run_state.credits==45,"Researched reroll"):
+ if not check(scene.shop.reroll() and scene.run_state.credits==45,"Researched reroll"):
   return
  scene.refresh_shop()
  await go(scene,1)
@@ -2470,7 +2470,7 @@ func run_test() -> void:
  saved_cache.refresh_visual()
  if not check(scene.claim_cache(saved_cache),"Claim cache before safe save"):
   return
- if not check(scene.shop.reroll(scene.shop.revision,scene.shop.reroll_cost()) and scene.buy_offer(2),"Save sold stock and revision"):
+ if not check(scene.shop.reroll() and scene.buy_offer(2),"Save sold stock and revision"):
   return
  var paid_before: int=scene.run_state.credits
  var paid_ammo_before: int=scene.weapon.reserve
