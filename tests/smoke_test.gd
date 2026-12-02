@@ -751,6 +751,76 @@ func visit_record_from_journal(scene: Node) -> bool:
  print("Journal: seed and outcome filters, pagination, replay and return state")
  return true
 
+func expedition_hud_smoke(scene: Node) -> bool:
+ var viewport:=root.get_visible_rect().size
+ var map: Control=scene.floor_map
+ var objective: Label=scene.objective_label
+ var economy: Label=scene.economy_label
+ if not check(map.position.x<viewport.x*0.1 and is_equal_approx(objective.get_rect().get_center().x,viewport.x*0.5) and economy.position.x>viewport.x*0.7 and objective.size.y>=objective.get_line_height() and economy.size.y>=2*economy.get_line_height(),"HUD separates left map, centered objective and right economy"):
+  return false
+ if not check(objective.text=="Clear combat rooms" and economy.text.contains("100 CR") and map.objectives_in({0:true,1:true})==[1] and map.objectives_in({0:true}).is_empty(),"Map highlights only reachable objectives that are known"):
+  return false
+ var old_hp: int=scene.hp
+ scene.hp=20
+ scene.weapon.jammed=true
+ await physics_frame
+ await process_frame
+ if not check(scene.ability_hud.low_health and scene.ability_hud.health_status.contains("Low HP") and scene.ability_hud.weapon_status.contains("R to clear"),"Low health and jam are readable without color alone"):
+  return false
+ scene.hp=old_hp
+ scene.weapon.jammed=false
+ scene.feedback_left=0.0
+ scene.run_feedback("Damage notice",4)
+ scene.run_feedback("Low-priority hint",1)
+ if not check(scene.feedback_label.text=="Damage notice","Urgent notices win over routine messages"):
+  return false
+ scene.feedback_left=0.0
+ var model: RefCounted=scene.fortune
+ var hidden: bool=model.hidden
+ model.hidden=false
+ scene.show_wheel_odds(model)
+ if not check(scene.wheel_odds_label.visible and scene.wheel_odds_label.text.count("%")==8,"Wheel odds use the side panel"):
+  return false
+ model.hidden=true
+ scene.show_wheel_odds(model)
+ if not check(not scene.wheel_odds_label.visible,"Hidden wheel odds stay hidden"):
+  return false
+ model.hidden=hidden
+ scene.run_state.cards["damage"]=1
+ scene.run_state.curses["weakness"]=1
+ scene.toggle_build()
+ var tabs: TabBar=scene.ui.find_child("DossierTabs",true,false)
+ var rows: VBoxContainer=scene.ui.find_child("DossierRows",true,false)
+ if not check(scene.paused and tabs.tab_count==4 and rows.get_child(0).text.contains("reserve"),"Dossier separates loaded and reserve ammunition"):
+  return false
+ tabs.current_tab=3
+ var text_lines:=PackedStringArray()
+ for label in rows.get_children(): text_lines.append(label.text)
+ var rendered: String=" ".join(text_lines)
+ if not check(rendered.contains("Without Weakness") and rendered.contains("Without Calibration") and scene.run_state.cards.damage==1 and scene.run_state.curses.weakness==1,"Dossier shows both sides of the actual stat without mutating it"):
+  return false
+ scene.toggle_build()
+ scene.run_state.cards.clear()
+ scene.run_state.curses.clear()
+ scene.set_paused(true)
+ var abandon: Button=scene.ui.find_child("AbandonExpedition",true,false)
+ abandon.pressed.emit()
+ var cancel: Button=scene.ui.find_child("CancelPauseAction",true,false)
+ var escape:=InputEventKey.new()
+ escape.physical_keycode=KEY_ESCAPE
+ escape.pressed=true
+ Input.parse_input_event(escape)
+ Input.flush_buffered_events()
+ var release: InputEventKey=escape.duplicate()
+ release.pressed=false
+ Input.parse_input_event(release)
+ Input.flush_buffered_events()
+ if not check(is_instance_valid(cancel) and not cancel.is_visible_in_tree() and scene.paused and scene.in_run,"Escape cancels abandon and keeps the expedition paused"):
+  return false
+ scene.set_paused(false)
+ print("Expedition HUD: regions, known map objectives, low HP and jam, hidden odds, dossier sources and cancel-safe pause")
+ return true
+
 func run_test() -> void:
  var scene = load("res://main.tscn").instantiate()
  scene.settings_path="user://controls_smoke.cfg"
@@ -793,6 +863,8 @@ func run_test() -> void:
  if not check(scene.remaining==6 and scene.visited.size()==1,"Floor startup"):
   return
  if not await graphics_settings_smoke(scene):
+  return
+ if not await expedition_hud_smoke(scene):
   return
  if not corridor_checks(scene,false):
   return

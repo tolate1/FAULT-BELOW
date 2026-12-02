@@ -1,5 +1,6 @@
 extends Control
 
+const Text=preload("res://src/onboarding_text.gd")
 const MARGIN := 24.0
 const HEALTH_WIDTH := 230.0
 const ACTION_WIDTH := 284.0
@@ -9,6 +10,7 @@ const MIN_ROW_WIDTH := 2.0*(MARGIN+HEALTH_WIDTH+GAP)+ACTION_WIDTH
 
 var hud_scale: float=1.0
 var high_contrast: bool=false
+var language: String="en"
 var draw_scale: float=1.0
 var snapshot: Dictionary={}
 var time_left: float=0
@@ -21,9 +23,12 @@ var grenade_name: String="FRAG"
 var ability_name: String=""
 var gun_name: String=""
 var ammo: String=""
+var health_status: String=""
+var weapon_status: String=""
+var ability_blocked: bool=false
+var low_health: bool=false
 var health: int=0
 var armor: int=0
-var shield: int=0
 var ability_key: String="Q"
 var grenade_key: String="G"
 var device_key: String="J"
@@ -65,16 +70,18 @@ func _draw() -> void:
  var width:=viewport_size.x/draw_scale
  var y:=viewport_size.y/draw_scale-MARGIN-PANEL_HEIGHT
  draw_panel(Rect2(MARGIN,y,HEALTH_WIDTH,PANEL_HEIGHT))
- line("HP %d / %d  |  AR %d" % [health,snapshot.max_hp,armor],Vector2(MARGIN+12,y+23),HEALTH_WIDTH-24)
- bar(Rect2(MARGIN+12,y+31,HEALTH_WIDTH-24,7),float(health)/maxf(1.0,float(snapshot.max_hp)),Color(0.37,0.72,0.53))
- line("SHIELD %d" % shield,Vector2(MARGIN+12,y+59),HEALTH_WIDTH-24,14,Color(0.5,0.78,0.9))
+ line(Text.message(language,"HP %d / %d  |  AR %d") % [health,snapshot.max_hp,armor],Vector2(MARGIN+12,y+23),HEALTH_WIDTH-24)
+ bar(Rect2(MARGIN+12,y+31,HEALTH_WIDTH-24,7),float(health)/maxf(1.0,float(snapshot.max_hp)),Color(0.95,0.41,0.30) if low_health else Color(0.37,0.72,0.53))
+ line(health_status,Vector2(MARGIN+12,y+59),HEALTH_WIDTH-24,14,Color(1.0,0.62,0.48) if low_health else Color(0.5,0.78,0.9))
  var x:=(width-ACTION_WIDTH)*0.5
  draw_panel(Rect2(x,y,ACTION_WIDTH,PANEL_HEIGHT))
  line("%s  %s  |  %s  %s x%d"%[ability_key,ability_name,device_key,device_name,devices],Vector2(x+12,y+23),ACTION_WIDTH-24,14)
- var state: String="READY" if time_left<=0 else ("ACTIVE %.1fs"%active_left if active_left>0 else "%.1fs"%time_left)
+ var state: String=Text.message(language,"LOCKED") if ability_blocked else (Text.message(language,"ACTIVE %.1fs")%active_left if active_left>0 else (Text.message(language,"READY") if time_left<=0 else Text.message(language,"%.1fs")%time_left))
  line("%s  |  %s  %s x%d"%[state,grenade_key,grenade_name,charges],Vector2(x+12,y+47),ACTION_WIDTH-24,14)
  bar(Rect2(x+12,y+58,ACTION_WIDTH-24,6),1.0-time_left/maxf(1.0,cooldown_total),Color(0.45,0.67,0.8))
  x=width-MARGIN-HEALTH_WIDTH
  draw_panel(Rect2(x,y,HEALTH_WIDTH,PANEL_HEIGHT))
- line(gun_name,Vector2(x+12,y+23),HEALTH_WIDTH-24)
- line(ammo,Vector2(x+12,y+53),HEALTH_WIDTH-24,22)
+ line(gun_name,Vector2(x+12,y+21),HEALTH_WIDTH-24)
+ line(ammo,Vector2(x+12,y+48),HEALTH_WIDTH-24,21)
+ if not weapon_status.is_empty():
+  line(weapon_status,Vector2(x+12,y+68),HEALTH_WIDTH-24,13,Color(1.0,0.71,0.43))

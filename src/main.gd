@@ -96,6 +96,8 @@ var grenade_kind: String="frag"
 var weapon_view: WeaponView
 var paused: bool=false
 var pause_overlay: Control
+var pause_message: Label
+var pause_cancel_action: Callable
 var pause_settings_panel: Control
 var fire_blocked: bool=false
 var dry_timer: float=0.0
@@ -103,6 +105,12 @@ var ability_hud: AbilityHud
 var max_armor: int=25
 var feedback_left: float=0.0
 var feedback_label: Label
+var objective_label: Label
+var economy_label: Label
+var wheel_odds_label: Label
+var hud_status_seen: String=""
+var feedback_priority: int=0
+var hud_status_color:=Color.WHITE
 var ability: Ability=Ability.new()
 var class_index: int=0
 var stats: Dictionary={}
@@ -296,7 +304,8 @@ const HUD_SCALE_MIN:=80
 const HUD_SCALE_MAX:=150
 var hud_scale_percent: int=100
 var hud_heading_panel: VBoxContainer
-var expedition_hud_keys: String
+const BuildTrace=preload("res://src/build_trace.gd")
+var station_key_pattern:=RegEx.new()
 const FPS_OPTIONS=[0,30,60,120,144,240]
 const WINDOW_SIZE_OPTIONS=[
  Vector2i.ZERO, Vector2i(960,540), Vector2i(1024,768), Vector2i(1280,720),
@@ -498,26 +507,27 @@ func apply_hud_settings() -> void:
  if not is_instance_valid(heading):
   return
  var requested_scale:=hud_scale_percent/100.0
- expedition_hud_keys="%s interact / %s map / Esc pause"%[tutorial_key("interact"),tutorial_key("map")]
  if is_instance_valid(ability_hud):
   ability_hud.hud_scale=requested_scale
   ability_hud.high_contrast=high_contrast_hud
+  ability_hud.language=ui_language
   ability_hud.ability_key=tutorial_key("ability")
   ability_hud.device_key=tutorial_key("deploy")
   ability_hud.grenade_key=tutorial_key("grenade")
  if is_instance_valid(floor_map):
   floor_map.high_contrast=high_contrast_hud
   floor_map.map_key=tutorial_key("map")
- for label in [heading,prompt,crosshair,feedback_label]:
+  floor_map.language=ui_language
+ for label in [heading,prompt,crosshair,feedback_label,objective_label,economy_label,wheel_odds_label]:
   if is_instance_valid(label):
-   label.add_theme_constant_override("outline_size",6 if high_contrast_hud or label==prompt else 0)
+   label.add_theme_constant_override("outline_size",6 if high_contrast_hud or label!=crosshair else 0)
    label.add_theme_color_override("font_outline_color",Color.BLACK if high_contrast_hud else Color(0.035,0.055,0.06))
    if high_contrast_hud:
     label.add_theme_color_override("font_color",Color.WHITE)
    else:
     label.remove_theme_color_override("font_color")
  if is_instance_valid(feedback_label):
-  feedback_label.modulate=Color.WHITE if high_contrast_hud else Color(0.65,0.88,0.9)
+  feedback_label.modulate=Color.WHITE if high_contrast_hud else hud_status_color
  layout_hud()
 
 func layout_hud() -> void:
@@ -527,15 +537,18 @@ func layout_hud() -> void:
  var requested_scale:=hud_scale_percent/100.0
  var text_scale:=minf(requested_scale,minf(viewport.x/650.0,viewport.y/480.0))
  var available_heading_width:=viewport.x-64.0
+ var inset:=minf(24.0,viewport.x*0.035)
  if is_instance_valid(floor_map):
   var map_size:=floor_map.display_size()
-  var map_scale:=minf(requested_scale,minf((viewport.x*0.50-16.0)/map_size.x,(viewport.y*0.66-16.0)/map_size.y))
+  var map_top:=16.0+76.0*text_scale
+  var map_scale:=minf(requested_scale,minf((viewport.x*0.31-inset)/map_size.x,(viewport.y*0.70-map_top)/map_size.y))
   map_scale=maxf(0.01,map_scale)
   floor_map.scale=Vector2.ONE*map_scale
-  floor_map.position=Vector2(viewport.x-14.0-map_size.x*map_scale,16)
+  floor_map.position=Vector2(inset,map_top)
   floor_map.queue_redraw()
-  if floor_map.visible:
-   available_heading_width=floor_map.position.x-48.0
+  available_heading_width=viewport.x*0.29-inset
+  layout_run_labels(viewport,text_scale,inset)
+  hud_heading_panel.position=Vector2(inset,16)
  heading.add_theme_font_size_override("font_size",maxi(1,roundi(16*text_scale)))
  hud_heading_panel.custom_minimum_size.x=maxf(1.0,minf(560.0*text_scale,available_heading_width))
  hud_heading_panel.size.x=hud_heading_panel.custom_minimum_size.x
@@ -552,10 +565,22 @@ func layout_hud() -> void:
   caption.position=Vector2((viewport.x-caption.size.x)*0.5,viewport.y*0.70)
  if is_instance_valid(feedback_label):
   feedback_label.add_theme_font_size_override("font_size",maxi(1,roundi(20*text_scale)))
-  feedback_label.size.x=maxf(1.0,minf(320.0*text_scale,viewport.x-32.0))
-  feedback_label.position=Vector2((viewport.x-feedback_label.size.x)*0.5,viewport.y*0.18)
+  feedback_label.size=Vector2(maxf(1.0,minf(320.0*text_scale,viewport.x-32.0)),56.0*text_scale)
+  feedback_label.position=Vector2((viewport.x-feedback_label.size.x)*0.5,maxf(viewport.y*0.25,objective_label.get_rect().end.y+8.0))
  if is_instance_valid(ability_hud):
   ability_hud.queue_redraw()
+
+func layout_run_labels(viewport: Vector2,text_scale: float,inset: float) -> void:
+ var center_width:=viewport.x*0.40
+ objective_label.position=Vector2((viewport.x-center_width)*0.5,16)
+ objective_label.size=Vector2(center_width,104.0*text_scale)
+ objective_label.add_theme_font_size_override("font_size",maxi(1,roundi(18*text_scale)))
+ economy_label.size=Vector2(viewport.x*0.25-inset,76.0*text_scale)
+ economy_label.position=Vector2(viewport.x-inset-economy_label.size.x,16)
+ economy_label.add_theme_font_size_override("font_size",maxi(1,roundi(16*text_scale)))
+ wheel_odds_label.size=Vector2(viewport.x*0.25-inset,210.0*text_scale)
+ wheel_odds_label.position=Vector2(viewport.x-inset-wheel_odds_label.size.x,viewport.y*0.30)
+ wheel_odds_label.add_theme_font_size_override("font_size",maxi(1,roundi(15*text_scale)))
 
 func apply_graphics_settings() -> void:
  if not is_instance_valid(world):
@@ -795,6 +820,7 @@ var starter_pedestal: Pedestal
 var card_gate_labels: Dictionary={}
 var card_gate_tweens: Dictionary={}
 func _ready() -> void:
+ station_key_pattern.compile("(?<![A-Z])([ET])(?=:| again:| or )")
  get_viewport().size_changed.connect(layout_hud)
  combat_audio=CombatAudio.new()
  add_child(combat_audio)
@@ -810,6 +836,8 @@ func _ready() -> void:
 func clear_scene() -> void:
  screen_revision+=1
  screen_back_action=Callable()
+ pause_cancel_action=Callable()
+ pause_message=null
  combat_audio.stop()
  combat_audio.caption_label=null
  if finish_display_preview.is_valid():
@@ -858,6 +886,12 @@ func clear_scene() -> void:
  hud_heading_panel=null
  ability_hud=null
  feedback_label=null
+ objective_label=null
+ economy_label=null
+ wheel_odds_label=null
+ hud_status_seen=""
+ feedback_priority=0
+ feedback_left=0.0
  stations.clear()
  for tween in card_gate_tweens.values():
   if tween.is_valid():
@@ -1057,7 +1091,7 @@ func show_menu(message: String="") -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="0.5h / GRAYBOX"
+ version.text="0.5i / GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  dossier_line(panel,local_text("XP: %d | Blueprints: %d")%[profile.xp,profile.unlocked.size()],16)
@@ -1715,11 +1749,8 @@ func save_safe_checkpoint() -> bool:
 func save_and_exit() -> void:
  if save_safe_checkpoint():
   show_menu.call_deferred()
- else:
-  if is_instance_valid(pause_overlay):
-   var message:=Label.new()
-   message.text=status
-   pause_overlay.get_child(0).add_child(message)
+ elif is_instance_valid(pause_message):
+  pause_message.text=local_text(status)
 func restore_sector_checkpoint(d: Dictionary) -> void:
  run_state=Checkpoint.decode_run(d)
  sector=d.sector
@@ -1945,14 +1976,13 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   if not world_save.is_empty():
    SectorSnapshot.restore(self,world_save)
   apply_effects()
-  status="Sector %d / %d: %s" % [sector,SECTORS,SECTOR_NAMES[sector-1]]
   if resuming:
-   status+=" | CHECKPOINT RESTORED"
+   status="Checkpoint restored"
   elif save_sector_checkpoint():
    last_world_checkpoint_saved=true
-   status+=" | CHECKPOINT SAVED"
+   status="Checkpoint saved"
   else:
-   status+=" | CHECKPOINT SAVE FAILED"
+   status="Checkpoint save failed"
  elif practice_mode:
   build_practice_room()
  else:
@@ -2031,13 +2061,11 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   weapon_view.position=Vector3(0.23,-0.21,-0.38)
   ability_hud=AbilityHud.new()
   ui.add_child(ability_hud)
-  feedback_label=Label.new()
-  feedback_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-  feedback_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-  feedback_label.mouse_filter=Control.MOUSE_FILTER_IGNORE
-  feedback_label.add_theme_font_size_override("font_size",20)
-  feedback_label.modulate=Color(0.65,0.88,0.9)
-  ui.add_child(feedback_label)
+  feedback_label=create_hud_label("RunFeedback",HORIZONTAL_ALIGNMENT_CENTER,2)
+  objective_label=create_hud_label("RunObjective",HORIZONTAL_ALIGNMENT_CENTER,4)
+  economy_label=create_hud_label("RunEconomy",HORIZONTAL_ALIGNMENT_RIGHT,3)
+  wheel_odds_label=create_hud_label("WheelOdds",HORIZONTAL_ALIGNMENT_RIGHT,10)
+  wheel_odds_label.hide()
   floor_map=FloorMap.new()
   floor_map.layout=layout
   floor_map.visited=visited
@@ -2058,6 +2086,44 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   weapon_view.position=Vector3(0.23,-0.21,-0.38)
  apply_graphics_settings()
  Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+func create_hud_label(node_name: String,alignment: HorizontalAlignment,max_lines: int) -> Label:
+ var label:=Label.new()
+ label.name=node_name
+ label.horizontal_alignment=alignment
+ label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ label.max_lines_visible=max_lines
+ label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+ label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ ui.add_child(label)
+ return label
+
+func run_feedback(message: String,priority: int=1,color: Color=Color(0.65,0.88,0.9)) -> void:
+ if message.strip_edges().is_empty() or not is_instance_valid(feedback_label) or not in_run or ended:
+  return
+ if feedback_left>0.0 and priority<feedback_priority:
+  return
+ feedback_priority=priority
+ feedback_left=1.8
+ hud_status_color=color
+ feedback_label.text=message.strip_edges().get_slice("\n",0)
+ feedback_label.modulate=Color.WHITE if high_contrast_hud else color
+ feedback_label.show()
+
+func show_wheel_odds(model: Fortune) -> void:
+ if not is_instance_valid(wheel_odds_label):
+  return
+ if model.hidden:
+  wheel_odds_label.hide()
+  return
+ model.refresh()
+ var total:=model.total_weight()
+ if total<=0: return
+ var lines:=PackedStringArray([local_text("Wheel odds")])
+ for i in range(Fortune.NAMES.size()):
+  lines.append("%s   %.1f%%"%[local_text(Fortune.NAMES[i]),model.weights[i]/total*100.0])
+ wheel_odds_label.text="\n".join(lines)
+ wheel_odds_label.show()
+
 func open_tutorial() -> void:
  if in_run: return
  open_practice()
@@ -2751,6 +2817,7 @@ func on_pulse_impact(success: bool) -> void:
   shots_hit+=1
   hit_timer=0.15
   report_sound("hit")
+  run_feedback(local_text("Hit confirmed"),1)
  else:
   missed_shot()
 func missed_shot() -> void:
@@ -2761,6 +2828,7 @@ func missed_shot() -> void:
   hp=maxi(0,hp-cost)
   regen_delay=5.0
   run_state.events.publish("damage_received",{"amount":old_hp-hp,"source":"curse"})
+  run_feedback(local_text("Curse backlash · −%d HP")%(old_hp-hp),4,Color(1,0.56,0.46))
   resolve_lethal("curse")
 func resolve_lethal(reason: String="combat") -> void:
  if hp>0 or ended:
@@ -2840,6 +2908,7 @@ func on_kill(room_id: int,foe: Enemy) -> void:
   run_state.events.publish("room_cleared",{"room":room_id,"sector":sector})
   run_state.credits+=30 if room_id!=3 else 100
   status="Room cleared — reward cache available"
+  run_feedback(local_text(status),3)
   if room_id!=3:
    ability.refill_grenades(Catalog.count(run_state.cards,"replenish"))
   spawn_cache.call_deferred(room_id,sector)
@@ -2928,6 +2997,7 @@ func on_damage(amount: int,source: String="combat") -> void:
  run_state.events.publish("damage_received",{"amount":absorbed})
  if absorbed>0:
   report_sound("damage")
+  run_feedback(local_text("Damage taken · %d")%absorbed,4,Color(1,0.56,0.46))
  regen_delay=5.0
  regen_clock=0.0
  ability.cooldown=maxf(0.0,ability.cooldown-0.1*amount*Catalog.count(run_state.cards,"absorption"))
@@ -3493,6 +3563,7 @@ func buy_offer(index: int,model: Shop=null) -> bool:
  var acquired: String=model.offers[index].id
  if not model.buy(index,model.revision,{"hp":hp,"max_hp":max_hp}):
   status = "Unavailable or insufficient credits"
+  run_feedback(local_text(status),3,Color(1,0.72,0.50))
   return false
  if weapon.id != run_state.weapon:
   weapon.equip(run_state.weapon)
@@ -3505,6 +3576,7 @@ func buy_offer(index: int,model: Shop=null) -> bool:
   heal(25)
  apply_effects()
  status = "Purchased supplies" if kind=="bundle" else ("Discovered: "+str(Catalog.DATA[acquired][0]) if kind=="mystery" else "Purchased")
+ run_feedback(local_text(status),3)
  return true
 func wheel_pending() -> bool:
  if fortune!=null and fortune.pending>=0:
@@ -3553,7 +3625,10 @@ func update_regeneration(delta: float) -> void:
   heal(copies)
 func heal(amount: int) -> void:
  if amount>0:
+  var before:=hp
   hp=mini(max_hp,hp+roundi(amount*float(stats.get("healing",1.0))))
+  if hp>before:
+   run_feedback(local_text("Healed · +%d HP")%(hp-before),2,Color(0.56,0.94,0.71))
 func select_class(id: String) -> bool:
  if in_run or not can_save or not profile.class_available(id):
   return false
@@ -3613,9 +3688,7 @@ func discharge_targets() -> Array[Enemy]:
   targets.resize(3)
  return targets
 func ability_feedback(message: String) -> void:
- feedback_left=1.6
- if is_instance_valid(feedback_label):
-  feedback_label.text=message
+ run_feedback(local_text(message),2)
 func activate_ability() -> bool:
  if not in_run or ended or not ability.can_activate():
   return false
@@ -3850,9 +3923,7 @@ func bonus_interaction(item: Node3D,stage: int) -> bool:
    if model.hidden:
     prompt.text+=" | Hidden sectors"
    else:
-    model.refresh()
-    for i in range(Fortune.NAMES.size()):
-     prompt.text+=("\n" if i%2==0 else "  |  ")+"%s %.1f%%"%[Fortune.NAMES[i],model.weights[i]/model.total_weight()*100.0]
+    show_wheel_odds(model)
    if Input.is_action_just_pressed("interact"):
     start_spin(model,bonus_wheels[id])
   return true
@@ -3960,6 +4031,7 @@ func _physics_process(delta: float) -> void:
    wants_fire=false
   if wants_fire and weapon.can_fire() and Effects.jam_chance(run_state)>0 and weapon.try_jam(Effects.jam_chance(run_state),shot_rng.randf()):
    status="Weapon jammed — R to clear"
+   run_feedback(local_text("Weapon jammed · %s to clear")%tutorial_key("reload"),3,Color(1,0.72,0.50))
   if wants_fire and weapon.magazine<=0 and weapon.reload_left<=0 and dry_timer<=0:
    report_sound("empty")
    status="Empty — R to reload" if weapon.reserve>0 else "Out of ammunition"
@@ -3991,47 +4063,80 @@ func _physics_process(delta: float) -> void:
    if hit_shot:
     shots_hit+=1
     report_sound("hit")
+    run_feedback(local_text("Hit confirmed"),1)
    elif weapon.id!="pulse":
     missed_shot()
    player.add_recoil(0.0 if reduced_motion else (0.018 if bool(spec[6]) else 0.035))
    weapon_view.shot(0.0 if reduced_motion else (0.025 if bool(spec[6]) else 0.045))
    report_sound("fire")
   weapon_view.update(delta,player.aiming,weapon.reload_left>0 or weapon.clear_left>0 or weapon.equip_left>0)
-  heading.text="SECTOR %d/%d   |   CR %d   |   Threats %d\n%s\nLuck %+d | Curses %d | Tech x%.2f" % [sector,SECTORS,run_state.credits,remaining,"Find exit" if cleared.has(3) else ("Defeat guardian" if cleared.has(1) and cleared.has(2) else "Clear two combat rooms"),shop.luck(),Effects.total_curses(run_state),float(stats.technology)]
-  ability_hud.snapshot=stats
-  ability_hud.health=hp
-  ability_hud.armor=armor
-  ability_hud.shield=shield
-  ability_hud.ability_name=str(Classes.spec(ability.class_id)[0])
-  ability_hud.time_left=ability.cooldown
-  ability_hud.active_left=ability.active_left
-  ability_hud.cooldown_total=float(Classes.spec(ability.class_id)[4])*float(stats.cooldown)
-  ability_hud.charges=ability.grenades
-  ability_hud.devices=run_state.portable_charges
-  ability_hud.device_name=str(Devices.spec(run_state.portable_id)[6]) if run_state.portable_charges>0 else "—"
-  ability_hud.grenade_name=str(Grenades.spec(grenade_kind)[0])
-  ability_hud.gun_name=str(spec[0])
-  ability_hud.ammo="%d / %d  %s" % [weapon.magazine,weapon.reserve,weapon.ammo_type()]
-  if weapon.jammed or weapon.clear_left>0:
-   ability_hud.gun_name+=" / "+weapon.state_name()
-  elif weapon.reload_left>0:
-   ability_hud.gun_name+=" / RELOAD"
-  ability_hud.queue_redraw()
-  feedback_left=maxf(0,feedback_left-delta)
-  feedback_label.visible=feedback_left>0
+  update_run_hud(spec,delta)
  else:
-  heading.text = "HUB | XP %d | Blueprints %d | Cards %d/%d | Class: %s" % [profile.xp,profile.unlocked.size(),profile.card_pool().size(),Catalog.DATA.size(),Classes.spec(profile.selected_class)[0]]
- if in_run:
-  if current_room==3 and is_instance_valid(boss_encounter) and not boss_encounter.stopped:
-   heading.text+="\n"+boss_encounter.description()
-  var area_text:=RunConfig.name_for(difficulty)+" | "+str(layout.rooms[current_room].kind).capitalize()+"  |  " if current_room>=0 else ""
-  heading.text+="\n"+area_text+expedition_hud_keys
- else:
-  heading.text+="\nWASD / mouse / T browse / E select\nWeapons: north / Card workshops: south\nEconomy: west / Locations: east"
- heading.text+="\n"+status
- if is_instance_valid(feedback_label) and feedback_label.visible:
-  var viewport_height:=get_viewport().get_visible_rect().size.y
-  feedback_label.position.y=clampf(heading.position.y+hud_heading_panel.position.y+heading.get_combined_minimum_size().y+8.0,viewport_height*0.18,viewport_height*0.42)
+  heading.text="HUB | XP %d | Blueprints %d | Cards %d/%d | Class: %s"%[profile.xp,profile.unlocked.size(),profile.card_pool().size(),Catalog.DATA.size(),Classes.spec(profile.selected_class)[0]]
+  heading.text+="\nWASD / mouse / T browse / E select\nWeapons: north / Card workshops: south\nEconomy: west / Locations: east\n"+status
+ update_world_prompt()
+ if (control_keys.interact!=KEY_E or control_keys.cycle!=KEY_T) and station_key_pattern.search(prompt.text)!=null:
+  var interaction_label:=tutorial_key("interact")
+  var cycle_label:=tutorial_key("cycle")
+  var source:=prompt.text
+  # Rebuild from right to left so a longer binding cannot shift later offsets.
+  var matches:=station_key_pattern.search_all(source)
+  for i in range(matches.size()-1,-1,-1):
+   var match_key:=matches[i]
+   var offset:=match_key.get_start(1)
+   var replacement:=interaction_label if match_key.get_string(1)=="E" else cycle_label
+   source=source.substr(0,offset)+replacement+source.substr(offset+1)
+  prompt.text=source
+
+func update_run_hud(spec: Array,delta: float) -> void:
+ heading.text=local_text("Sector %d/%d · %s")%[sector,SECTORS,local_text(SECTOR_NAMES[sector-1])]
+ heading.text+="\n"+local_text(RunConfig.name_for(difficulty))+" · "+local_text("%s map")%tutorial_key("map")
+ if not floor_map.visible:
+  heading.text+="\n"+local_text("Map hidden by Oblivion")
+ objective_label.text=local_text(floor_map.objective())
+ if current_room==3 and is_instance_valid(boss_encounter) and not boss_encounter.stopped:
+  objective_label.text+="\n"+boss_encounter.description()
+ economy_label.text=local_text("%d CR · %s")%[run_state.credits,History.duration(elapsed)]
+ economy_label.text+="\n"+local_text("Threats %d")%remaining
+ ability_hud.snapshot=stats
+ ability_hud.health=hp
+ ability_hud.armor=armor
+ ability_hud.ability_name=local_text(Classes.spec(ability.class_id)[0])
+ ability_hud.time_left=ability.cooldown
+ ability_hud.active_left=ability.active_left
+ ability_hud.cooldown_total=float(Classes.spec(ability.class_id)[4])*float(stats.cooldown)
+ ability_hud.charges=ability.grenades
+ ability_hud.devices=run_state.portable_charges
+ ability_hud.device_name=str(Devices.spec(run_state.portable_id)[6]) if run_state.portable_charges>0 else "—"
+ ability_hud.grenade_name=str(Grenades.spec(grenade_kind)[0])
+ ability_hud.gun_name=str(spec[0])
+ ability_hud.ammo="%d / %d  %s" % [weapon.magazine,weapon.reserve,weapon.ammo_type()]
+ ability_hud.low_health=hp*4<=max_hp
+ ability_hud.ability_blocked=Effects.count(run_state,"faceless")>0
+ ability_hud.health_status=local_text("Shield %d · Curses %d")%[shield,Effects.total_curses(run_state)]
+ if ability_hud.low_health:
+  ability_hud.health_status+=" · "+local_text("Low HP")
+ ability_hud.weapon_status=""
+ if weapon.clear_left>0:
+  ability_hud.weapon_status=local_text("Clearing jam · %.1f s")%weapon.clear_left
+ elif weapon.jammed:
+  ability_hud.weapon_status=local_text("Weapon jammed · %s to clear")%tutorial_key("reload")
+ elif weapon.reload_left>0:
+  ability_hud.weapon_status=local_text("Reloading · %.1f s")%weapon.reload_left
+ elif weapon.magazine<=0:
+  ability_hud.weapon_status=local_text("Empty · %s to reload")%tutorial_key("reload") if weapon.reserve>0 else local_text("Out of ammunition")
+ ability_hud.queue_redraw()
+ feedback_left=maxf(0.0,feedback_left-delta)
+ if feedback_left<=0.0:
+  feedback_label.hide()
+ if status!=hud_status_seen:
+  hud_status_seen=status
+  if not status.begins_with("Entered ") and not status.begins_with("Press E again"):
+   run_feedback(local_text(status),1)
+
+func update_world_prompt() -> void:
+ if is_instance_valid(wheel_odds_label):
+  wheel_odds_label.hide()
  prompt.text=""
  if is_instance_valid(player.ladder):
   prompt.text="%s / %s climb | %s / %s detach"%[tutorial_key("forward"),tutorial_key("back"),tutorial_key("interact"),tutorial_key("jump")]
@@ -4126,9 +4231,7 @@ func _physics_process(delta: float) -> void:
    if fortune.hidden:
     prompt.text += " | Hidden sectors"
    else:
-    fortune.refresh()
-    for i in range(Fortune.NAMES.size()):
-     prompt.text += ("\n" if i%2==0 else "  |  ")+"%s %.1f%%" % [Fortune.NAMES[i],fortune.weights[i]/fortune.total_weight()*100.0]
+    show_wheel_odds(fortune)
  elif stage == -5:
   if Input.is_action_just_pressed("cycle"):
    cleanse_index+=1
@@ -4235,8 +4338,32 @@ func dossier_line(parent: Control,text: String,size: int,color: Color=Color(0.85
  label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  parent.add_child(label)
  return label
+func overlay_content(overlay: Control,width: float) -> VBoxContainer:
+ ui.add_child(overlay)
+ overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ var scroll:=ScrollContainer.new()
+ overlay.add_child(scroll)
+ scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ scroll.offset_left=20
+ scroll.offset_right=-20
+ scroll.offset_top=22
+ scroll.offset_bottom=-22
+ scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+ scroll.follow_focus=true
+ var centered:=CenterContainer.new()
+ centered.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ scroll.add_child(centered)
+ var panel:=VBoxContainer.new()
+ panel.add_theme_constant_override("separation",10)
+ centered.add_child(panel)
+ var resize:=func(): panel.custom_minimum_size.x=maxf(1.0,minf(width,scroll.size.x-20.0))
+ scroll.resized.connect(resize)
+ resize.call()
+ return panel
+
 func toggle_build() -> void:
  if is_instance_valid(build_overlay):
+  build_overlay.hide()
   build_overlay.queue_free()
   build_overlay=null
   set_paused(false)
@@ -4249,73 +4376,92 @@ func toggle_build() -> void:
  pause_overlay.hide()
  build_overlay=ColorRect.new()
  build_overlay.color=Color(0.055,0.08,0.085)
- ui.add_child(build_overlay)
- build_overlay.size=get_viewport().get_visible_rect().size
- var box:=VBoxContainer.new()
- build_overlay.add_child(box)
- box.position=Vector2(36,24)
- box.size=build_overlay.size-Vector2(72,48)
- box.add_theme_constant_override("separation",10)
- dossier_line(box,"FIELD DOSSIER  /  BUILD",28,Color.WHITE)
- dossier_line(box,"%s  |  %s  |  %d CR     •     TAB / ESC to close" % [Classes.spec(ability.class_id)[0],weapon.spec()[0],run_state.credits],16)
- box.add_child(HSeparator.new())
- var columns:=HBoxContainer.new()
- columns.add_theme_constant_override("separation",32)
- columns.custom_minimum_size.y=maxf(160,build_overlay.size.y-200)
- columns.size_flags_vertical=Control.SIZE_EXPAND_FILL
- box.add_child(columns)
- var left:=VBoxContainer.new()
- left.size_flags_horizontal=Control.SIZE_EXPAND_FILL
- columns.add_child(left)
- dossier_line(left,"CARDS  /  %d TYPES"%run_state.cards.size(),20,Color(0.62,0.81,0.79))
- var scroll:=ScrollContainer.new()
- scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
- left.add_child(scroll)
+ var panel:=overlay_content(build_overlay,820.0)
+ dossier_line(panel,local_text("FIELD DOSSIER"),28,Color.WHITE)
+ dossier_line(panel,"%s · %s · %d CR"%[local_text(Classes.spec(ability.class_id)[0]),weapon.spec()[0],run_state.credits],16)
+ var tabs:=TabBar.new()
+ tabs.name="DossierTabs"
+ for title in ["Weapon and stats","Cards","Curses","Modifier sources"]:
+  tabs.add_tab(local_text(title))
+ panel.add_child(tabs)
  var rows:=VBoxContainer.new()
- rows.size_flags_horizontal=Control.SIZE_EXPAND_FILL
- rows.add_theme_constant_override("separation",8)
- scroll.add_child(rows)
- for id in run_state.cards:
-  if Catalog.DATA.has(id):
-   var d: Array=Catalog.DATA[id]
-   var entry:=VBoxContainer.new()
-   rows.add_child(entry)
-   dossier_line(entry,"%s  ×%d  /  %s"%[d[0],run_state.cards[id],Catalog.RARITIES[d[3]]],17,Pedestal.RARITY_COLORS[d[3]])
-   dossier_line(entry,str(d[1]),15)
-   entry.add_child(HSeparator.new())
- if run_state.cards.is_empty():
-  dossier_line(rows,"No cards collected yet.",16)
- var right:=VBoxContainer.new()
- right.custom_minimum_size.x=minf(390.0,build_overlay.size.x*0.34)
- columns.add_child(right)
- dossier_line(right,"CURRENT STATS",20,Color(0.62,0.81,0.79))
- for line_text in ["HP %d / %d    ARMOR %d / %d"%[hp,max_hp,armor,max_armor],"Damage x%.2f    Technology x%.2f"%[float(stats.damage),float(stats.technology)],"Rate x%.2f    Reload x%.2f"%[float(stats.cadence),float(stats.reload)],"Crit %.0f%%    Resist %.0f%%"%[100*float(stats.critical_chance),100*float(stats.resistance)],"Luck %+d    Grenades %d/%d"%[int(stats.luck),ability.grenades,ability.grenade_capacity]]:
-  dossier_line(right,line_text,16)
- right.add_child(HSeparator.new())
- dossier_line(right,"CURSES  /  %d"%Effects.total_curses(run_state),20,Color(0.95,0.56,0.48))
- var curse_scroll:=ScrollContainer.new()
- curse_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
- right.add_child(curse_scroll)
- var curses_box:=VBoxContainer.new()
- curses_box.size_flags_horizontal=Control.SIZE_EXPAND_FILL
- curse_scroll.add_child(curses_box)
- for id in Effects.curse_choices(run_state):
-  dossier_line(curses_box,"%s ×%d"%[Effects.CURSES[id][0],Effects.count(run_state,id)],17,Color(1.0,0.57,0.5))
-  dossier_line(curses_box,str(Effects.CURSES[id][1]),15)
- if run_state.curses.is_empty():
-  dossier_line(curses_box,"No active curses.",16)
- var close_row:=HBoxContainer.new()
- close_row.alignment=BoxContainer.ALIGNMENT_END
- box.add_child(close_row)
- var close_button:=Button.new()
- close_button.text="Return to expedition"
- close_button.custom_minimum_size=Vector2(240,42)
- close_row.add_child(close_button)
- close_button.pressed.connect(toggle_build)
+ rows.name="DossierRows"
+ panel.add_child(rows)
+ tabs.tab_changed.connect(func(tab: int): populate_build_page(rows,tab))
+ populate_build_page(rows,0)
+ button(panel,local_text("Return to expedition"),toggle_build).name="CloseDossier"
+ tabs.grab_focus()
+
+func populate_build_page(rows: VBoxContainer,tab: int) -> void:
+ for child in rows.get_children():
+  rows.remove_child(child)
+  child.queue_free()
+ match tab:
+  0:
+   var spec:=weapon.spec()
+   dossier_line(rows,local_text("%d / %d loaded · %d reserve · %s")%[weapon.magazine,weapon.capacity(),weapon.reserve,weapon.ammo_type()],18)
+   dossier_line(rows,local_text("Base shot: %d × %d · Base RPM: %d · Base reload: %.1f s")%[spec[1],spec[7],spec[2],spec[5]],16)
+   dossier_line(rows,local_text("Conditional effects such as critical hits are applied during combat."),15)
+   var values:=BuildTrace.values(ability.class_id,run_state,ability.active_left>0)
+   for key in BuildTrace.DISPLAY:
+    dossier_line(rows,local_text(BuildTrace.DISPLAY[key][0])+" · "+local_text(BuildTrace.display_value(key,values[key])),16)
+  1:
+   if run_state.cards.is_empty():
+    dossier_line(rows,local_text("No cards collected yet."),16)
+   var ids:=run_state.cards.keys()
+   ids.sort()
+   for id in ids:
+    var card: Array=Catalog.DATA[id]
+    dossier_line(rows,"%s ×%d · %s"%[local_text(card[0]),run_state.cards[id],local_text(Catalog.RARITIES[card[3]])],17,Pedestal.RARITY_COLORS[card[3]])
+    dossier_line(rows,local_text(card[1]),15)
+    rows.add_child(HSeparator.new())
+  2:
+   if run_state.curses.is_empty():
+    dossier_line(rows,local_text("No active curses."),16)
+   for id in Effects.curse_choices(run_state):
+    dossier_line(rows,"%s ×%d"%[local_text(Effects.CURSES[id][0]),Effects.count(run_state,id)],17,Color(1.0,0.57,0.5))
+    dossier_line(rows,local_text(Effects.CURSES[id][1]),15)
+    rows.add_child(HSeparator.new())
+  3:
+   var trace:=BuildTrace.inspect(ability.class_id,run_state,ability.active_left>0)
+   dossier_line(rows,local_text("Base values include class passives. Each line shows the value without that source; the changes do not add together."),15)
+   var changed:=false
+   for key in BuildTrace.DISPLAY:
+    var stat: Dictionary=trace[key]
+    if stat.sources.is_empty():
+     if is_equal_approx(float(stat.base),float(stat.current)):
+      continue
+    changed=true
+    var description:=local_text("%s · base %s → current %s")%[local_text(BuildTrace.DISPLAY[key][0]),local_text(BuildTrace.display_value(key,stat.base)),local_text(BuildTrace.display_value(key,stat.current))]
+    dossier_line(rows,description,17,Color(0.62,0.81,0.79))
+    for source in stat.sources:
+     dossier_line(rows,local_text("Without %s: %s")%[local_text(source.label),local_text(BuildTrace.display_value(key,source.without))],15)
+   if not changed:
+    dossier_line(rows,local_text("No current stat changes. Conditional effects are listed on the Cards and Curses tabs."),16)
+
+func show_pause_confirmation(actions: VBoxContainer,notice: VBoxContainer,title: String,warning: String,action: Callable) -> void:
+ for child in notice.get_children():
+  notice.remove_child(child)
+  child.queue_free()
+ actions.hide()
+ notice.show()
+ dossier_line(notice,local_text(title),21)
+ dossier_line(notice,local_text(warning),16)
+ button(notice,local_text("Confirm"),action).name="ConfirmPauseAction"
+ pause_cancel_action=func():
+  pause_cancel_action=Callable()
+  notice.hide()
+  actions.show()
+  actions.get_child(0).grab_focus()
+ var cancel:=button(notice,local_text("Cancel"),pause_cancel_action)
+ cancel.name="CancelPauseAction"
+ cancel.grab_focus()
+
 func set_paused(value: bool) -> void:
  if ended or not is_instance_valid(world) or paused==value:
   return
  paused=value
+ pause_cancel_action=Callable()
  clear_confirmation()
  if paused:
   combat_audio.stop()
@@ -4323,61 +4469,43 @@ func set_paused(value: bool) -> void:
   player.active=false
   Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
   pause_overlay=ColorRect.new()
-  pause_overlay.color=Color(0.025,0.04,0.045,0.9)
-  pause_overlay.size=get_viewport().get_visible_rect().size
-  ui.add_child(pause_overlay)
-  var panel:=VBoxContainer.new()
-  panel.position=pause_overlay.size*0.5-Vector2(150,90)
-  panel.custom_minimum_size=Vector2(300,0)
-  pause_overlay.add_child(panel)
-  var title:=Label.new()
-  title.text=local_text("PAUSED")
-  title.add_theme_font_size_override("font_size",28)
-  panel.add_child(title)
-  button(panel,local_text("Resume"),func(): set_paused(false))
-  button(panel,local_text("Settings"),show_controls)
+  pause_overlay.color=Color(0.025,0.04,0.045,0.94)
+  var panel:=overlay_content(pause_overlay,480.0)
+  dossier_line(panel,local_text("PAUSED"),28)
+  var actions:=VBoxContainer.new()
+  panel.add_child(actions)
+  var notice:=VBoxContainer.new()
+  panel.add_child(notice)
+  notice.hide()
+  var resume:=button(actions,local_text("Resume"),func(): set_paused(false))
+  resume.grab_focus()
+  button(actions,local_text("Settings"),show_controls)
   if in_run:
-   var save_button:=Button.new()
-   save_button.text="Save safe room and exit"
+   var save_button:=button(actions,local_text("Save safe room and exit"),save_and_exit)
    save_button.modulate=Color(0.75,0.95,0.85)
    var reason:=safe_save_reason()
    save_button.disabled=not reason.is_empty()
-   panel.add_child(save_button)
-   save_button.pressed.connect(save_and_exit)
-   if not reason.is_empty():
-    var unavailable:=Label.new()
-    unavailable.text=reason
-    panel.add_child(unavailable)
-   var exit_save:=Button.new()
-   exit_save.text="Exit to previous checkpoint..."
+   pause_message=dossier_line(actions,local_text(reason),15,Color(0.95,0.73,0.49))
+   var exit_save:=button(actions,local_text("Exit to previous checkpoint..."),func():
+    show_pause_confirmation(actions,notice,"Exit to previous checkpoint...","Resume from the previous checkpoint. All subsequent actions will be lost.",show_menu))
    exit_save.disabled=not can_save or profile.checkpoint.is_empty()
-   panel.add_child(exit_save)
-   exit_save.pressed.connect(func():
-    exit_save.disabled=true
-    var note:=Label.new()
-    note.text="Resume from the previous checkpoint.\nAll subsequent actions will be lost."
-    panel.add_child(note)
-    button(panel,"Confirm exit to menu",show_menu))
-   var confirm:=Button.new()
-   confirm.text="Abandon expedition..."
-   confirm.modulate=Color(1.0,0.68,0.62)
-   panel.add_child(confirm)
-   confirm.pressed.connect(func():
-    confirm.disabled=true
-    var warning:=Label.new()
-    warning.text="Current sector progress is lost.\nCompleted sector XP is retained."
-    panel.add_child(warning)
-    button(panel,"Confirm abandon",func():
+   exit_save.name="ExitPreviousCheckpoint"
+   var abandon:=button(actions,local_text("Abandon expedition..."),func():
+    show_pause_confirmation(actions,notice,"Abandon expedition...","Current sector progress is lost. Completed sector XP is retained.",func():
      set_paused(false)
      ended=true
      finish_run(false,"abandoned")))
+   abandon.name="AbandonExpedition"
+   abandon.modulate=Color(1.0,0.68,0.62)
   else:
-   button(panel,local_text("Main menu"),show_menu)
+   button(actions,local_text("Main menu"),show_menu)
  else:
   close_pause_settings()
   if is_instance_valid(pause_overlay):
+   pause_overlay.hide()
    pause_overlay.queue_free()
   pause_overlay=null
+  pause_message=null
   player.active=true
   world.process_mode=Node.PROCESS_MODE_INHERIT
   fire_blocked=true
@@ -4412,5 +4540,7 @@ func _input(event: InputEvent) -> void:
   get_viewport().set_input_as_handled()
   if is_instance_valid(build_overlay):
    toggle_build()
+  elif pause_cancel_action.is_valid():
+   pause_cancel_action.call()
   else:
    set_paused(not paused)
