@@ -3016,7 +3016,7 @@ func refresh_exploration() -> void:
  vault_gate.position.y=4.65 if exploration.key_taken else 1.45
  if exploration.has_secret:
   secret_panel.position.y=4.45 if exploration.secret_open else 1.4
-  secret_terminal.get_child(secret_terminal.get_child_count()-1).text="Reserve recovered" if exploration.secret_claimed else "Maintenance reserve / 45 CR + 18 ammo"
+  secret_terminal.get_child(secret_terminal.get_child_count()-1).text="Reserve recovered" if exploration.secret_claimed else "Maintenance reserve / %d CR + %d ammo"%[Economy.EXPLORATION_SECRET_CREDITS,Economy.EXPLORATION_SECRET_AMMO]
 func exploration_interaction(item: Node3D) -> bool:
  if not item.has_meta("exploration"): return false
  if exploration==null or not in_run or ended: return true
@@ -3026,7 +3026,7 @@ func exploration_interaction(item: Node3D) -> bool:
    refresh_exploration()
    status="Concealed maintenance alcove discovered"
  elif item==secret_terminal:
-  prompt.text+="\nReserve recovered" if exploration.secret_claimed else ("\nE: Collect %d CR + %d ammo"%[Economy.EXPLORATION_SECRET_CREDITS,Economy.EXPLORATION_SECRET_AMMO]" if exploration.secret_open else "\nPanel locked")
+  prompt.text+="\nReserve recovered" if exploration.secret_claimed else ("\nE: Collect %d CR + %d ammo"%[Economy.EXPLORATION_SECRET_CREDITS,Economy.EXPLORATION_SECRET_AMMO] if exploration.secret_open else "\nPanel locked")
   if Input.is_action_just_pressed("interact") and exploration.claim_secret():
    run_state.credits+=Economy.EXPLORATION_SECRET_CREDITS
    weapon.reserve+=Economy.EXPLORATION_SECRET_AMMO
@@ -3039,7 +3039,7 @@ func exploration_interaction(item: Node3D) -> bool:
    refresh_exploration()
    status="Access key acquired — reserve door unlocked"
  elif item==vault_terminal:
-  prompt.text+="\nReserve collected" if exploration.claimed else ("\nE: Collect %d CR + %d ammo"%[Economy.EXPLORATION_VAULT_CREDITS,Economy.EXPLORATION_VAULT_AMMO]" if exploration.key_taken else "\nRequires access key")
+  prompt.text+="\nReserve collected" if exploration.claimed else ("\nE: Collect %d CR + %d ammo"%[Economy.EXPLORATION_VAULT_CREDITS,Economy.EXPLORATION_VAULT_AMMO] if exploration.key_taken else "\nRequires access key")
   if Input.is_action_just_pressed("interact") and exploration.claim():
    run_state.credits+=Economy.EXPLORATION_VAULT_CREDITS
    weapon.reserve+=Economy.EXPLORATION_VAULT_AMMO
