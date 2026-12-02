@@ -25,7 +25,7 @@ const DATA={
  "conduction":["Conductor","15% hit chance: chain to 2 nearby enemies",95,2,5],
  "thermal_shock":["Thermal shock","Fire hits on chilled targets deal bonus damage",100,2,5],
  "overload":["Overload","Chain damage on burning targets increased",100,2,5],
- "contract":["Contract","-10% prices",50,0,7],
+ "contract":["Contract","Shop prices per copy",50,0,7],
  "seeker":["Seeker","+15% non-common rarity weights",75,1,10],
  "synchrony":["Synchrony","Kills reduce ability cooldown by 1 second",75,1,10],
  "absorption":["Absorption","Taking damage reduces ability cooldown",80,2,10],
