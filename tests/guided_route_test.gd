@@ -217,7 +217,17 @@ func supply() -> bool:
  var refill_prompt: String=scene.tutorial_key("interact")+": "+scene.loc("Refill ammunition")
  if not check(scene.ray(2.5).get("collider")==terminal and scene.prompt.text==refill_prompt and scene.prompt.get_line_count()==1,"The visible terminal face shows a localized interaction prompt"):
   return false
+ aim(terminal.global_position+Vector3(-0.11,0.57,0.21))
+ await frames()
+ if not check(scene.ray(2.5).get("collider")==terminal and scene.prompt.text==refill_prompt,"The new cabinet face is within the original interaction target"):
+  return false
+ # The earlier shooting and reload lesson has spent reserve ammo through normal input.
+ if not check(scene.weapon.reserve<72,"Training input spends reserve ammo before the refill"):
+  return false
+ var credits_before: int=scene.tutorial_run.credits
  await tap("interact")
+ if not check(scene.weapon.magazine==12 and scene.weapon.reserve==72 and scene.tutorial_run.credits==credits_before,"E restores the original P9 loadout without spending CR"):
+  return false
  var buy_goal: String=scene.loc("%s — buy Calibration at the gold pedestal (45 CR)")%scene.tutorial_key("interact")
  if not check(scene.tutorial_step==6 and scene.prompt.text.is_empty() and scene.heading.text.ends_with(buy_goal) and not scene.tutorial_supply_exit.visible,"Refill reveals the card as the next objective and keeps the exit closed"):
   return false
