@@ -337,6 +337,7 @@ func cashflow_matrix() -> void:
         check(station.transact("ammo",1,int(stats.max_hp),0,int(stats.max_armor),0,2).is_empty() and state.credits==settled,"No repeated ammo refill")
        var shop:=Shop.new(state,sector_seed,sector)
        # One researched blueprint and one card are bought in each sector.
+       check(shop.offers[0].kind=="weapon" and shop.offers[2].kind=="card","Active shop policy has a weapon and card offer")
        if shop.offers[0].kind=="weapon":
         var weapon_cost:=Effects.price(state,int(shop.offers[0].price))
         check(shop.buy(0,shop.revision),"Buy one weapon blueprint per sector")
