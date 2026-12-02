@@ -466,6 +466,110 @@ func settings_smoke(scene: Node) -> bool:
  await process_frame
  print("Settings smoke: onboarding, disk roundtrip, failure rollback, migration, mouse remap, toggle controls, pause preservation")
  return true
+func graphics_settings_smoke(scene: Node) -> bool:
+ var viewport_size:=root.get_visible_rect().size
+ var original_size:=DisplayServer.window_get_size()
+ var main_world: Node3D=scene.world
+ var main_run: RefCounted=scene.run_state
+ var hud: Control=scene.ability_hud
+ var map: Control=scene.floor_map
+ var view: Node3D=scene.weapon_view
+ var old_font: int=scene.heading.get_theme_font_size("font_size")
+ scene.set_paused(true)
+ scene.show_controls()
+ var graphics: Button=scene.ui.find_child("OpenGraphics",true,false)
+ graphics.pressed.emit()
+ var scale: HSlider=scene.ui.find_child("HudScale",true,false)
+ var contrast: CheckButton=scene.ui.find_child("HighContrastHud",true,false)
+ var flashes: CheckButton=scene.ui.find_child("DisableMuzzleFlashes",true,false)
+ var motion: CheckButton=scene.ui.find_child("ReduceRecoilMotion",true,false)
+ var apply: Button=scene.ui.find_child("ApplyGraphics",true,false)
+ var reset: Button=scene.ui.find_child("ResetGraphics",true,false)
+ var feedback: Label=scene.ui.find_child("GraphicsFeedback",true,false)
+ if not check(scale.value==100 and not contrast.button_pressed and not flashes.button_pressed and not motion.button_pressed,"Existing config defaults to standard graphics accessibility"):
+  return false
+ scale.value=150
+ contrast.button_pressed=true
+ flashes.button_pressed=true
+ motion.button_pressed=true
+ var settings_path: String=scene.settings_path
+ var saved_before:=FileAccess.get_file_as_string(settings_path)
+ scene.settings_path="user://missing-graphics-settings-directory/controls.cfg"
+ apply.pressed.emit()
+ scene.settings_path=settings_path
+ if not check(not hud.high_contrast and not map.high_contrast and view.muzzle_flash_enabled and scene.hud_scale_percent==100 and feedback.text.begins_with("Save failed") and FileAccess.get_file_as_string(settings_path)==saved_before,"Failed graphics write preserves current HUD and effects"):
+  return false
+ scene.player.add_recoil(0.04)
+ view.shot(0.04)
+ view.update(0.0,false,false)
+ if not check(view.flash.visible and view.kick>0.0 and scene.player.recoil_offset>0.0,"Standard weapon effects are visible"):
+  return false
+ apply.pressed.emit()
+ if not check(scene.paused and scene.world==main_world and scene.run_state==main_run and hud.high_contrast and map.high_contrast and is_equal_approx(hud.hud_scale,1.5) and scene.heading.get_theme_font_size("font_size")>old_font and not view.flash.visible and view.flash_left==0.0 and view.kick==0.0 and scene.player.recoil_offset==0.0,"Apply updates the paused expedition and clears active effects"):
+  return false
+ scene.hud_scale_percent=100
+ scene.high_contrast_hud=false
+ scene.disable_muzzle_flashes=false
+ scene.reduced_motion=false
+ scene.load_controls()
+ if not check(scene.hud_scale_percent==150 and scene.high_contrast_hud and scene.disable_muzzle_flashes and scene.reduced_motion,"Accessibility settings round trip on disk"):
+  return false
+ scene.set_paused(false)
+ scene.hit_timer=0.15
+ await physics_frame
+ await process_frame
+ if not check(scene.crosshair.text=="×" and scene.crosshair.modulate==Color.WHITE,"Hit confirmation has a high-contrast shape"):
+  return false
+ # Exercise the actual alternate binding without rebuilding the HUD.
+ scene.control_keys["map"]=KEY_Z
+ scene.install_bindings()
+ var new_map_key:=InputEventKey.new()
+ new_map_key.physical_keycode=KEY_Z
+ new_map_key.pressed=true
+ Input.parse_input_event(new_map_key)
+ Input.flush_buffered_events()
+ await physics_frame
+ await process_frame
+ new_map_key.pressed=false
+ Input.parse_input_event(new_map_key)
+ Input.flush_buffered_events()
+ await physics_frame
+ if not check(map.expanded and map.map_key=="Z" and scene.heading.text.contains("Z map"),"Expanded map and navigation help follow the reassigned physical key"):
+  return false
+ for window_size in [Vector2i(960,540),Vector2i(1260,540),original_size]:
+  DisplayServer.window_set_size(window_size)
+  await process_frame
+  await process_frame
+  if not check(DisplayServer.window_get_size()==window_size,"Native viewport resize during the expedition"):
+   return false
+  var visible_size:=root.get_visible_rect().size
+  var map_bounds: Rect2=Rect2(map.position,map.display_size()*map.scale)
+  var heading_bounds: Rect2=scene.hud_heading_panel.get_rect()
+  var prompt_bounds: Rect2=scene.prompt.get_rect()
+  var hud_scale_used: float=hud.layout_scale(visible_size)
+  if not check(Rect2(Vector2.ZERO,visible_size).encloses(map_bounds) and not map_bounds.intersects(heading_bounds) and is_equal_approx(prompt_bounds.get_center().x,visible_size.x*0.5) and hud.MIN_ROW_WIDTH*hud_scale_used<=visible_size.x+0.01,"Accessibility HUD fits compact, wide and original window sizes"):
+   return false
+ if not check(hud.layout_scale(Vector2(960,540))<1.5 and is_equal_approx(hud.layout_scale(viewport_size),minf(1.5,minf(viewport_size.x/hud.MIN_ROW_WIDTH,viewport_size.y/(4.0*(hud.PANEL_HEIGHT+hud.MARGIN))))),"HUD fit limits size to the viewport"):
+  return false
+ await capture("57-accessibility-hud")
+ scene.set_paused(true)
+ scene.show_graphics_settings()
+ reset=scene.ui.find_child("ResetGraphics",true,false)
+ apply=scene.ui.find_child("ApplyGraphics",true,false)
+ reset.pressed.emit()
+ apply.pressed.emit()
+ if not check(not scene.reduced_motion and not hud.high_contrast and not map.high_contrast and view.muzzle_flash_enabled and scene.hud_scale_percent==100,"Restore graphics defaults updates the world"):
+  return false
+ scene.control_keys["map"]=KEY_M
+ scene.install_bindings()
+ map.expanded=false
+ scene.layout_hud()
+ if not check(scene.save_controls(),"Save restored input defaults"):
+  return false
+ scene.set_paused(false)
+ print("Accessibility smoke: transactional settings, hit shape, remapped map, compact and wide native windows")
+ return true
+
 func run_test() -> void:
  var scene = load("res://main.tscn").instantiate()
  scene.settings_path="user://controls_smoke.cfg"
@@ -504,6 +608,8 @@ func run_test() -> void:
  await physics_frame
  await process_frame
  if not check(scene.remaining==6 and scene.visited.size()==1,"Floor startup"):
+  return
+ if not await graphics_settings_smoke(scene):
   return
  if not corridor_checks(scene,false):
   return
