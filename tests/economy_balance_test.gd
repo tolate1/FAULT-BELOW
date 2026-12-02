@@ -36,6 +36,8 @@ func cache_economy_tests() -> void:
  check(Economy.CACHE_CARD_FALLBACK_CREDITS==25 and Economy.CACHE_BLUEPRINT_FALLBACK_CREDITS==40,"Cache fallback CR is centralized")
  check(Economy.CACHE_REGULAR_HEAL==15 and Economy.CACHE_REGULAR_AMMO==24 and Economy.CACHE_BOSS_HEAL==30 and Economy.CACHE_BOSS_AMMO==48,"Cache supply rewards are centralized")
  check(Economy.CACHE_TRAP_DAMAGE==12 and Economy.CACHE_HIDDEN_CHANCE==0.45,"Cache risk and concealment rules are centralized")
+ check(Economy.SUPPLY_CACHE_HEAL==30 and Economy.SUPPLY_CACHE_AMMO==36,"Free per-sector supply cache reward is centralized")
+ check(Economy.CACHE_LOOT_BASE_WEIGHTS.size()==Loot.KINDS.size(),"Cache weights match supported reward kinds")
  for luck in [-75,0,100,200]:
   var weights:=Loot.weights(luck,true,false)
   var total:=0.0
