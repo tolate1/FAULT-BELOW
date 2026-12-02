@@ -7,7 +7,7 @@ const DATA={
  "fortune":["Lucky find","+25 luck",55,1,12],
  "quick_hands":["Quick hands","+25% reload speed",45,0,20],
  "vampirism":["Vampirism","+3 HP per kill",55,1,20],
- "investor":["Investor","+20% kill credits",45,0,20],
+ "investor":["Investor","Kill credits per copy",45,0,20],
  "fortification":["Fortification","+25 maximum HP",50,0,20],
  "composite":["Composite","+30 armor capacity",50,0,20],
  "extended_mag":["Extended magazine","+25% magazine capacity",50,0,20],
@@ -103,5 +103,8 @@ static func describe(id: String) -> String:
  var d: Array=DATA[id]
  var description: String=str(d[1])
  if id=="recycler": description="+%d CR when declining a card group per copy"%Economy.RECYCLER_DECLINE_CREDITS_PER_COPY
+ if id=="purifier": description="+%d CR per removed curse per copy"%Economy.PURIFIER_REWARD_PER_COPY
+ if id=="investor": description="+%.0f%% kill credits per copy"%(Economy.INVESTOR_BONUS_PER_COPY*100.0)
+ if id=="contract": description="-%d%% shop prices per copy"%roundi(Economy.CONTRACT_DISCOUNT_PER_COPY*100.0)
  if id=="purifier": description="+%d CR per removed curse per copy"%Economy.PURIFIER_REWARD_PER_COPY
  return "%s [%s]\n%s" % [d[0],RARITIES[d[3]],description]
