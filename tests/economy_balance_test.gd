@@ -228,108 +228,116 @@ func challenge_reward_tests() -> void:
  check("phantom" in Challenges.effective_classes([],profile.challenge_claims) and run.credits==321,"Secret challenge unlocks class without injecting run CR")
  check(not profile.claim_challenge("unknown_challenge"),"Unknown challenge cannot mint progression rewards")
 
-# Three-sector controlled expedition budget. Every seed/class/difficulty is paired
-# with and without Investor; generated cache rewards, Hoarder and Location bonus
-# caches, room/boss payouts and one-use purchases all use the real domain APIs.
+# Paired three-sector budgets. Baseline uses only ordinary room/boss loot;
+# expanded additionally models Location bonus caches and a Hoarder acquired
+# after sector one, plus one successful optional trial per sector.
 func cashflow_matrix() -> void:
  var cases:=0
  for seed_value in [0,1,2,3,42,123,314159,4294967295]:
   for class_id in Classes.IDS:
    for difficulty in Config.IDS:
-    var pair: Dictionary={}
-    for investor_enabled in [false,true]:
-     var state:=Run.new()
-     state.credits=Economy.STARTING_CREDITS
-     state.location_level=3
-     state.allowed=["p9","compact_smg"]
-     state.allowed_cards=Catalog.STARTER.duplicate()
-     state.cards={"hoarder":1}
-     if investor_enabled: state.cards["investor"]=1
-     if difficulty=="anomaly": Effects.add_curse(state,Config.starting_curse(seed_value))
-     var income:=0
-     var expenses:=0
-     var expected_investor_bonus:=0
-     for sector in range(1,4):
-      var sector_seed: int=seed_value+(sector-1)*100003
-      for room in [1,2]:
-       var roster:=Encounters.roster(sector,room,difficulty)
-       for index in range(roster.size()):
-        var elite:=not Encounters.elite(sector,room,index,sector_seed,difficulty).is_empty()
-        var base_reward:=Economy.kill_reward(elite)
-        var payout:=Effects.kill_credits(state,base_reward)
-        if investor_enabled: expected_investor_bonus+=payout-base_reward
-        income+=payout
-        state.credits+=payout
-       income+=Economy.room_reward()
-       state.credits+=Economy.room_reward()
-       var main_cache_delta:=state.credits
-       claim_cache_once(state,Loot.generate(state,sector_seed+room*9109,false),"%d:%d:main"%[sector,room])
-       income+=state.credits-main_cache_delta
-       var bonus_delta:=state.credits
-       claim_cache_once(state,{"reward":"credits","card_id":"","blueprint_id":"","hidden":false,"boss":false},"%d:%d:location"%[sector,room])
-       income+=state.credits-bonus_delta
-       var hoarder_delta:=state.credits
-       claim_cache_once(state,Loot.generate(state,sector_seed+room*9109+19937,false),"%d:%d:hoarder"%[sector,room])
-       income+=state.credits-hoarder_delta
-      var boss_base:=Economy.kill_reward()
-      var boss_kill:=Effects.kill_credits(state,boss_base)
-      if investor_enabled: expected_investor_bonus+=boss_kill-boss_base
-      var boss_income:=boss_kill+Economy.room_reward(true)
-      var helper_count: int=[1,2,0][sector-1]
-      for helper in range(helper_count):
-       var helper_base:=Economy.kill_reward(false,true)
-       var helper_payout:=Effects.kill_credits(state,helper_base)
-       if investor_enabled: expected_investor_bonus+=helper_payout-helper_base
-       boss_income+=helper_payout
-      income+=boss_income
-      state.credits+=boss_income
-      var boss_cache_delta:=state.credits
-      claim_cache_once(state,Loot.generate(state,sector_seed+3*9109,true),"%d:3:boss"%sector)
-      income+=state.credits-boss_cache_delta
-      # One optional successful combat trial is included per sector in this controlled budget.
-      var trial_event:=WorldEvent.new("defense",state,sector_seed+7001)
-      trial_event.interact(state)
-      var trial_result:=trial_event.tick(state,0.01,true,true,-1,0,0)
-      check(trial_result.get("credits",0)==Economy.EVENT_DEFENSE_CREDITS,"Sector trial reward is real CR")
-      income+=int(trial_result.get("credits",0))
-      var after_trial:=state.credits
-      check(trial_event.tick(state,1.0,true,true,-1,0,0).is_empty() and state.credits==after_trial,"Sector trial reward cannot be repeated")
-      var stats:=Stats.snapshot(class_id,state)
-      var station:=Services.new(state,Choice.new(state,sector_seed),sector_seed+809)
-      var ammo_cost:=station.cost("ammo")
-      var before_ammo:=state.credits
-      var ammo_result:=station.transact("ammo",1,int(stats.max_hp),0,int(stats.max_armor),0,2)
-      check(ammo_result.get("ammo",0)==Economy.AMMO_RESTOCK_AMOUNT and state.credits==before_ammo-ammo_cost,"Paid ammo refill")
-      expenses+=ammo_cost
-      var settled:=state.credits
-      for repeat in range(3):
-       check(station.transact("ammo",1,int(stats.max_hp),0,int(stats.max_armor),0,2).is_empty() and state.credits==settled,"No repeated ammo refill")
-      var shop:=Shop.new(state,sector_seed,sector)
-      var bundle_cost:=Effects.price(state,Economy.SHOP_SUPPLY_BUNDLE_CREDITS)
-      check(shop.offers[4].kind=="bundle" and shop.buy(4,shop.revision),"Supply purchase")
-      expenses+=bundle_cost
-      settled=state.credits
-      check(not shop.buy(4,shop.revision) and state.credits==settled,"No repeated bundle refill")
-      var medical_index:=shop.offers.size()-1
-      var medical_cost:=Effects.price(state,Economy.SHOP_MEDICAL_CREDITS)
-      check(shop.buy(medical_index,shop.revision,{"hp":1,"max_hp":int(stats.max_hp)}),"Class medical purchase")
-      expenses+=medical_cost
-      check(not shop.buy(medical_index,shop.revision,{"hp":1,"max_hp":int(stats.max_hp)}),"No repeated medical refill")
-      check(state.credits==Economy.STARTING_CREDITS+income-expenses and state.credits>=0,"Cashflow reconciles seed=%d class=%s difficulty=%s investor=%s sector=%d"%[seed_value,class_id,difficulty,str(investor_enabled),sector])
-     pair[investor_enabled]={
-      "income":income,
-      "expenses":expenses,
-      "closing":state.credits,
-      "investor_bonus":expected_investor_bonus
-     }
-    var plain: Dictionary=pair[false]
-    var investor: Dictionary=pair[true]
-    check(plain.expenses==investor.expenses,"Investor does not discount purchases")
-    check(investor.income-plain.income==investor.investor_bonus,"Investor affects only eligible kill payouts")
-    check(investor.closing-plain.closing==investor.investor_bonus,"Paired cashflow delta equals exact Investor bonus")
-    cases+=1
-    print("Economy pair: seed=",seed_value," class=",class_id," difficulty=",difficulty," plain=",plain.closing," investor=",investor.closing," kill bonus=",investor.investor_bonus," cache/room income=",plain.income," spend=",plain.expenses)
- check(cases==144,"All 144 seed/class/difficulty pairs include Investor and no-Investor builds")
+    for profile_id in ["baseline","expanded"]:
+     var location_level: int=0 if profile_id=="baseline" else 3
+     var pair: Dictionary={}
+     for investor_enabled in [false,true]:
+      var state:=Run.new()
+      state.credits=Economy.STARTING_CREDITS
+      state.location_level=location_level
+      state.allowed=["p9","compact_smg"]
+      state.allowed_cards=Catalog.STARTER.duplicate()
+      state.cards={}
+      if investor_enabled: state.cards["investor"]=1
+      if difficulty=="anomaly": Effects.add_curse(state,Config.starting_curse(seed_value))
+      var income:=0
+      var expenses:=0
+      var expected_investor_bonus:=0
+      for sector in range(1,4):
+       var sector_seed: int=seed_value+(sector-1)*100003
+       # Hoarder is acquired after the first sector and only affects later layouts.
+       if profile_id=="expanded" and sector==2:
+        state.cards["hoarder"]=1
+       for room in [1,2]:
+        var roster:=Encounters.roster(sector,room,difficulty)
+        for index in range(roster.size()):
+         var elite:=not Encounters.elite(sector,room,index,sector_seed,difficulty).is_empty()
+         var base_reward:=Economy.kill_reward(elite)
+         var payout:=Effects.kill_credits(state,base_reward)
+         if investor_enabled: expected_investor_bonus+=payout-base_reward
+         income+=payout
+         state.credits+=payout
+        income+=Economy.room_reward()
+        state.credits+=Economy.room_reward()
+        var main_cache_delta:=state.credits
+        claim_cache_once(state,Loot.generate(state,sector_seed+room*9109,false),"%s:%d:%d:main"%[profile_id,sector,room])
+        income+=state.credits-main_cache_delta
+        if location_level>=2:
+         var bonus_delta:=state.credits
+         claim_cache_once(state,{"reward":"credits","card_id":"","blueprint_id":"","hidden":false,"boss":false},"%s:%d:%d:location"%[profile_id,sector,room])
+         income+=state.credits-bonus_delta
+        if profile_id=="expanded" and sector>=2:
+         var hoarder_delta:=state.credits
+         claim_cache_once(state,Loot.generate(state,sector_seed+room*9109+19937,false),"%s:%d:%d:hoarder"%[profile_id,sector,room])
+         income+=state.credits-hoarder_delta
+       var boss_base:=Economy.kill_reward()
+       var boss_kill:=Effects.kill_credits(state,boss_base)
+       if investor_enabled: expected_investor_bonus+=boss_kill-boss_base
+       var boss_income:=boss_kill+Economy.room_reward(true)
+       var helper_count: int=[1,2,0][sector-1]
+       for helper in range(helper_count):
+        var helper_base:=Economy.kill_reward(false,true)
+        var helper_payout:=Effects.kill_credits(state,helper_base)
+        if investor_enabled: expected_investor_bonus+=helper_payout-helper_base
+        boss_income+=helper_payout
+       income+=boss_income
+       state.credits+=boss_income
+       var boss_cache_delta:=state.credits
+       claim_cache_once(state,Loot.generate(state,sector_seed+3*9109,true),"%s:%d:3:boss"%[profile_id,sector])
+       income+=state.credits-boss_cache_delta
+       if profile_id=="expanded":
+        var trial_event:=WorldEvent.new("defense",state,sector_seed+7001)
+        trial_event.interact(state)
+        var trial_result:=trial_event.tick(state,0.01,true,true,-1,0,0)
+        check(trial_result.get("credits",0)==Economy.EVENT_DEFENSE_CREDITS,"Expanded profile trial reward is real CR")
+        income+=int(trial_result.get("credits",0))
+        var after_trial:=state.credits
+        check(trial_event.tick(state,1.0,true,true,-1,0,0).is_empty() and state.credits==after_trial,"Expanded profile trial reward cannot repeat")
+       var stats:=Stats.snapshot(class_id,state)
+       var station:=Services.new(state,Choice.new(state,sector_seed),sector_seed+809)
+       var ammo_cost:=station.cost("ammo")
+       var before_ammo:=state.credits
+       var ammo_result:=station.transact("ammo",1,int(stats.max_hp),0,int(stats.max_armor),0,2)
+       check(ammo_result.get("ammo",0)==Economy.AMMO_RESTOCK_AMOUNT and state.credits==before_ammo-ammo_cost,"Paid ammo refill")
+       expenses+=ammo_cost
+       var settled:=state.credits
+       for repeat in range(3):
+        check(station.transact("ammo",1,int(stats.max_hp),0,int(stats.max_armor),0,2).is_empty() and state.credits==settled,"No repeated ammo refill")
+       var shop:=Shop.new(state,sector_seed,sector)
+       if location_level>=1:
+        var bundle_cost:=Effects.price(state,Economy.SHOP_SUPPLY_BUNDLE_CREDITS)
+        check(shop.offers[4].kind=="bundle" and shop.buy(4,shop.revision),"Supply purchase")
+        expenses+=bundle_cost
+        settled=state.credits
+        check(not shop.buy(4,shop.revision) and state.credits==settled,"No repeated bundle refill")
+       var medical_index:=shop.offers.size()-1
+       var medical_cost:=Effects.price(state,Economy.SHOP_MEDICAL_CREDITS)
+       check(shop.buy(medical_index,shop.revision,{"hp":1,"max_hp":int(stats.max_hp)}),"Class medical purchase")
+       expenses+=medical_cost
+       check(not shop.buy(medical_index,shop.revision,{"hp":1,"max_hp":int(stats.max_hp)}),"No repeated medical refill")
+       check(state.credits==Economy.STARTING_CREDITS+income-expenses and state.credits>=0,"Cashflow reconciles seed=%d class=%s difficulty=%s profile=%s investor=%s sector=%d"%[seed_value,class_id,difficulty,profile_id,str(investor_enabled),sector])
+      pair[investor_enabled]={
+       "income":income,
+       "expenses":expenses,
+       "closing":state.credits,
+       "investor_bonus":expected_investor_bonus
+      }
+     var plain: Dictionary=pair[false]
+     var investor: Dictionary=pair[true]
+     check(plain.expenses==investor.expenses,"Investor does not discount purchases")
+     check(investor.income-plain.income==investor.investor_bonus,"Investor affects only eligible kill payouts")
+     check(investor.closing-plain.closing==investor.investor_bonus,"Paired cashflow delta equals exact Investor bonus")
+     cases+=1
+     print("Economy pair: seed=",seed_value," class=",class_id," difficulty=",difficulty," profile=",profile_id," plain=",plain.closing," investor=",investor.closing," kill bonus=",investor.investor_bonus," income=",plain.income," spend=",plain.expenses)
+ check(cases==288,"All 288 seed/class/difficulty/profile pairs include Investor and no-Investor builds")
 func _initialize() -> void:
  check(Economy.REGULAR_KILL_CREDITS>=4 and Economy.REGULAR_KILL_CREDITS<=8,"GDD ordinary kill target")
  check(Economy.ELITE_KILL_CREDITS>=20 and Economy.ELITE_KILL_CREDITS<=35,"GDD elite kill target")
