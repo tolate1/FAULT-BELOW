@@ -1,7 +1,7 @@
 extends RefCounted
 # Single source of truth for temporary run currency and transaction prices.
-# Values follow the economy targets in docs/GDD.md; kill/room rewards are
-# exposed here for the gameplay integration pass that owns main.gd.
+# Values follow docs/GDD.md and are consumed by live reward, cache, event,
+# exploration, service, shop and penalty paths.
 const STARTING_CREDITS: int=100
 const STARTING_CREDITS_PER_ECONOMY_LEVEL: int=10
 const REGULAR_KILL_CREDITS: int=6
