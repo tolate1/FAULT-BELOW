@@ -215,6 +215,7 @@ func exploration_reward_tests() -> void:
 
 func secondary_cr_source_tests() -> void:
  check(Economy.RECYCLER_DECLINE_CREDITS_PER_COPY==20 and Economy.RECYCLE_REFUND_FACTOR==0.5,"Recycler and recycle refund values are centralized")
+ check(Catalog.describe("recycler").contains("+20 CR"),"Recycler card text uses centralized CR value")
  check(Economy.LEAKY_POCKET_LOSS_PER_MISS==2,"Missed-shot CR penalty is centralized")
  for copies in range(21):
   check(Economy.missed_shot_penalty(copies)==2*copies,"Leaky pocket penalty scales per copy")
