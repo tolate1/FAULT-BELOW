@@ -52,6 +52,21 @@ const CONTRACT_DISCOUNT_PER_COPY: float=0.1
 const INFLATION_PER_COPY: float=0.3
 const INVESTOR_BONUS_PER_COPY: float=0.2
 const PURIFIER_REWARD_PER_COPY: int=15
+# Physical cache economy. Keep the display, claim path and loot generator aligned.
+const CACHE_REGULAR_CREDITS: int=40
+const CACHE_BOSS_CREDITS: int=80
+const CACHE_CARD_FALLBACK_CREDITS: int=25
+const CACHE_BLUEPRINT_FALLBACK_CREDITS: int=40
+const CACHE_REGULAR_HEAL: int=15
+const CACHE_BOSS_HEAL: int=30
+const CACHE_REGULAR_AMMO: int=24
+const CACHE_BOSS_AMMO: int=48
+const CACHE_TRAP_DAMAGE: int=12
+const SUPPLY_CACHE_HEAL: int=30
+const SUPPLY_CACHE_AMMO: int=36
+const CACHE_LOOT_BASE_WEIGHTS: Array[float]=[38.0,28.0,20.0,9.0,5.0]
+const CACHE_BLUEPRINT_BOSS_MULTIPLIER: float=1.5
+const CACHE_HIDDEN_CHANCE: float=0.45
 const SERVICE_BASE: Dictionary={
  "analyze":ANALYZER_CREDITS,
  "recycle":RECYCLER_CREDITS,
