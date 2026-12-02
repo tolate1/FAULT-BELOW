@@ -687,6 +687,8 @@ var tutorial_research_done: bool=false
 var tutorial_gates: Array[StaticBody3D]=[]
 var tutorial_airlock: StaticBody3D
 var tutorial_airlock_open: bool=false
+var tutorial_refill_label: Label3D
+var tutorial_supply_exit: Label3D
 const SupplyRoomArt=preload("res://scenes/tutorial/supply_room_art.tscn")
 const SupplyGate=preload("res://assets/tutorial/supply/models/PressureGate.glb")
 const SupplyTerminal=preload("res://assets/tutorial/supply/models/RefillTerminal.glb")
@@ -890,6 +892,8 @@ func apply_language(locale: String) -> void:
  TranslationServer.set_locale(UiLocale.normalize(locale))
  if tutorial_active and tutorial_shop!=null:
   update_tutorial_shop()
+  tutorial_refill_label.text=loc("Ammunition")
+  tutorial_supply_exit.text=loc("Research")
 func loc(source: String) -> String:
  return UiLocale.message(TranslationServer.get_locale(),source)
 func language_selector(panel: VBoxContainer,selected_language: String) -> OptionButton:
@@ -1918,6 +1922,17 @@ func dress_tutorial_supply_room(terminal: StaticBody3D,gate: StaticBody3D) -> vo
  (gate.get_child(0) as MeshInstance3D).hide()
  (terminal.get_child(0) as MeshInstance3D).hide()
  terminal.add_child(SupplyTerminal.instantiate())
+ tutorial_refill_label=terminal.get_child(2) as Label3D
+ tutorial_refill_label.text=loc("Ammunition")
+ tutorial_refill_label.modulate=Color(1.0,0.87,0.59)
+ tutorial_supply_exit=Label3D.new()
+ tutorial_supply_exit.text=loc("Research")
+ tutorial_supply_exit.font_size=42
+ tutorial_supply_exit.pixel_size=0.005
+ tutorial_supply_exit.modulate=Color(0.61,1.0,0.92)
+ gate_art.add_child(tutorial_supply_exit)
+ tutorial_supply_exit.position=Vector3(0,1.85,0.32)
+ tutorial_supply_exit.hide()
 
 func tutorial_key(action: String) -> String:
  return binding_label(int(control_keys.get(action,DEFAULT_KEYS.get(action,KEY_NONE))))
@@ -1938,7 +1953,7 @@ func tutorial_hint() -> String:
   4: return loc("%s — turn on the flashlight")%tutorial_key("flashlight")
   5: return loc("%s — refill at the right-hand console in the next room")%tutorial_key("interact")
   6: return loc("%s — buy Calibration at the gold pedestal (45 CR)")%tutorial_key("interact")
-  7: return loc("%s — research the blueprint at the right-hand console")%tutorial_key("interact")
+  7: return loc("%s — research the blueprint past the open gate")%tutorial_key("interact")
   8: return loc("%s — equip Compact SMG at the blue pedestal (80 CR)")%tutorial_key("interact")
   9: return loc("%s — walk through the airlock")%tutorial_key("forward") if tutorial_airlock_open else loc("Open the training airlock with %s")%tutorial_key("interact")
  return loc("%s — use the exit console to prepare your first expedition")%tutorial_key("interact")
@@ -1993,7 +2008,7 @@ func update_tutorial_shop() -> void:
  for i in range(tutorial_pedestals.size()):
   var offer: Dictionary=tutorial_shop.offers[i]
   var active:=tutorial_step==(6 if i==0 else 8)
-  tutorial_pedestals[i].present("",offer.kind if active else "empty")
+  tutorial_pedestals[i].present(loc("Calibration") if active and i==0 else "",offer.kind if active else "empty")
 func tutorial_research() -> bool:
  if not tutorial_active or tutorial_step!=7 or tutorial_research_done:
   return false
@@ -2013,6 +2028,7 @@ func tutorial_purchase(index: int) -> bool:
  if index==0:
   tutorial_step=7
   open_training_gate(2)
+  tutorial_supply_exit.show()
   status="Calibration purchased — training weapon damage increased"
  else:
   if tutorial_run.weapon not in practice_ids:
@@ -2251,25 +2267,37 @@ func tick_practice(delta: float) -> void:
 
 func tick_tutorial() -> void:
  update_tutorial()
- heading.text=loc("Guided training %d/%d")%[mini(tutorial_step+1,TUTORIAL_TOTAL),TUTORIAL_TOTAL]+"\n"+tutorial_hint()
  prompt.text=""
- if not Input.is_action_just_pressed("interact"):
+ handle_tutorial_interaction()
+ heading.text=loc("Guided training %d/%d")%[mini(tutorial_step+1,TUTORIAL_TOTAL),TUTORIAL_TOTAL]+"\n"+tutorial_hint()
+
+func handle_tutorial_interaction() -> void:
+ var pressed:=Input.is_action_just_pressed("interact")
+ if not pressed and tutorial_step not in [5,6]:
   return
  var target: Variant=ray(2.5).get("collider")
  if target==tutorial_airlock:
-  open_tutorial_airlock()
+  if pressed: open_tutorial_airlock()
  elif target is Pedestal and target in tutorial_pedestals:
-  tutorial_purchase(tutorial_pedestals.find(target))
+  var index:=tutorial_pedestals.find(target)
+  if tutorial_step==6 and index==0:
+   prompt.text=tutorial_key("interact")+": "+loc("Buy Calibration")
+  if pressed and tutorial_purchase(index):
+   prompt.text=""
  elif target in stations:
   match target.get_meta("stage"):
    111:
-    if tutorial_step==5 and practice_reset(weapon.id):
-     tutorial_step=6
-     update_tutorial_shop()
+    if tutorial_step==5:
+     prompt.text=tutorial_key("interact")+": "+loc("Refill ammunition")
+     if pressed and practice_reset(weapon.id):
+      tutorial_step=6
+      tutorial_refill_label.hide()
+      update_tutorial_shop()
+      prompt.text=""
    112:
-    tutorial_research()
+    if pressed: tutorial_research()
    109:
-    if tutorial_step==TUTORIAL_TOTAL: show_briefing.call_deferred()
+    if pressed and tutorial_step==TUTORIAL_TOTAL: show_briefing.call_deferred()
 
 func wall(center: Vector3,direction: Vector2i,opening: bool,half: Vector2,height: float,color: Color) -> void:
  var normal:=Vector3(direction.x,0,direction.y)

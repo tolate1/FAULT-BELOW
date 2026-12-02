@@ -19,10 +19,16 @@ func frames(count: int=2) -> void:
   await process_frame
 
 func tap(action: String) -> void:
- Input.action_press(action)
+ action_input(action,true)
  await frames(1)
- Input.action_release(action)
+ action_input(action,false)
  await frames()
+
+func action_input(action: String, down: bool) -> void:
+ var event: InputEvent=InputMap.action_get_events(action)[0].duplicate()
+ event.pressed=down
+ Input.parse_input_event(event)
+ Input.flush_buffered_events()
 
 func key(code: int) -> void:
  for down in [true,false]:
@@ -47,14 +53,14 @@ func aim(point: Vector3) -> void:
 func move_to(z: float, limit: int=300) -> bool:
  var action:="forward" if z<scene.player.position.z else "back"
  aim(Vector3(scene.COURSE_X,scene.player.camera.global_position.y,scene.player.position.z-10))
- Input.action_press(action)
+ action_input(action,true)
  for i in range(limit):
   await frames(1)
   if (action=="forward" and scene.player.position.z<=z) or (action=="back" and scene.player.position.z>=z):
-   Input.action_release(action)
+   action_input(action,false)
    await frames()
    return true
- Input.action_release(action)
+ action_input(action,false)
  return check(false,"Could not walk to z=%s"%z)
 
 func button(caption: String) -> bool:
@@ -108,19 +114,19 @@ func open_game() -> void:
 func course() -> bool:
  if not await move_to(0.35):
   return false
- Input.action_press("forward")
- Input.action_press("jump")
+ action_input("forward",true)
+ action_input("jump",true)
  await frames(1)
- Input.action_release("jump")
+ action_input("jump",false)
  for i in range(70):
   if scene.player.position.z< -3.0: break
   await frames(1)
- Input.action_release("forward")
+ action_input("forward",false)
  if not check(scene.course_step==2,"Hurdle requires real jump") or not readable():
   return false
- Input.action_press("crouch")
+ action_input("crouch",true)
  var crossed:=await move_to(-7.3)
- Input.action_release("crouch")
+ action_input("crouch",false)
  if not crossed or not check(scene.course_step==3,"Low beam requires crouching"):
   return false
  if not await move_to(-21.0) or not check(scene.course_step==5 and scene.tutorial_step==2,"Ramp and finish unlock shooting room"):
@@ -194,10 +200,12 @@ func route() -> bool:
   if node.get_meta("stage",0)==111: terminal=node
  aim(terminal.global_position+Vector3.UP*0.1)
  await frames()
- if not check(scene.ray(2.5).get("collider")==terminal,"The visible terminal face targets the original interaction body"):
+ var refill_prompt: String=scene.tutorial_key("interact")+": "+scene.loc("Refill ammunition")
+ if not check(scene.ray(2.5).get("collider")==terminal and scene.prompt.text==refill_prompt and scene.prompt.get_line_count()==1,"The visible terminal face shows a localized interaction prompt"):
   return false
  await tap("interact")
- if not check(scene.tutorial_step==6,"Refill at right console"):
+ var buy_goal: String=scene.loc("%s — buy Calibration at the gold pedestal (45 CR)")%scene.tutorial_key("interact")
+ if not check(scene.tutorial_step==6 and scene.prompt.text.is_empty() and scene.heading.text.ends_with(buy_goal) and not scene.tutorial_supply_exit.visible,"Refill reveals the card as the next objective and keeps the exit closed"):
   return false
  if not await move_to(-43.3):
   return false
@@ -209,14 +217,20 @@ func route() -> bool:
  aim(Vector3(scene.COURSE_X,scene.player.camera.global_position.y,-45.0))
  var supply_gate: StaticBody3D=scene.tutorial_gates[2]
  var leaf: Node3D=supply_gate.get_node("Leaf")
- Input.action_press("forward")
+ action_input("forward",true)
  await frames(30)
- Input.action_release("forward")
+ action_input("forward",false)
  if not check(scene.player.position.z> -45 and scene.ray(2.5).get("collider")==supply_gate and leaf.global_position.is_equal_approx(supply_gate.global_position),"The closed leaf and its collision block walking before purchase"):
   return false
  if not await move_to(-41.5): return false
- await interact(Vector3(scene.COURSE_X-1.6,0.85,-42))
- if not check(scene.tutorial_step==7 and scene.tutorial_run.credits==105 and scene.tutorial_run.cards.get("damage",0)==1,"Buy Calibration using isolated CR"):
+ var card_point:=Vector3(scene.COURSE_X-1.6,0.85,-42)
+ aim(card_point)
+ await frames()
+ var buy_prompt: String=scene.tutorial_key("interact")+": "+scene.loc("Buy Calibration")
+ if not check(scene.prompt.text==buy_prompt and scene.prompt.get_line_count()==1,"The active card pedestal shows a localized interaction prompt"):
+  return false
+ await tap("interact")
+ if not check(scene.tutorial_step==7 and scene.tutorial_run.credits==105 and scene.tutorial_run.cards.get("damage",0)==1 and scene.tutorial_supply_exit.visible and scene.tutorial_supply_exit.text==scene.loc("Research"),"Buying Calibration advances the objective and marks the open exit"):
   return false
  if not await move_to(-46.0) or not check(leaf.global_position.y>4.0 and leaf.global_position.is_equal_approx(supply_gate.global_position),"The visible leaf lifts with its collision and allows walking into research"):
   return false
