@@ -131,6 +131,37 @@ var shot_rng := RandomNumberGenerator.new()
 var profile: Progression = Progression.new()
 var store: Store = Store.new()
 var can_save: bool = true
+const SETTINGS_PATH="user://controls.cfg"
+var control_fov: float=75.0
+var control_sensitivity: float=1.0
+var control_invert: bool=false
+func load_controls() -> void:
+ var cfg:=ConfigFile.new()
+ if cfg.load(SETTINGS_PATH)!=OK:
+  return
+ var fov: Variant=cfg.get_value("controls","fov",75.0)
+ var sensitivity: Variant=cfg.get_value("controls","sensitivity",1.0)
+ var invert: Variant=cfg.get_value("controls","invert_y",false)
+ if (fov is float or fov is int) and is_finite(float(fov)):
+  control_fov=clampf(float(fov),60.0,110.0)
+ if (sensitivity is float or sensitivity is int) and is_finite(float(sensitivity)):
+  control_sensitivity=clampf(float(sensitivity),0.25,3.0)
+ if invert is bool:
+  control_invert=invert
+func save_controls() -> bool:
+ var cfg:=ConfigFile.new()
+ cfg.set_value("controls","fov",control_fov)
+ cfg.set_value("controls","sensitivity",control_sensitivity)
+ cfg.set_value("controls","invert_y",control_invert)
+ var temp:=SETTINGS_PATH+".tmp"
+ if cfg.save(temp)!=OK:
+  return false
+ return DirAccess.rename_absolute(ProjectSettings.globalize_path(temp),ProjectSettings.globalize_path(SETTINGS_PATH))==OK
+func apply_controls() -> void:
+ if is_instance_valid(player):
+  player.base_fov=control_fov
+  player.mouse_sensitivity=control_sensitivity
+  player.invert_mouse_y=control_invert
 var world: Node3D
 var player: Player
 var ui: CanvasLayer
@@ -170,6 +201,7 @@ var card_gate_labels: Dictionary={}
 var card_gate_tweens: Dictionary={}
 func _ready() -> void:
  can_save = store.load_profile(profile)
+ load_controls()
  for pair in [["left",KEY_A],["right",KEY_D],["forward",KEY_W],["back",KEY_S],["sprint",KEY_SHIFT],["jump",KEY_SPACE],["crouch",KEY_CTRL],["interact",KEY_E],["reload",KEY_R],["cycle",KEY_T],["ability",KEY_Q],["grenade",KEY_G],["grenade_cycle",KEY_H],["deploy",KEY_J],["map",KEY_M],["build",KEY_TAB],["flashlight",KEY_F]]:
   var action: String = pair[0]
   if not InputMap.has_action(action):
@@ -340,7 +372,57 @@ func show_menu() -> void:
  button(panel,"Challenges",show_challenges)
  button(panel,"Expedition records",show_history)
  button(panel,"Field archive",open_menu_archive)
+ button(panel,"Settings",show_controls)
  button(panel,"Quit",func(): get_tree().quit())
+func show_controls() -> void:
+ var panel:=records_panel("CONTROLS")
+ var fov_label:=Label.new()
+ panel.add_child(fov_label)
+ var fov_slider:=HSlider.new()
+ fov_slider.min_value=60
+ fov_slider.max_value=110
+ fov_slider.step=1
+ fov_slider.value=control_fov
+ panel.add_child(fov_slider)
+ var sensitivity_label:=Label.new()
+ panel.add_child(sensitivity_label)
+ var sensitivity_slider:=HSlider.new()
+ sensitivity_slider.min_value=0.25
+ sensitivity_slider.max_value=3.0
+ sensitivity_slider.step=0.05
+ sensitivity_slider.value=control_sensitivity
+ panel.add_child(sensitivity_slider)
+ var invert_check:=CheckButton.new()
+ invert_check.text="Invert vertical mouse"
+ invert_check.button_pressed=control_invert
+ panel.add_child(invert_check)
+ var feedback:=Label.new()
+ panel.add_child(feedback)
+ var refresh:=func():
+  fov_label.text="Vertical FOV: %d degrees"%int(fov_slider.value)
+  sensitivity_label.text="Mouse sensitivity: %.2fx"%sensitivity_slider.value
+ refresh.call()
+ fov_slider.value_changed.connect(func(_value: float): refresh.call())
+ sensitivity_slider.value_changed.connect(func(_value: float): refresh.call())
+ button(panel,"Restore defaults",func():
+  fov_slider.value=75
+  sensitivity_slider.value=1
+  invert_check.button_pressed=false)
+ button(panel,"Apply and save",func():
+  var old_fov:=control_fov
+  var old_sensitivity:=control_sensitivity
+  var old_invert:=control_invert
+  control_fov=fov_slider.value
+  control_sensitivity=sensitivity_slider.value
+  control_invert=invert_check.button_pressed
+  if save_controls():
+   feedback.text="Settings saved."
+  else:
+   control_fov=old_fov
+   control_sensitivity=old_sensitivity
+   control_invert=old_invert
+   feedback.text="Save failed; previous settings retained.")
+ button(panel,"Back",show_menu)
 func records_panel(title_text: String) -> VBoxContainer:
  clear_scene()
  in_run=false
@@ -817,6 +899,8 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
  var grey := Color(0.36,0.40,0.39)
  player=Player.new()
  world.add_child(player)
+ apply_controls()
+ player.camera.fov=control_fov
  player.position=Vector3(0,0.1,3)
  if run:
   if resuming:
