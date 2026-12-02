@@ -26,6 +26,7 @@ func visible_rooms() -> Dictionary:
    if edge.x==id: known[edge.y]=true
    if edge.y==id: known[edge.x]=true
  return known
+var show_objective:=true
 func objective() -> String:
  if cleared.has(3): return loc("Reach exit")
  if cleared.has(1) and cleared.has(2): return loc("Defeat guardian")
@@ -87,7 +88,8 @@ func _draw() -> void:
   arrow.append(arrow[0])
   draw_polyline(arrow,Color(0.07,0.10,0.11),1.5,true)
  draw_string(font,Vector2(8,side+14),loc("M: map | %d/%d")%[visited.size(),layout.rooms.size()],HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color(0.78,0.84,0.83))
- draw_string(font,Vector2(8,side+30),objective(),HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color(0.78,0.84,0.83))
+ if show_objective:
+  draw_string(font,Vector2(8,side+30),objective(),HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color(0.78,0.84,0.83))
  if expanded:
   draw_string(font,Vector2(8,side+45),loc("S Start  C Combat  B Boss  X Exit  $ Shop"),HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color(0.78,0.84,0.83))
   draw_string(font,Vector2(8,side+59),loc("W Wheel  P Cleanser  + Supply  ! Event  K Key vault"),HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color(0.78,0.84,0.83))

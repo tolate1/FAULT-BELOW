@@ -509,7 +509,7 @@ func hud_accessibility_smoke(scene: Node) -> bool:
  var previous_status: String=scene.status
  scene.status="Room cleared — reward cache available"
  var translated_heading: String=scene.build_run_heading()
- if not check(translated_heading.contains("СЕКТОР") and translated_heading.contains("Комната очищена — тайник с наградой доступен") and translated_heading.contains("E — взаимодействие") and scene.floor_map.objective()=="Очистите боевые комнаты","In-world heading, status and minimap objective translated"):
+ if not check(translated_heading.contains("СЕКТОР") and translated_heading.contains("Идите к подсвеченному входу в изолятор") and scene.localized_status(scene.status)=="Комната очищена — тайник с наградой доступен" and scene.floor_map.objective()=="Очистите боевые комнаты","In-world heading, status and minimap objective translated"):
   return false
  scene.status=previous_status
  scene.set_paused(true)
@@ -1934,6 +1934,11 @@ func run_test() -> void:
  await go(scene,1,Vector3(0,0.1,1.0))
  scene.player.rotation.y=PI
  for frame in range(12): await physics_frame
+ if not check(not scene.deploy_portable() and scene.status=="Barrier would obstruct navigation" and scene.run_state.portable_charges==1,"Barrier cannot seal the compact arena between its two cover pieces"):
+  return
+ await go(scene,1,Vector3(0,0.1,-0.8))
+ scene.player.rotation.y=0
+ for frame in range(12): await physics_frame
  Input.action_press("deploy")
  await physics_frame
  await process_frame
@@ -2153,7 +2158,7 @@ func run_test() -> void:
  loot_cache.blueprint_id="compact_smg"
  loot_cache.hidden=true
  loot_cache.refresh_visual()
- await go(scene,1,Vector3(3,0.1,4.9))
+ await go(scene,1,loot_cache.position-scene.layout.center(1)+Vector3(0,0.1,1.9))
  scene.player.pitch=-0.32
  scene.player.camera.rotation.x=-0.32
  await physics_frame
@@ -2543,9 +2548,10 @@ func run_test() -> void:
     if not check(arena_found and not arena_collision.disabled,"Real arena structure collider sector %d room %d at %s"%[sector_index,arena_room_id,str(node.position)]):
      return
   for arena_room_id in [1,2,3]:
-   if not check(int(arena_kit_counts.get(arena_room_id,0))>=3 and scene.navigation_rooms.has(arena_room_id),"Arena module instantiated and navigable"):
+   var compact: bool=sector_index==1 and arena_room_id==1
+   if not check(int(arena_kit_counts.get(arena_room_id,0))>=(2 if compact else 3) and scene.navigation_rooms.has(arena_room_id),"Arena module instantiated and navigable"):
     return
-   if not check(int(vertical_steps.get(arena_room_id,0))==7 and int(vertical_landings.get(arena_room_id,0))==1,"Six physical stair treads and one landing in arena %d (pieces=%d landings=%d)"%[arena_room_id,int(vertical_steps.get(arena_room_id,0)),int(vertical_landings.get(arena_room_id,0))]):
+   if not check(int(vertical_steps.get(arena_room_id,0))==(0 if compact else 7) and int(vertical_landings.get(arena_room_id,0))==(0 if compact else 1),"Expected physical stair assembly in arena %d (pieces=%d landings=%d)"%[arena_room_id,int(vertical_steps.get(arena_room_id,0)),int(vertical_landings.get(arena_room_id,0))]):
     return
   if not corridor_checks(scene,false):
    return
@@ -2589,7 +2595,7 @@ func run_test() -> void:
    return
   # Prove the new arena stairs can be climbed and descended without jumping.
   # Exercise both a combat room and the boss room in each biome.
-  for stair_room_id in [1,3]:
+  for stair_room_id in ([2,3] if sector_index==1 else [1,3]):
    var stair_origin: Vector3=scene.layout.center(stair_room_id)
    var route: Dictionary=Modules.vertical_route(scene.layout.rooms[stair_room_id].variant,sector_index)
    var route_x: float=route.x
@@ -2657,7 +2663,7 @@ func run_test() -> void:
   scene.build_world(true,sweep_seed)
   await physics_frame
   await physics_frame
-  if not check(scene.run_seed==sweep_seed and scene.geometry_version==10 and scene.layout.valid(),"Physical seed sweep layout %d"%sweep_seed):
+  if not check(scene.run_seed==sweep_seed and scene.geometry_version==11 and scene.layout.valid(),"Physical seed sweep layout %d"%sweep_seed):
    return
   # Probe the actual static floor and roof away from the central stations.
   # Use a ray starting below the floor to avoid furniture and stair treads.
@@ -2682,6 +2688,8 @@ func run_test() -> void:
    if not check(sweep_roof_hit.is_empty() if sweep_outdoors else (not sweep_roof_hit.is_empty() and sweep_roof_hit.collider is StaticBody3D and absf(sweep_roof_hit.position.y-sweep_height)<0.025),"Physical roof contract seed=%d room=%d kind=%s"%[sweep_seed,sweep_room_id,sweep_kind]):
     return
    swept_all_rooms+=1
+  if not check(scene.layout.module(1).half==Vector2(5.8,5.8),"First arena is compact in each seed"):
+   return
   for room_id in [1,2,3]:
    var pieces:=0
    var landings:=0
@@ -2696,13 +2704,16 @@ func run_test() -> void:
      var collision: CollisionShape3D=node.get_child(1)
      if not check(collision.shape is BoxShape3D and not collision.disabled,"Seed %d room %d physical stair collider"%[sweep_seed,room_id]):
       return
-   if not check(pieces==7 and landings==1 and scene.navigation_rooms.has(room_id),"Seed %d room %d stair assembly pieces=%d landings=%d"%[sweep_seed,room_id,pieces,landings]):
+   if not check(pieces==(0 if room_id==1 else 7) and landings==(0 if room_id==1 else 1) and scene.navigation_rooms.has(room_id),"Seed %d room %d stair assembly pieces=%d landings=%d"%[sweep_seed,room_id,pieces,landings]):
     return
    var room_center: Vector3=scene.layout.center(room_id)
    var nav=scene.navigation_rooms[room_id]
    for spawn in [Vector3(-3,0,-2),Vector3(3,0,-2),Vector3(0,0,3)]:
     if not check(not nav.route(room_center+spawn,room_center).is_empty(),"Seed %d room %d AI route from %s"%[sweep_seed,room_id,str(spawn)]):
      return
+   if room_id==1:
+    swept_rooms+=1
+    continue
    if not check(is_instance_valid(stair_probe),"Seed %d room %d landing body"%[sweep_seed,room_id]):
     return
    var probe_shape:=SphereShape3D.new()
@@ -2727,14 +2738,14 @@ func run_test() -> void:
    return
   if not check(scene.safe_save_reason().is_empty(),"Seed %d start-room checkpoint is safe: %s"%[sweep_seed,scene.safe_save_reason()]):
    return
-  if not check(scene.save_safe_checkpoint(),"Seed %d geometry-v10 checkpoint saves"%[sweep_seed]):
+  if not check(scene.save_safe_checkpoint(),"Seed %d geometry-v11 checkpoint saves"%[sweep_seed]):
    return
   var sweep_checkpoint: Dictionary=scene.profile.checkpoint.duplicate(true)
   scene.show_menu()
   scene.build_world(true,-1,false,sweep_checkpoint)
   await physics_frame
   await physics_frame
-  if not check(scene.run_seed==sweep_seed and scene.geometry_version==10 and scene.layout.valid(),"Seed %d checkpoint restores the same geometry and objective graph"%[sweep_seed]):
+  if not check(scene.run_seed==sweep_seed and scene.geometry_version==11 and scene.layout.valid(),"Seed %d checkpoint restores the same geometry and objective graph"%[sweep_seed]):
    return
  print("Physical arena seed sweep passed: 16 seeds, ",swept_rooms," arena instances, ",swept_all_rooms," floor/roof room instances; kinds=",swept_kinds.keys(),"; corridors, objectives and safe saves")
  # New expedition preparation, manual seed and difficulty persistence.
@@ -2808,7 +2819,7 @@ func run_test() -> void:
  scene.build_world(true,42)
  var explore_id: int=scene.exploration.room
  var origin: Vector3=scene.layout.center(explore_id)
- if not check(scene.layout.rooms.size()==12 and scene.geometry_version==10 and scene.layout.module(explore_id).height>4.0 and scene.exploration_steps.size()==7,"Versioned staircase exploration geometry"):
+ if not check(scene.layout.rooms.size()==12 and scene.geometry_version==11 and scene.layout.module(explore_id).height>4.0 and scene.exploration_steps.size()==7,"Versioned staircase exploration geometry"):
   return
  await physics_frame
  await physics_frame
@@ -3062,7 +3073,7 @@ func run_test() -> void:
  # New maintenance vault has a ladder rather than the legacy ramp.
  var maintenance_room: int=scene.exploration.room
  var maintenance_center: Vector3=scene.layout.center(maintenance_room)
- if not check(is_instance_valid(scene.exploration_ladder) and scene.geometry_version==10 and not scene.exploration.key_taken,"Maintenance vault uses versioned ladder"):
+ if not check(is_instance_valid(scene.exploration_ladder) and scene.geometry_version==11 and not scene.exploration.key_taken,"Maintenance vault uses versioned ladder"):
   return
  await go(scene,maintenance_room,Vector3(-4.5,0.10,-3.15))
  scene.player.pitch=0
@@ -3107,7 +3118,7 @@ func run_test() -> void:
  var maintenance_cp: Dictionary=scene.profile.checkpoint.duplicate(true)
  scene.show_menu()
  scene.build_world(true,-1,false,maintenance_cp)
- if not check(scene.geometry_version==10 and is_instance_valid(scene.exploration_ladder) and scene.exploration.key_taken and scene.vault_gate.position.y>4.0,"Maintenance vault restoration"):
+ if not check(scene.geometry_version==11 and is_instance_valid(scene.exploration_ladder) and scene.exploration.key_taken and scene.vault_gate.position.y>4.0,"Maintenance vault restoration"):
   return
  var circuit=scene.electrical_zones[0]
  var circuit_hp: int=scene.hp
@@ -3473,7 +3484,7 @@ func run_test() -> void:
    return
   if not await use_exit(scene):
    return
- if not check(scene.results_shown and scene.completed_sectors==3 and scene.run_seed==314159 and scene.geometry_version==10 and scene.profile.xp==225 and scene.kills==21 and scene.profile.history.size()==1 and scene.profile.history[0].seed==314159 and scene.profile.history[0].geometry_version==10 and scene.profile.checkpoint.is_empty(),"Second full v10 walkthrough and persisted rewards: seed=%d xp=%d kills=%d history=%s"%[scene.run_seed,scene.profile.xp,scene.kills,str(scene.profile.history)]):
+ if not check(scene.results_shown and scene.completed_sectors==3 and scene.run_seed==314159 and scene.geometry_version==11 and scene.profile.xp==225 and scene.kills==21 and scene.profile.history.size()==1 and scene.profile.history[0].seed==314159 and scene.profile.history[0].geometry_version==11 and scene.profile.checkpoint.is_empty(),"Second full v11 walkthrough and persisted rewards: seed=%d xp=%d kills=%d history=%s"%[scene.run_seed,scene.profile.xp,scene.kills,str(scene.profile.history)]):
   return
  if not await economy_scene_matrix(scene):
   return

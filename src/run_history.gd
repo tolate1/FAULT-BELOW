@@ -21,7 +21,7 @@ static func valid_record(d: Variant) -> bool:
  if typeof(d.get("time")) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(float(d.time)) or d.time<0 or d.time>10000000 or not d.get("generator") in [1,2,3]:
   return false
  if not Discoveries.valid_delta(d.get("discoveries",{}),Effects.CURSE_IDS): return false
- if d.has("geometry_version") and not integer(d,"geometry_version",1,10): return false
+ if d.has("geometry_version") and not integer(d,"geometry_version",1,11): return false
  if d.has("boss_version") and not integer(d,"boss_version",1,2): return false
  if not d.get("cards") is Dictionary or not d.get("curses") is Dictionary or not Metrics.valid(d.get("metrics")):
   return false
