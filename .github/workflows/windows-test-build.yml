@@ -1,16 +1,18 @@
 name: Windows test build
 on:
   push:
-    branches: [codex/windows-a04-pickup-garage]
+    branches: [codex/windows-a04-pickup-garage, codex/windows-main-menu-playtest]
 permissions:
   contents: read
 jobs:
   package:
     runs-on: ubuntu-latest
     env:
-      SOURCE_SHA: ${{ github.sha }}
+      SOURCE_SHA: ${{ github.ref_name == 'codex/windows-main-menu-playtest' && '534cabf0e3986ff2dc4621c75ae234a08ac11839' || github.sha }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_SHA }}
       - name: Export Windows x86_64 with Godot 4.3
         run: |
           set -euo pipefail
@@ -44,7 +46,7 @@ jobs:
           printf 'FAULT BELOW\nSource commit: %s\nEngine: Godot 4.3 stable\nExtract the ZIP and open FAULT-BELOW.exe on Windows x86_64.\n' "$SOURCE_SHA" > /tmp/fault-below/README.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: FAULT-BELOW-Windows-x86_64-${{ github.sha }}
+          name: FAULT-BELOW-Windows-x86_64-${{ env.SOURCE_SHA }}
           path: /tmp/fault-below/
           if-no-files-found: error
           retention-days: 30
