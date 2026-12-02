@@ -281,6 +281,7 @@ func cashflow_matrix() -> void:
       var expenses:=0
       var skipped_purchases:=0
       var expected_investor_bonus:=0
+      var fortune_wheel:=Fortune.new(state,seed_value+55000)
       for sector in range(1,4):
        var sector_seed: int=seed_value+(sector-1)*100003
        # Hoarder is acquired after the first sector and only affects later layouts.
@@ -331,6 +332,19 @@ func cashflow_matrix() -> void:
         income+=int(trial_result.get("credits",0))
         var after_trial:=state.credits
         check(trial_event.tick(state,1.0,true,true,-1,0,0).is_empty() and state.credits==after_trial,"Expanded profile trial reward cannot repeat")
+        # One Fortune spin per sector is included as an optional CR sink/reward.
+        var fortune_cost:=fortune_wheel.cost()
+        var fortune_before:=state.credits
+        if fortune_wheel.start():
+         expenses+=fortune_cost
+         var fortune_after_debit:=state.credits
+         var fortune_result:=fortune_wheel.tick(Fortune.DURATION+0.01)
+         check(not fortune_result.is_empty() and fortune_wheel.pending==-1,"Expanded Fortune spin settles once")
+         var fortune_reward_delta:=state.credits-fortune_after_debit
+         income+=maxi(0,fortune_reward_delta)
+        else:
+         skipped_purchases+=1
+         check(state.credits<fortune_cost and fortune_wheel.pending==-1 and state.credits==fortune_before,"Unaffordable Fortune spin has no side effects")
        var stats:=Stats.snapshot(class_id,state)
        var station:=Services.new(state,Choice.new(state,sector_seed),sector_seed+809)
        var settled:=state.credits
@@ -365,7 +379,15 @@ func cashflow_matrix() -> void:
          skipped_purchases+=1
          check(state.credits<armor_cost and not station.used.has("armor") and state.credits==armor_before,"Unaffordable armor refill has no side effects")
        var shop:=Shop.new(state,sector_seed,sector)
-       # Attempt one researched blueprint and one card per sector; unaffordable offers remain unsold.
+       if profile_id=="expanded":
+        var reroll_cost:=shop.reroll_cost()
+        var reroll_before:=state.credits
+        if shop.reroll():
+         expenses+=reroll_cost
+        else:
+         skipped_purchases+=1
+         check(state.credits<reroll_cost and shop.revision==0 and state.credits==reroll_before,"Unaffordable shop reroll has no side effects")
+       # Attempt one researched blueprint and one card per sector; expanded also attempts the second pair.
        check(shop.offers[0].kind=="weapon" and shop.offers[2].kind=="card","Active shop policy has a weapon and card offer")
        var weapon_cost:=Effects.price(state,int(shop.offers[0].price))
        var weapon_before:=state.credits
