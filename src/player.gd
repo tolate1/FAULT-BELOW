@@ -6,6 +6,9 @@ var camera: Camera3D
 var flashlight: SpotLight3D
 var flashlight_enabled: bool=false
 var pitch: float=0.0
+var base_fov: float=75.0
+var mouse_sensitivity: float=1.0
+var invert_mouse_y: bool=false
 var active: bool=true
 var speed_multiplier: float=1.0
 var walk_speed: float=5.2
@@ -29,7 +32,7 @@ func _ready() -> void:
  add_child(collider)
  camera=Camera3D.new()
  camera.position.y=1.6
- camera.fov=75.0
+ camera.fov=base_fov
  add_child(camera)
  camera.current=true
  flashlight=SpotLight3D.new()
@@ -49,9 +52,9 @@ func toggle_flashlight() -> void:
  flashlight.visible=flashlight_enabled
 func _unhandled_input(event: InputEvent) -> void:
  if active and event is InputEventMouseMotion and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
-  var sensitivity:=0.0014 if aiming else 0.002
+  var sensitivity: float=(0.0014 if aiming else 0.002)*mouse_sensitivity
   rotate_y(-event.relative.x*sensitivity)
-  pitch=clampf(pitch-event.relative.y*sensitivity,-1.5,1.5)
+  pitch=clampf(pitch-event.relative.y*sensitivity*(-1.0 if invert_mouse_y else 1.0),-1.5,1.5)
   camera.rotation.x=clampf(pitch+recoil_offset,-1.55,1.55)
 func can_stand() -> bool:
  var shape:=CapsuleShape3D.new()
@@ -160,7 +163,7 @@ func _physics_process(delta: float) -> void:
   toggle_flashlight()
  set_crouch(not is_instance_valid(ladder) and Input.is_action_pressed("crouch"))
  aiming=Input.is_action_pressed("aim")
- camera.fov=move_toward(camera.fov,55.0 if aiming else 75.0,100.0*delta)
+ camera.fov=move_toward(camera.fov,base_fov-20.0 if aiming else base_fov,100.0*delta)
  camera.position.y=move_toward(camera.position.y,0.95 if crouched else 1.6,4.0*delta)
  if recoil_offset>0:
   recoil_offset=move_toward(recoil_offset,0.0,0.28*delta)
