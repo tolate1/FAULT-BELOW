@@ -412,7 +412,11 @@ var tutorial_active: bool=false
 var tutorial_step: int=0
 var tutorial_origin: Vector3=Vector3.ZERO
 var tutorial_reloads: int=0
-const TUTORIAL_STEPS=["Move at least two metres","Hit a training target","Reload the weapon","Toggle the flashlight","Complete the movement course","Interact with the refill station","Training complete — return to the menu"]
+var tutorial_run: Run
+var tutorial_shop: Shop
+var tutorial_pedestals: Array[Pedestal]=[]
+var tutorial_research_done: bool=false
+const TUTORIAL_TOTAL:=9
 var practice_ids: Array[String]=[]
 var practice_targets: Array[Enemy]=[]
 var practice_damage: int=0
@@ -454,6 +458,10 @@ func clear_scene() -> void:
  tutorial_active=false
  tutorial_step=0
  tutorial_reloads=0
+ tutorial_run=null
+ tutorial_shop=null
+ tutorial_pedestals.clear()
+ tutorial_research_done=false
  practice_ids.clear()
  practice_targets.clear()
  practice_ladder=null
@@ -1390,6 +1398,7 @@ func open_tutorial() -> void:
  tutorial_origin=player.position
  tutorial_reloads=0
  status="Guided training — no resources or progression consumed"
+ build_tutorial_shop()
 func tutorial_key(action: String) -> String:
  return OS.get_keycode_string(int(control_keys.get(action,DEFAULT_KEYS.get(action,KEY_NONE))))
 func tutorial_hint() -> String:
@@ -1400,9 +1409,12 @@ func tutorial_hint() -> String:
   3: return tutorial_key("flashlight")+" — turn on the flashlight"
   4: return "East lane: cross START, jump, crouch, climb the ramp and reach FINISH"
   5: return "Return to the refill station at spawn and press "+tutorial_key("interact")
+  6: return "Buy Calibration at the gold training pedestal (+15% damage)"
+  7: return "Use the mock research terminal to unlock a training blueprint"
+  8: return "Buy the blue blueprint; it replaces your active weapon"
  return "Training complete. Use the exit station or Esc to return."
 func update_tutorial() -> void:
- if not tutorial_active or tutorial_step>=6:
+ if not tutorial_active or tutorial_step>=TUTORIAL_TOTAL:
   return
  var done:=false
  match tutorial_step:
@@ -1413,7 +1425,60 @@ func update_tutorial() -> void:
   4: done=course_step==5
  if done:
   tutorial_step+=1
-  status="Training step %d/6 complete"%tutorial_step
+  status="Training step %d/%d complete"%[tutorial_step,TUTORIAL_TOTAL]
+func build_tutorial_shop() -> void:
+ # Deliberately isolated: never use the permanent profile or active expedition state.
+ tutorial_run=Run.new()
+ tutorial_run.credits=150
+ tutorial_run.allowed_cards=["damage"]
+ tutorial_shop=Shop.new(tutorial_run,2026,999)
+ tutorial_shop.offers.assign([
+  {"kind":"card","id":"damage","price":45,"sold":false},
+  {"kind":"weapon","id":"compact_smg","price":80,"sold":false}
+ ])
+ for i in range(2):
+  var pedestal:=Pedestal.new()
+  world.add_child(pedestal)
+  pedestal.position=Vector3(-3.2 if i==0 else 3.2,0,6.0)
+  tutorial_pedestals.append(pedestal)
+ station(Vector3(0,0.7,9.5),"Training research / no permanent XP",112)
+ update_tutorial_shop()
+func update_tutorial_shop() -> void:
+ if tutorial_shop==null:
+  return
+ for i in range(tutorial_pedestals.size()):
+  var offer: Dictionary=tutorial_shop.offers[i]
+  var text:=tutorial_shop.describe(i)
+  if i==1 and not tutorial_research_done:
+   text="LOCKED BLUEPRINT / Training research required"
+  tutorial_pedestals[i].present(text,"empty" if offer.sold or (i==1 and not tutorial_research_done) else offer.kind)
+func tutorial_research() -> bool:
+ if not tutorial_active or tutorial_step!=7 or tutorial_research_done:
+  return false
+ tutorial_run.allowed.append("compact_smg")
+ tutorial_research_done=true
+ tutorial_step=8
+ status="Training blueprint unlocked — no permanent XP used"
+ update_tutorial_shop()
+ return true
+func tutorial_purchase(index: int) -> bool:
+ if not tutorial_active or tutorial_shop==null or index not in [0,1] or has_live_pulse():
+  return false
+ if (index==0 and tutorial_step!=6) or (index==1 and (tutorial_step!=8 or not tutorial_research_done)):
+  return false
+ if not tutorial_shop.buy(index,tutorial_shop.revision):
+  return false
+ if index==0:
+  tutorial_step=7
+  status="Calibration purchased — training weapon damage increased"
+ else:
+  if tutorial_run.weapon not in practice_ids:
+   practice_ids.append(tutorial_run.weapon)
+  practice_reset(tutorial_run.weapon)
+  tutorial_step=TUTORIAL_TOTAL
+  status="Guided training complete — no XP awarded"
+ update_tutorial_shop()
+ return true
 func open_practice() -> void:
  if in_run: return
  build_world(false,-1,false,{},"standard",true)
@@ -1580,7 +1645,8 @@ func practice_fire() -> bool:
   else:
    var hit:=ray(80.0,spread)
    if not hit.is_empty() and hit.collider in practice_targets:
-    if hit.collider.hurt(int(spec[1])):
+    var training_damage:=roundi(float(spec[1])*(Effects.damage(tutorial_run) if tutorial_active and tutorial_run!=null else 1.0))
+    if hit.collider.hurt(training_damage):
      hit_shot=true
  if hit_shot: shots_hit+=1
  player.add_recoil(0.0 if reduced_motion else (0.018 if bool(spec[6]) else 0.035))
@@ -1605,7 +1671,8 @@ func tick_practice(delta: float) -> void:
  heading.text+="\nMovement: %s | %.2fs | Best %s"%[COURSE_NAMES[course_step],course_time,("%.2fs"%course_best if course_best>0 else "—")]
  update_tutorial()
  if tutorial_active:
-  heading.text+="\nGUIDED TRAINING %d/6 — %s"%[tutorial_step,tutorial_hint()]
+  heading.text+="\nGUIDED TRAINING %d/%d — %s"%[tutorial_step,TUTORIAL_TOTAL,tutorial_hint()]
+  if tutorial_run!=null: heading.text+="\nTraining credits: %d / Cards: %d"%[tutorial_run.credits,tutorial_run.cards.size()]
  prompt.text=""
  prompt.position=Vector2(get_viewport().get_visible_rect().size.x*0.5-240,get_viewport().get_visible_rect().size.y*0.55)
  prompt.size.x=480
@@ -1616,9 +1683,20 @@ func tick_practice(delta: float) -> void:
   prompt.text="E: Mount ladder"
   return
  var hit:=ray(2.5)
- if hit.is_empty() or not hit.collider in stations: return
+ if hit.is_empty(): return
+ if tutorial_active and hit.collider in tutorial_pedestals:
+  var index:=tutorial_pedestals.find(hit.collider)
+  prompt.text=tutorial_key("interact")+": "+tutorial_shop.describe(index)
+  if Input.is_action_just_pressed("interact") and not tutorial_purchase(index):
+   status="Follow the current training step / offer unavailable"
+  return
+ if not hit.collider in stations: return
  var stage: int=hit.collider.get_meta("stage")
  match stage:
+  112:
+   prompt.text=tutorial_key("interact")+": Unlock training blueprint"
+   if Input.is_action_just_pressed("interact") and not tutorial_research():
+    status="Training research locked or already completed"
   109:
    prompt.text="E: Return to main menu"
    if Input.is_action_just_pressed("interact"): show_menu.call_deferred()
@@ -1633,7 +1711,7 @@ func tick_practice(delta: float) -> void:
     if not practice_reset(weapon.id): status="Wait for projectile to settle"
     elif tutorial_active and tutorial_step==5:
      tutorial_step=6
-     status="Guided training complete — no XP awarded"
+     status="Refill complete — visit the gold card pedestal"
 
 func wall(center: Vector3,direction: Vector2i,opening: bool,half: Vector2,height: float,color: Color) -> void:
  var normal:=Vector3(direction.x,0,direction.y)
