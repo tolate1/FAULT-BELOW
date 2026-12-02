@@ -52,6 +52,9 @@ const CONTRACT_DISCOUNT_PER_COPY: float=0.1
 const INFLATION_PER_COPY: float=0.3
 const INVESTOR_BONUS_PER_COPY: float=0.2
 const PURIFIER_REWARD_PER_COPY: int=15
+const RECYCLER_DECLINE_CREDITS_PER_COPY: int=20
+const RECYCLE_REFUND_FACTOR: float=0.5
+const LEAKY_POCKET_LOSS_PER_MISS: int=2
 # Physical cache economy. Keep the display, claim path and loot generator aligned.
 const CACHE_REGULAR_CREDITS: int=40
 const CACHE_BOSS_CREDITS: int=80
@@ -115,3 +118,5 @@ static func kill_reward(elite: bool=false,boss_auxiliary: bool=false) -> int:
  return ELITE_KILL_CREDITS if elite else REGULAR_KILL_CREDITS
 static func room_reward(boss: bool=false) -> int:
  return BOSS_ROOM_CLEAR_CREDITS if boss else NORMAL_ROOM_CLEAR_CREDITS
+static func missed_shot_penalty(copies: int) -> int:
+ return LEAKY_POCKET_LOSS_PER_MISS*clampi(copies,0,20)
