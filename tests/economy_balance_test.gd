@@ -385,6 +385,27 @@ func cashflow_matrix() -> void:
        else:
         skipped_purchases+=1
         check(state.credits<card_cost and not shop.offers[2].sold and state.credits==card_before,"Unaffordable card offer has no side effects")
+       # Stress the expanded economy by attempting the second weapon and card offers too.
+       if profile_id=="expanded":
+        check(shop.offers[1].kind=="weapon" and shop.offers[3].kind=="card","Expanded shop has second weapon and card offers")
+        var second_weapon_cost:=Effects.price(state,int(shop.offers[1].price))
+        var second_weapon_before:=state.credits
+        if shop.buy(1,shop.revision):
+         expenses+=second_weapon_cost
+         settled=state.credits
+         check(not shop.buy(1,shop.revision) and state.credits==settled,"No repeated second weapon purchase")
+        else:
+         skipped_purchases+=1
+         check(state.credits<second_weapon_cost and not shop.offers[1].sold and state.credits==second_weapon_before,"Unaffordable second weapon has no side effects")
+        var second_card_cost:=Effects.price(state,int(shop.offers[3].price))
+        var second_card_before:=state.credits
+        if shop.buy(3,shop.revision):
+         expenses+=second_card_cost
+         settled=state.credits
+         check(not shop.buy(3,shop.revision) and state.credits==settled,"No repeated second card purchase")
+        else:
+         skipped_purchases+=1
+         check(state.credits<second_card_cost and not shop.offers[3].sold and state.credits==second_card_before,"Unaffordable second card has no side effects")
        if location_level>=1:
         var bundle_cost:=Effects.price(state,Economy.SHOP_SUPPLY_BUNDLE_CREDITS)
         var bundle_before:=state.credits
