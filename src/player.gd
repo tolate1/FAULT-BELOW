@@ -3,6 +3,8 @@ const Ladder=preload("res://src/climb_ladder.gd")
 const CLIMB_SPEED:=2.8
 var ladder: Ladder
 var camera: Camera3D
+var flashlight: SpotLight3D
+var flashlight_enabled: bool=false
 var pitch: float=0.0
 var active: bool=true
 var speed_multiplier: float=1.0
@@ -30,6 +32,21 @@ func _ready() -> void:
  camera.fov=75.0
  add_child(camera)
  camera.current=true
+ flashlight=SpotLight3D.new()
+ flashlight.light_color=Color(0.94,0.96,1.0)
+ flashlight.light_energy=2.2
+ flashlight.spot_range=22.0
+ flashlight.spot_angle=32.0
+ flashlight.spot_angle_attenuation=1.6
+ flashlight.shadow_enabled=true
+ flashlight.visible=false
+ camera.add_child(flashlight)
+ flashlight.position=Vector3(0.18,-0.12,0)
+func toggle_flashlight() -> void:
+ if not active or not is_instance_valid(flashlight):
+  return
+ flashlight_enabled=not flashlight_enabled
+ flashlight.visible=flashlight_enabled
 func _unhandled_input(event: InputEvent) -> void:
  if active and event is InputEventMouseMotion and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
   var sensitivity:=0.0014 if aiming else 0.002
@@ -139,6 +156,8 @@ func try_step_up(horizontal: Vector3) -> bool:
 func _physics_process(delta: float) -> void:
  if not active:
   return
+ if InputMap.has_action("flashlight") and Input.is_action_just_pressed("flashlight"):
+  toggle_flashlight()
  set_crouch(not is_instance_valid(ladder) and Input.is_action_pressed("crouch"))
  aiming=Input.is_action_pressed("aim")
  camera.fov=move_toward(camera.fov,55.0 if aiming else 75.0,100.0*delta)
