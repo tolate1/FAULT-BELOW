@@ -2158,7 +2158,7 @@ func run_test() -> void:
  loot_cache.blueprint_id="compact_smg"
  loot_cache.hidden=true
  loot_cache.refresh_visual()
- await go(scene,1,Vector3(3,0.1,4.9))
+ await go(scene,1,loot_cache.position-scene.layout.center(1)+Vector3(0,0.1,1.9))
  scene.player.pitch=-0.32
  scene.player.camera.rotation.x=-0.32
  await physics_frame
