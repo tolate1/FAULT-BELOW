@@ -672,10 +672,10 @@ static func message(locale: String, source: String) -> String:
    var state:=source.substr(slash+3)
    return str(RU[event_name])+" / "+str(EVENT_STATES_RU.get(state,state))
  if source.begins_with("Required channel: "):
-  var newline:=source.find("\\n")
+  var newline:=source.find("\n")
   if newline>=0:
    var channel:=source.substr("Required channel: ".length(),newline-"Required channel: ".length())
-   return "Требуемый канал: "+channel+"\\n"+message(locale,source.substr(newline+1))
+   return "Требуемый канал: "+channel+"\n"+message(locale,source.substr(newline+1))
  if source.begins_with("T: cycle | E: "):
   return "T: сменить вариант | E: "+message(locale,source.substr("T: cycle | E: ".length()))
  var prefixes: Array=[
@@ -719,12 +719,6 @@ static func message(locale: String, source: String) -> String:
   if destination=="REACH TURN PAD":
    return source.substr(0,time_separator)+" с / ДОБЕРИТЕСЬ ДО ПЛАТФОРМЫ"
  return source
-static func make_translation() -> Translation:
- var resource:=Translation.new()
- resource.locale="ru"
- for key in RU:
-  resource.add_message(key,RU[key])
- return resource
 static func make_translation() -> Translation:
  var resource:=Translation.new()
  resource.locale="ru"

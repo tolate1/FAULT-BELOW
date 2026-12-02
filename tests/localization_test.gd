@@ -27,8 +27,8 @@ func _initialize() -> void:
  check(UiLocale.message("ru","HUNT / 5.0 s / 1 left")=="ОХОТА / 5.0 с / Осталось 1","Hunt progress is translated")
  check(UiLocale.message("ru","ROUTE / 8.0 s / Next B (1/3)")=="МАРШРУТ / 8.0 с / Следующая точка B (1/3)","Route progress is translated")
  check(UiLocale.message("ru","6.0 s / RETURN TO TERMINAL")=="6.0 с / ВЕРНИТЕСЬ К ТЕРМИНАЛУ","Timed route return is translated")
- var event_text: String="Required channel: A\\nT: cycle | E: Route channel A"
- check(UiLocale.message("ru",event_text)=="Требуемый канал: A\\nT: сменить вариант | E: Направить питание по каналу A","Event selection instructions are translated")
+ var event_text: String="Required channel: A\nT: cycle | E: Route channel A"
+ check(UiLocale.message("ru",event_text)=="Требуемый канал: A\nT: сменить вариант | E: Направить питание по каналу A","Event selection instructions are translated")
  check(UiLocale.message("ru","Card: Calibration")=="Карта: Калибровка","Dynamic card reward is translated")
  check(UiLocale.message("ru","Cleansed Broken mirror")=="Очищено: Разбитое зеркало","Dynamic cleanse reward is translated")
  check(UiLocale.message("ru","Blueprint: Compact SMG")=="Чертёж: Компактный ПП","Dynamic blueprint reward is translated")
