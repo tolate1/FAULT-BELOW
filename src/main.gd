@@ -135,61 +135,82 @@ var can_save: bool = true
 const SETTINGS_PATH="user://controls.cfg"
 var settings_path: String=SETTINGS_PATH
 var first_launch_complete: bool=false
-const DEFAULT_KEYS={"left":KEY_A,"right":KEY_D,"forward":KEY_W,"back":KEY_S,"sprint":KEY_SHIFT,"jump":KEY_SPACE,"crouch":KEY_CTRL,"interact":KEY_E,"reload":KEY_R,"cycle":KEY_T,"ability":KEY_Q,"grenade":KEY_G,"grenade_cycle":KEY_H,"deploy":KEY_J,"map":KEY_M,"build":KEY_TAB,"flashlight":KEY_F}
+const DEFAULT_KEYS={"left":KEY_A,"right":KEY_D,"forward":KEY_W,"back":KEY_S,"sprint":KEY_SHIFT,"jump":KEY_SPACE,"crouch":KEY_CTRL,"interact":KEY_E,"reload":KEY_R,"cycle":KEY_T,"ability":KEY_Q,"grenade":KEY_G,"grenade_cycle":KEY_H,"deploy":KEY_J,"map":KEY_M,"build":KEY_TAB,"flashlight":KEY_F,"fire":-MOUSE_BUTTON_LEFT,"aim":-MOUSE_BUTTON_RIGHT}
+const MOUSE_LABELS={-MOUSE_BUTTON_LEFT:"LMB",-MOUSE_BUTTON_RIGHT:"RMB",-MOUSE_BUTTON_MIDDLE:"MMB",-MOUSE_BUTTON_XBUTTON1:"Mouse 4",-MOUSE_BUTTON_XBUTTON2:"Mouse 5"}
 var control_keys: Dictionary=DEFAULT_KEYS.duplicate()
 var pending_keys: Dictionary={}
 var binding_capture: String=""
 var binding_buttons: Dictionary={}
 var binding_feedback: Label
+func binding_label(code: int) -> String:
+ return str(MOUSE_LABELS.get(code,"")) if code<0 else OS.get_keycode_string(code)
+func valid_binding_code(code: Variant) -> bool:
+ if not code is int or code==0 or code==KEY_ESCAPE:
+  return false
+ return MOUSE_LABELS.has(code) if code<0 else not OS.get_keycode_string(code).is_empty()
 func valid_bindings(candidate: Variant) -> bool:
  if not candidate is Dictionary or candidate.size()!=DEFAULT_KEYS.size():
   return false
  var used: Dictionary={}
  for action in DEFAULT_KEYS:
   var key: Variant=candidate.get(action,0)
-  if not key is int or key<=0 or key==KEY_ESCAPE or OS.get_keycode_string(key).is_empty() or used.has(key):
+  if not valid_binding_code(key) or used.has(key):
    return false
   used[key]=true
  return true
+func migrate_bindings(candidate: Variant) -> Dictionary:
+ if not candidate is Dictionary:
+  return DEFAULT_KEYS.duplicate()
+ var migrated: Dictionary=candidate.duplicate()
+ # v0.5a configurations contained 17 keyboard-only entries.
+ if migrated.size()==DEFAULT_KEYS.size()-2 and not migrated.has("fire") and not migrated.has("aim"):
+  migrated["fire"]=-MOUSE_BUTTON_LEFT
+  migrated["aim"]=-MOUSE_BUTTON_RIGHT
+ return migrated if valid_bindings(migrated) else DEFAULT_KEYS.duplicate()
 func install_bindings() -> void:
  for action in control_keys:
   if not InputMap.has_action(action):
    InputMap.add_action(action)
   Input.action_release(action)
   InputMap.action_erase_events(action)
-  var event:=InputEventKey.new()
-  event.physical_keycode=control_keys[action]
-  InputMap.action_add_event(action,event)
- for action in ["fire","aim"]:
-  if not InputMap.has_action(action):
-   InputMap.add_action(action)
-  InputMap.action_erase_events(action)
-  var click:=InputEventMouseButton.new()
-  click.button_index=MOUSE_BUTTON_LEFT if action=="fire" else MOUSE_BUTTON_RIGHT
-  InputMap.action_add_event(action,click)
+  var code: int=control_keys[action]
+  if code<0:
+   var click:=InputEventMouseButton.new()
+   click.button_index=-code
+   InputMap.action_add_event(action,click)
+  else:
+   var event:=InputEventKey.new()
+   event.physical_keycode=code
+   InputMap.action_add_event(action,event)
 func refresh_binding_labels() -> void:
  for action in binding_buttons:
   if is_instance_valid(binding_buttons[action]):
-   binding_buttons[action].text=str(action).capitalize()+": "+("Press a key..." if binding_capture==action else OS.get_keycode_string(pending_keys[action]))
+   binding_buttons[action].text=str(action).capitalize()+": "+("Press key / mouse..." if binding_capture==action else binding_label(pending_keys[action]))
 func capture_binding(event: InputEvent) -> bool:
- if binding_capture.is_empty() or not event is InputEventKey or not event.pressed or event.echo:
+ if binding_capture.is_empty() or not is_instance_valid(binding_feedback):
   return false
- var key: int=event.physical_keycode
- if key==KEY_ESCAPE:
+ var code:=0
+ if event is InputEventKey and event.pressed and not event.echo:
+  code=event.physical_keycode if event.physical_keycode!=0 else event.keycode
+ elif event is InputEventMouseButton and event.pressed:
+  code=-event.button_index
+ else:
+  return false
+ if code==KEY_ESCAPE:
   binding_capture=""
   binding_feedback.text="Binding cancelled."
- elif key<=0 or OS.get_keycode_string(key).is_empty():
-  binding_feedback.text="Unsupported key."
+ elif not valid_binding_code(code):
+  binding_feedback.text="Unsupported key or mouse button."
  else:
   var conflict: String=""
   for action in pending_keys:
-   if pending_keys[action]==key and action!=binding_capture:
+   if pending_keys[action]==code and action!=binding_capture:
     conflict=action
     break
   if not conflict.is_empty():
-   binding_feedback.text="Key already assigned to "+conflict+". Choose another."
+   binding_feedback.text="Already assigned to "+conflict+". Choose another."
   else:
-   pending_keys[binding_capture]=key
+   pending_keys[binding_capture]=code
    binding_capture=""
    binding_feedback.text="Binding changed. Apply to save."
  refresh_binding_labels()
@@ -207,11 +228,11 @@ func show_bindings() -> void:
   binding_buttons[action]=b
   b.pressed.connect(func():
    binding_capture=action
-   binding_feedback.text="Press a key; Esc cancels."
+   binding_feedback.text="Press a key or mouse button; Esc cancels."
    refresh_binding_labels())
  binding_feedback=Label.new()
  panel.add_child(binding_feedback)
- binding_feedback.text="Mouse fire and aim are fixed in this version. Esc is reserved."
+ binding_feedback.text="Keyboard and mouse buttons supported. Esc is reserved."
  refresh_binding_labels()
  button(panel,"Restore default keys",func():
   pending_keys=DEFAULT_KEYS.duplicate()
@@ -376,8 +397,7 @@ func load_controls() -> void:
  if invert is bool:
   control_invert=invert
  var keys: Variant=cfg.get_value("controls","keys",DEFAULT_KEYS)
- if valid_bindings(keys):
-  control_keys=keys.duplicate()
+ control_keys=migrate_bindings(keys)
  var volume: Variant=cfg.get_value("audio","master",1.0)
  if (volume is int or volume is float) and is_finite(float(volume)):
   master_volume=clampf(float(volume),0.0,1.0)
@@ -1490,11 +1510,11 @@ func open_tutorial() -> void:
  status="Guided training — no resources or progression consumed"
  build_tutorial_shop()
 func tutorial_key(action: String) -> String:
- return OS.get_keycode_string(int(control_keys.get(action,DEFAULT_KEYS.get(action,KEY_NONE))))
+ return binding_label(int(control_keys.get(action,DEFAULT_KEYS.get(action,KEY_NONE))))
 func tutorial_hint() -> String:
  match tutorial_step:
   0: return "%s / %s / %s / %s — move two metres"%[tutorial_key("forward"),tutorial_key("left"),tutorial_key("back"),tutorial_key("right")]
-  1: return "Aim at a training target and fire"
+  1: return tutorial_key("aim")+" aim / "+tutorial_key("fire")+" fire — hit a training target"
   2: return tutorial_key("reload")+" — reload after hitting a target"
   3: return tutorial_key("flashlight")+" — turn on the flashlight"
   4: return "East lane: cross START, jump, crouch, climb the ramp and reach FINISH"
@@ -1757,7 +1777,7 @@ func tick_practice(delta: float) -> void:
  var wants_fire:=Input.is_action_pressed("fire") if bool(spec[6]) else Input.is_action_just_pressed("fire")
  if wants_fire and not fire_blocked: practice_fire()
  weapon_view.update(delta,player.aiming,weapon.reload_left>0 or weapon.equip_left>0)
- heading.text="TRAINING / NO PROGRESSION\n%s | %d / %d %s | %s\nShots %d | Hits %d | Damage %d | Avg DPS %.1f\nLMB fire / RMB aim / R reload / E stations\n%s"%[spec[0],weapon.magazine,weapon.reserve,weapon.ammo_type(),weapon.state_name(),shots_fired,shots_hit,practice_damage,practice_damage/maxf(0.1,practice_elapsed),status]
+ heading.text="TRAINING / NO PROGRESSION\n%s | %d / %d %s | %s\nShots %d | Hits %d | Damage %d | Avg DPS %.1f\n%s fire / %s aim / %s reload / %s stations\n%s"%[spec[0],weapon.magazine,weapon.reserve,weapon.ammo_type(),weapon.state_name(),shots_fired,shots_hit,practice_damage,practice_damage/maxf(0.1,practice_elapsed),tutorial_key("fire"),tutorial_key("aim"),tutorial_key("reload"),tutorial_key("interact"),status]
  heading.text+="\nMovement: %s | %.2fs | Best %s"%[COURSE_NAMES[course_step],course_time,("%.2fs"%course_best if course_best>0 else "—")]
  update_tutorial()
  if tutorial_active:
@@ -1767,10 +1787,10 @@ func tick_practice(delta: float) -> void:
  prompt.position=Vector2(get_viewport().get_visible_rect().size.x*0.5-240,get_viewport().get_visible_rect().size.y*0.55)
  prompt.size.x=480
  if is_instance_valid(player.ladder):
-  prompt.text="W / S climb | E / Space detach"
+  prompt.text="%s / %s climb | %s / %s detach"%[tutorial_key("forward"),tutorial_key("back"),tutorial_key("interact"),tutorial_key("jump")]
   return
  if player.nearby_ladder()!=null:
-  prompt.text="E: Mount ladder"
+  prompt.text=tutorial_key("interact")+": Mount ladder"
   return
  var hit:=ray(2.5)
  if hit.is_empty(): return
@@ -3402,11 +3422,11 @@ func _physics_process(delta: float) -> void:
  prompt.position=Vector2(get_viewport().get_visible_rect().size.x*0.5-240,get_viewport().get_visible_rect().size.y*0.55)
  prompt.size.x=480
  if is_instance_valid(player.ladder):
-  prompt.text="W / S climb | E / Space detach"
+  prompt.text="%s / %s climb | %s / %s detach"%[tutorial_key("forward"),tutorial_key("back"),tutorial_key("interact"),tutorial_key("jump")]
   clear_confirmation()
   return
  if player.nearby_ladder()!=null:
-  prompt.text="E: Mount ladder"
+  prompt.text=tutorial_key("interact")+": Mount ladder"
   clear_confirmation()
   return
  var target := ray(2.5)
@@ -3753,17 +3773,17 @@ func _input(event: InputEvent) -> void:
  if capture_binding(event):
   get_viewport().set_input_as_handled()
   return
- if not event is InputEventKey or not event.pressed or event.echo or not is_instance_valid(player) or ended:
+ if not is_instance_valid(player) or ended or not event.is_pressed() or event.is_echo():
   return
  if is_instance_valid(pause_settings_panel):
-  if event.keycode==KEY_ESCAPE:
+  if event is InputEventKey and event.keycode==KEY_ESCAPE:
    close_pause_settings()
    get_viewport().set_input_as_handled()
   return
  if event.is_action_pressed("build") and in_run:
   get_viewport().set_input_as_handled()
   toggle_build()
- elif event.keycode==KEY_ESCAPE:
+ elif event is InputEventKey and event.keycode==KEY_ESCAPE:
   get_viewport().set_input_as_handled()
   if is_instance_valid(build_overlay):
    toggle_build()
