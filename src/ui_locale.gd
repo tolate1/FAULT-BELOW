@@ -661,16 +661,16 @@ static func message(locale: String, source: String) -> String:
    return source.trim_suffix(pair[0])+pair[1]
  var separator:=source.find(": ")
  if separator>0:
-  var event_name:=source.substr(0,separator)
-  if RU.has(event_name) and event_name in EVENT_NAMES:
-   var state:=source.substr(separator+2)
-   return str(RU[event_name])+": "+str(EVENT_STATES_RU.get(state,state))
+  var colon_name:=source.substr(0,separator)
+  if RU.has(colon_name) and colon_name in EVENT_NAMES:
+   var event_state:=source.substr(separator+2)
+   return str(RU[colon_name])+": "+str(EVENT_STATES_RU.get(event_state,event_state))
  var slash:=source.find(" / ")
  if slash>0:
-  var event_name:=source.substr(0,slash)
-  if RU.has(event_name) and event_name in EVENT_NAMES:
-   var state:=source.substr(slash+3)
-   return str(RU[event_name])+" / "+str(EVENT_STATES_RU.get(state,state))
+  var slash_name:=source.substr(0,slash)
+  if RU.has(slash_name) and slash_name in EVENT_NAMES:
+   var slash_state:=source.substr(slash+3)
+   return str(RU[slash_name])+" / "+str(EVENT_STATES_RU.get(slash_state,slash_state))
  if source.begins_with("Required channel: "):
   var newline:=source.find("\n")
   if newline>=0:
@@ -693,8 +693,8 @@ static func message(locale: String, source: String) -> String:
  if source.begins_with("Starting credits: "):
   return "Стартовые кредиты: "+source.substr("Starting credits: ".length())
  if source.begins_with("Movement course complete — ") and source.ends_with("s"):
-  var duration:=source.trim_prefix("Movement course complete — ").trim_suffix("s")
-  return "Полоса препятствий пройдена — "+duration+" с"
+  var course_duration:=source.trim_prefix("Movement course complete — ").trim_suffix("s")
+  return "Полоса препятствий пройдена — "+course_duration+" с"
  if source.begins_with("+") and source.ends_with(" CR"):
   return source.trim_suffix(" CR")+" кредитов"
  if source.begins_with("+") and source.contains(" HP / +") and source.ends_with(" ammo"):
@@ -702,8 +702,8 @@ static func message(locale: String, source: String) -> String:
   if rewards.size()==2:
    return rewards[0]+" / "+rewards[1].trim_suffix(" ammo")+" патронов"
  if source.begins_with("STABILIZING ") and source.ends_with(" s / Stay near terminal"):
-  var duration:=source.trim_prefix("STABILIZING ").trim_suffix(" s / Stay near terminal")
-  return "СТАБИЛИЗАЦИЯ "+duration+" с / Оставайтесь рядом с терминалом"
+  var reactor_duration:=source.trim_prefix("STABILIZING ").trim_suffix(" s / Stay near terminal")
+  return "СТАБИЛИЗАЦИЯ "+reactor_duration+" с / Оставайтесь рядом с терминалом"
  var parts:=source.split(" / ")
  if source.begins_with("DEFEND / ") and parts.size()==4:
   return "ЗАЩИТА / "+parts[1].trim_suffix(" s")+" с / Целостность "+parts[2].trim_prefix("Integrity ")+" / Осталось "+parts[3].trim_suffix(" left")
