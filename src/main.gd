@@ -254,6 +254,9 @@ func show_bindings() -> void:
 var control_fov: float=75.0
 var control_sensitivity: float=1.0
 var control_invert: bool=false
+var control_toggle_crouch: bool=false
+var control_toggle_aim: bool=false
+var control_toggle_sprint: bool=false
 var master_volume: float=1.0
 var display_fullscreen: bool=false
 var display_vsync: bool=true
@@ -396,6 +399,12 @@ func load_controls() -> void:
   control_sensitivity=clampf(float(sensitivity),0.25,3.0)
  if invert is bool:
   control_invert=invert
+ var crouch_mode: Variant=cfg.get_value("controls","toggle_crouch",false)
+ var aim_mode: Variant=cfg.get_value("controls","toggle_aim",false)
+ var sprint_mode: Variant=cfg.get_value("controls","toggle_sprint",false)
+ if crouch_mode is bool: control_toggle_crouch=crouch_mode
+ if aim_mode is bool: control_toggle_aim=aim_mode
+ if sprint_mode is bool: control_toggle_sprint=sprint_mode
  var keys: Variant=cfg.get_value("controls","keys",DEFAULT_KEYS)
  control_keys=migrate_bindings(keys)
  var volume: Variant=cfg.get_value("audio","master",1.0)
@@ -421,6 +430,9 @@ func save_controls() -> bool:
  cfg.set_value("controls","fov",control_fov)
  cfg.set_value("controls","sensitivity",control_sensitivity)
  cfg.set_value("controls","invert_y",control_invert)
+ cfg.set_value("controls","toggle_crouch",control_toggle_crouch)
+ cfg.set_value("controls","toggle_aim",control_toggle_aim)
+ cfg.set_value("controls","toggle_sprint",control_toggle_sprint)
  cfg.set_value("controls","keys",control_keys)
  cfg.set_value("audio","master",master_volume)
  cfg.set_value("display","fullscreen",display_fullscreen)
@@ -440,6 +452,12 @@ func apply_controls() -> void:
   player.base_fov=control_fov
   player.mouse_sensitivity=control_sensitivity
   player.invert_mouse_y=control_invert
+  if player.toggle_crouch!=control_toggle_crouch: player.crouch_latched=false
+  if player.toggle_aim!=control_toggle_aim: player.aim_latched=false
+  if player.toggle_sprint!=control_toggle_sprint: player.sprint_latched=false
+  player.toggle_crouch=control_toggle_crouch
+  player.toggle_aim=control_toggle_aim
+  player.toggle_sprint=control_toggle_sprint
 var world: Node3D
 var player: Player
 var ui: CanvasLayer
@@ -610,13 +628,14 @@ func screen_backdrop(panel: VBoxContainer) -> void:
  panel.position=Vector2(get_viewport().get_visible_rect().size.x*0.5-220,get_viewport().get_visible_rect().size.y*0.17)
  panel.custom_minimum_size.x=440
  panel.add_theme_constant_override("separation",10)
-func button(panel: VBoxContainer,title: String,callback: Callable) -> void:
+func button(panel: VBoxContainer,title: String,callback: Callable) -> Button:
  var b := Button.new()
  b.text = title
  b.custom_minimum_size = Vector2(260,42)
  b.pressed.connect(callback)
  panel.add_child(b)
-func menu_scroll_panel() -> VBoxContainer:
+ return b
+func menu_scroll_panel(width: float=440.0) -> VBoxContainer:
  ui=CanvasLayer.new()
  add_child(ui)
  var background:=ColorRect.new()
@@ -635,7 +654,7 @@ func menu_scroll_panel() -> VBoxContainer:
  centered.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  scroll.add_child(centered)
  var panel:=VBoxContainer.new()
- panel.custom_minimum_size.x=minf(440,get_viewport().get_visible_rect().size.x-52)
+ panel.custom_minimum_size.x=minf(width,get_viewport().get_visible_rect().size.x-52)
  panel.add_theme_constant_override("separation",8)
  centered.add_child(panel)
  return panel
@@ -731,6 +750,7 @@ func show_controls() -> void:
  var fov_label:=Label.new()
  panel.add_child(fov_label)
  var fov_slider:=HSlider.new()
+ fov_slider.name="ControlFOV"
  fov_slider.min_value=60
  fov_slider.max_value=110
  fov_slider.step=1
@@ -739,15 +759,32 @@ func show_controls() -> void:
  var sensitivity_label:=Label.new()
  panel.add_child(sensitivity_label)
  var sensitivity_slider:=HSlider.new()
+ sensitivity_slider.name="ControlSensitivity"
  sensitivity_slider.min_value=0.25
  sensitivity_slider.max_value=3.0
  sensitivity_slider.step=0.05
  sensitivity_slider.value=control_sensitivity
  panel.add_child(sensitivity_slider)
  var invert_check:=CheckButton.new()
+ invert_check.name="ControlInvert"
  invert_check.text="Invert vertical mouse"
  invert_check.button_pressed=control_invert
  panel.add_child(invert_check)
+ var crouch_check:=CheckButton.new()
+ crouch_check.name="ToggleCrouch"
+ crouch_check.text="Toggle crouch (off = hold)"
+ crouch_check.button_pressed=control_toggle_crouch
+ panel.add_child(crouch_check)
+ var aim_check:=CheckButton.new()
+ aim_check.name="ToggleAim"
+ aim_check.text="Toggle aiming (off = hold)"
+ aim_check.button_pressed=control_toggle_aim
+ panel.add_child(aim_check)
+ var sprint_check:=CheckButton.new()
+ sprint_check.name="ToggleSprint"
+ sprint_check.text="Toggle sprint (off = hold)"
+ sprint_check.button_pressed=control_toggle_sprint
+ panel.add_child(sprint_check)
  var feedback:=Label.new()
  panel.add_child(feedback)
  var refresh:=func():
@@ -759,14 +796,21 @@ func show_controls() -> void:
  button(panel,"Restore defaults",func():
   fov_slider.value=75
   sensitivity_slider.value=1
-  invert_check.button_pressed=false)
- button(panel,"Apply and save",func():
+  invert_check.button_pressed=false
+  crouch_check.button_pressed=false
+  aim_check.button_pressed=false
+  sprint_check.button_pressed=false)
+ var apply_button:=button(panel,"Apply and save",func():
   var old_fov:=control_fov
   var old_sensitivity:=control_sensitivity
   var old_invert:=control_invert
+  var old_modes: Array=[control_toggle_crouch,control_toggle_aim,control_toggle_sprint]
   control_fov=fov_slider.value
   control_sensitivity=sensitivity_slider.value
   control_invert=invert_check.button_pressed
+  control_toggle_crouch=crouch_check.button_pressed
+  control_toggle_aim=aim_check.button_pressed
+  control_toggle_sprint=sprint_check.button_pressed
   if save_controls():
    apply_controls()
    feedback.text="Settings saved."
@@ -774,7 +818,11 @@ func show_controls() -> void:
    control_fov=old_fov
    control_sensitivity=old_sensitivity
    control_invert=old_invert
+   control_toggle_crouch=old_modes[0]
+   control_toggle_aim=old_modes[1]
+   control_toggle_sprint=old_modes[2]
    feedback.text="Save failed; previous settings retained.")
+ apply_button.name="ApplyControls"
  button(panel,"Key bindings",show_bindings)
  button(panel,"Audio / display",show_av_settings)
  button(panel,"Graphics / accessibility",show_graphics_settings)
@@ -791,7 +839,13 @@ func close_pause_settings() -> void:
   pause_overlay.show()
 func settings_panel(title_text: String) -> VBoxContainer:
  if not paused or not is_instance_valid(pause_overlay):
-  return records_panel(title_text)
+  clear_scene()
+  in_run=false
+  ended=false
+  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+  var menu_panel:=menu_scroll_panel(880.0)
+  dossier_line(menu_panel,title_text,28)
+  return menu_panel
  close_pause_settings()
  pause_overlay.hide()
  var backdrop:=ColorRect.new()
@@ -3776,14 +3830,14 @@ func _input(event: InputEvent) -> void:
  if not is_instance_valid(player) or ended or not event.is_pressed() or event.is_echo():
   return
  if is_instance_valid(pause_settings_panel):
-  if event is InputEventKey and event.keycode==KEY_ESCAPE:
+  if event is InputEventKey and (event.keycode==KEY_ESCAPE or event.physical_keycode==KEY_ESCAPE):
    close_pause_settings()
    get_viewport().set_input_as_handled()
   return
- if event.is_action_pressed("build") and in_run:
+ if event.is_action_pressed("build") and in_run and (not paused or is_instance_valid(build_overlay)):
   get_viewport().set_input_as_handled()
   toggle_build()
- elif event is InputEventKey and event.keycode==KEY_ESCAPE:
+ elif event is InputEventKey and (event.keycode==KEY_ESCAPE or event.physical_keycode==KEY_ESCAPE):
   get_viewport().set_input_as_handled()
   if is_instance_valid(build_overlay):
    toggle_build()
