@@ -1982,13 +1982,38 @@ func run_test() -> void:
  # Representative physical seed sweep: instantiate every combat/boss arena role
  # across multiple deterministic layouts and verify real colliders + ground AI routes.
  var swept_rooms:=0
- for seed_index in range(8):
+ var swept_all_rooms:=0
+ var swept_kinds: Dictionary={}
+ for seed_index in range(16):
   var sweep_seed:=7000+seed_index
   scene.build_world(true,sweep_seed)
   await physics_frame
   await physics_frame
   if not check(scene.run_seed==sweep_seed and scene.geometry_version==10 and scene.layout.valid(),"Physical seed sweep layout %d"%sweep_seed):
    return
+  # Probe the actual static floor and roof away from the central stations.
+  # Use a ray starting below the floor to avoid furniture and stair treads.
+  var sweep_space: PhysicsDirectSpaceState3D=scene.player.get_world_3d().direct_space_state
+  for sweep_room_id in range(scene.layout.rooms.size()):
+   var sweep_center: Vector3=scene.layout.center(sweep_room_id)
+   var sweep_module: Dictionary=scene.layout.module(sweep_room_id)
+   var sweep_kind: String=scene.layout.rooms[sweep_room_id].kind
+   swept_kinds[sweep_kind]=true
+   for sweep_offset in [Vector3.ZERO,Vector3(3,0,3),Vector3(-3,0,3),Vector3(3,0,-3),Vector3(-3,0,-3)]:
+    var sweep_p: Vector3=sweep_center+sweep_offset
+    var sweep_floor_ray:=PhysicsRayQueryParameters3D.create(sweep_p-Vector3.UP*0.8,sweep_p-Vector3.UP*0.02)
+    sweep_floor_ray.exclude=[scene.player.get_rid()]
+    var sweep_floor_hit:=sweep_space.intersect_ray(sweep_floor_ray)
+    if not check(not sweep_floor_hit.is_empty() and sweep_floor_hit.collider is StaticBody3D and absf(sweep_floor_hit.position.y+0.5)<0.025,"Physical floor underside seed=%d room=%d point=%s"%[sweep_seed,sweep_room_id,str(sweep_offset)]):
+     return
+   var sweep_height: float=sweep_module.height
+   var sweep_roof_ray:=PhysicsRayQueryParameters3D.create(sweep_center+Vector3.UP*(sweep_height-0.05),sweep_center+Vector3.UP*(sweep_height+0.4))
+   sweep_roof_ray.exclude=[scene.player.get_rid()]
+   var sweep_roof_hit:=sweep_space.intersect_ray(sweep_roof_ray)
+   var sweep_outdoors: bool=scene.sector==3 and sweep_kind in ["combat","boss","explore","event"]
+   if not check(sweep_roof_hit.is_empty() if sweep_outdoors else (not sweep_roof_hit.is_empty() and sweep_roof_hit.collider is StaticBody3D and absf(sweep_roof_hit.position.y-sweep_height)<0.025),"Physical roof contract seed=%d room=%d kind=%s"%[sweep_seed,sweep_room_id,sweep_kind]):
+    return
+   swept_all_rooms+=1
   for room_id in [1,2,3]:
    var pieces:=0
    var landings:=0
@@ -2043,7 +2068,7 @@ func run_test() -> void:
   await physics_frame
   if not check(scene.run_seed==sweep_seed and scene.geometry_version==10 and scene.layout.valid(),"Seed %d checkpoint restores the same geometry and objective graph"%[sweep_seed]):
    return
- print("Physical arena seed sweep passed: 8 seeds, ",swept_rooms," room instances, corridors, objectives and safe saves")
+ print("Physical arena seed sweep passed: 16 seeds, ",swept_rooms," arena instances, ",swept_all_rooms," floor/roof room instances; kinds=",swept_kinds.keys(),"; corridors, objectives and safe saves")
  # New expedition preparation, manual seed and difficulty persistence.
  scene.finish_run(false,"abandoned")
  await process_frame
