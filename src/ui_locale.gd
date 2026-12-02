@@ -4,6 +4,13 @@ extends RefCounted
 const IDS=["en","ru"]
 const NAMES=["English","Русский"]
 const RU={
+ "Access clear": "Доступ открыт",
+ "Combat interlock\n%d / 2 rooms clear": "Боевой затвор\nЗачищено %d / 2",
+ "Transfer ready": "Переход готов",
+ "Guardian interlock": "Блокировка стражем",
+ "Containment": "Изолятор",
+ "Sector 02 transfer": "Переход · сектор 02",
+ "%s: Transfer to Sector 02": "%s: Перейти в сектор 02",
  "+%d XP saved": "+%d XP сохранено",
  "Damage %d dealt / %d received": "Урон: нанесено %d / получено %d",
  "Sectors %d/%d · Eliminations %d · %s": "Секторы %d/%d · Побеждено противников %d · %s",

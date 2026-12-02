@@ -122,7 +122,7 @@ func build(half: Vector2, height: float) -> void:
  for side in [-1,1]:
   block(self,Vector3(side*1.37,0.017,half.y*0.49),Vector3(0.07,0.009,half.y),OCHRE)
 
-func dress_cover(body: StaticBody3D,size: Vector3) -> void:
+static func dress_cover(body: StaticBody3D,size: Vector3) -> void:
  var base:=body.get_child(0) as MeshInstance3D
  base.material_override=matte(STEEL)
  block(body,Vector3(0,size.y*0.5-0.065,0),Vector3(size.x+0.022,0.12,size.z+0.022),ZINC)
@@ -132,7 +132,7 @@ func dress_cover(body: StaticBody3D,size: Vector3) -> void:
  for j in range(5):
   block(body,Vector3(0,-0.12-j*0.065,size.z*0.5+0.018),Vector3(size.x*0.33,0.021,0.02),DARK)
 
-func dress_landing(body: StaticBody3D, width: float, depth: float) -> void:
+static func dress_landing(body: StaticBody3D, width: float, depth: float) -> void:
  (body.get_child(0) as MeshInstance3D).material_override=matte(STEEL)
  for side in [-1,1]:
   block(body,Vector3(side*(width*0.5-0.053),0.094,0),Vector3(0.074,0.009,depth),OCHRE)
@@ -218,11 +218,13 @@ func dress_ammo(body: Node3D, toward_entry: Vector3) -> void:
  ammo_label=plate(rack,"",Vector3(0,-0.132,0.319),0.095,Color(0.10,0.14,0.12))
  ammo_pilot=model.find_child("Amber pilot",true,false) as Node3D
 
-func dress_enemy(foe: Enemy) -> void:
+static func dress_enemy(foe: Enemy) -> void:
  var runner:=foe.archetype=="runner"
  var suit:=Suit.new()
  suit.foe=foe
  foe.add_child(suit)
+ var body_shape: CapsuleShape3D=foe.get_child(0).shape
+ suit.scale=Vector3.ONE*(body_shape.height/1.7)
  foe.mesh.hide()
  var fabric:=Color(0.42,0.42,0.32) if runner else Color(0.31,0.34,0.32)
  var torso:=block(suit,Vector3(0,1.02,-0.01),Vector3(0.39 if runner else 0.49,0.55,0.29),fabric)

@@ -124,6 +124,8 @@ var visited: Dictionary={}
 var cleared: Dictionary={}
 var room_enemies: Dictionary={}
 var current_room: int=-1
+const SectorApproachArt=preload("res://src/sector_approach_art.gd")
+var sector_approach_art: SectorApproachArt
 var boss_gate: StaticBody3D
 var exit_gate: StaticBody3D
 var supply_used: bool=false
@@ -942,6 +944,7 @@ func station_reward_point(body: Node3D) -> Vector3:
 
 func clear_scene() -> void:
  first_arena_art=null
+ sector_approach_art=null
  garage_return_art=null
  trade_art=null
  reward_pickups.clear()
@@ -1097,6 +1100,7 @@ func menu_scroll_panel(width: float=440.0) -> VBoxContainer:
 func apply_language(locale: String) -> void:
  TranslationServer.set_locale(UiLocale.normalize(locale))
  update_first_arena_signs()
+ refresh_sector_approach()
  refresh_garage_return()
  if is_instance_valid(trade_art):
   trade_art.sync(shop,hp>=max_hp,true)
@@ -2057,6 +2061,9 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   add_service("armor",shop_center+Vector3(4.5,0.7,-1.2))
   add_service("grenades",shop_center+Vector3(4.5,0.7,1.2))
   station(layout.center(4)+Vector3(3,0.7,-3.0),"Next sector" if sector<SECTORS else "Evacuation",-2)
+  if is_instance_valid(sector_approach_art):
+   var exit_center:=layout.center(4)
+   sector_approach_art.dress_transfer(stations.back(),(layout.center(3)-exit_center).normalized(),exit_center,layout.module(4).half)
   cleanse_index=0
   room_enemies={1:2,2:3,3:1}
   remaining=6
@@ -2067,6 +2074,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
    if is_instance_valid(trade_art):
     trade_art.sync(shop,hp>=max_hp,true)
   update_first_arena_signs()
+  refresh_sector_approach()
   if resuming:
    for reward in restored.get("pickups",[]):
     spawn_reward_pickup(reward.kind,reward.amount,reward.position,reward.get("heal",0),reward.get("item",""),reward.get("token",""))
@@ -2696,7 +2704,21 @@ func update_first_arena_state() -> void:
   var done:=cleared.has(1)
   first_arena_art.update_state(done,loc("Clear" if done else "Danger").to_upper())
 
+func refresh_sector_approach() -> void:
+ if not is_instance_valid(sector_approach_art):
+  return
+ var ready:=cleared.has(1) and cleared.has(2)
+ var exit_ready:=cleared.has(3)
+ var cleared_count:=int(cleared.has(1))+int(cleared.has(2))
+ var boss_status:=loc("Access clear") if ready else loc("Combat interlock\n%d / 2 rooms clear")%cleared_count
+ var exit_status:=loc("Transfer ready") if exit_ready else loc("Guardian interlock")
+ sector_approach_art.show_gates(ready,exit_ready,boss_status,exit_status,loc("Containment"),loc("Sector 02 transfer"))
+
 func build_floor() -> void:
+ if sector==1:
+  sector_approach_art=SectorApproachArt.new()
+  sector_approach_art.name="SectorApproach"
+  world.add_child(sector_approach_art)
  for i in range(layout.rooms.size()):
   var center := layout.center(i)
   var kind: String=layout.rooms[i].kind
@@ -2712,16 +2734,20 @@ func build_floor() -> void:
   if geometry_version>=2: color=color.lerp(Modules.COLORS[sector-1],0.65)
   var wall_color: Color=Modules.WALLS[sector-1] if geometry_version>=2 else Color(0.29,0.34,0.34)
   var first_arena:=sector==1 and i==1
+  var mid_arena:=sector==1 and i==2
   if first_arena:
    color=Color(0.27,0.31,0.29)
    wall_color=Color(0.39,0.43,0.39)
+  if mid_arena:
+   color=Color(0.30,0.33,0.31)
+   wall_color=Color(0.34,0.40,0.42)
   box_at(center+Vector3(0,-0.25,0),Vector3(half.x*2+0.4,0.5,half.y*2+0.4),color)
   var outdoors: bool=geometry_version>=3 and sector==3 and kind in ["combat","boss","explore","event"]
   if not outdoors:
    box_at(center+Vector3.UP*(height+0.15),Vector3(half.x*2+0.4,0.3,half.y*2+0.4),wall_color)
   var lamp := OmniLight3D.new()
   lamp.omni_range=13.0
-  lamp.light_energy=0.72 if first_arena else 1.1
+  lamp.light_energy=0.72 if first_arena or mid_arena else 1.1
   lamp.light_color=[Color(0.89,0.95,1.0),Color(1.0,0.82,0.62),Color(0.83,0.79,1.0)][sector-1]
   world.add_child(lamp)
   lamp.position=center+Vector3.UP*(height-0.5)
@@ -2734,6 +2760,11 @@ func build_floor() -> void:
    first_arena_art.passage((layout.center(2)-center).normalized(),half,false)
    if layout.connected(1,5):
     first_arena_art.passage((layout.center(5)-center).normalized(),half,true)
+  if mid_arena:
+   var incoming: Vector3=(layout.center(1)-center).normalized()
+   var outgoing: Vector3=(layout.center(3)-center).normalized()
+   var axis: float=Modules.vertical_route(layout.rooms[i].variant,sector).x if geometry_version>=10 else 0.0
+   sector_approach_art.dress_approach(center,half,height,incoming,outgoing,axis)
   var obstacles: Array=[]
   for prop in Modules.architecture(kind,layout.rooms[i].variant,sector,geometry_version):
    var architecture_body:=box_at(center+prop.position,prop.size,prop.color)
@@ -2751,8 +2782,8 @@ func build_floor() -> void:
      tree_trunk(center+p,size,spec.color)
     else:
      var cover_body:=box_at(center+p,size,spec.color)
-     if first_arena:
-      first_arena_art.dress_cover(cover_body,size)
+     if first_arena or mid_arena:
+      FirstArenaArt.dress_cover(cover_body,size)
    if geometry_version>=3 and sector==2:
     var zone:=ElectricalZone.new()
     world.add_child(zone)
@@ -2789,6 +2820,8 @@ func build_floor() -> void:
     var stair: StaticBody3D=stair_parts[stair_index]
     stair.set_meta("arena_vertical",i)
     stair.set_meta("module_structure",i)
+    if mid_arena:
+     sector_approach_art.dress_stair(stair,stair_width,stair_tread,(stair_index+1)*stair_rise)
     var stair_z: float=route_start_z+route_direction*(float(stair_index)+0.5)*stair_tread
     obstacles.append(Rect2(Vector2(route_x,stair_z)-Vector2(stair_width*0.5,stair_tread*0.5),Vector2(stair_width,stair_tread)))
    var landing_y: float=stair_rise*float(stair_count)-0.09
@@ -2798,7 +2831,9 @@ func build_floor() -> void:
    stair_landing.set_meta("module_structure",i)
    stair_landing.set_meta("walk_step",true)
    if first_arena:
-    first_arena_art.dress_landing(stair_landing,stair_width,landing_depth)
+    FirstArenaArt.dress_landing(stair_landing,stair_width,landing_depth)
+   elif mid_arena:
+    sector_approach_art.dress_deck(stair_landing,stair_width,landing_depth)
    obstacles.append(Rect2(Vector2(route_x,landing_z)-Vector2(stair_width*0.5,landing_depth*0.5),Vector2(stair_width,landing_depth)))
   if geometry_version>=8 and kind=="event":
    obstacles.append(Rect2(Vector2(2.35,-3.4),Vector2(1.3,0.8)))
@@ -2825,9 +2860,13 @@ func build_floor() -> void:
   if edge==Vector2i(2,3):
    var gate_size := Vector3(0.4,3.2,3.4) if along_x else Vector3(3.4,3.2,0.4)
    boss_gate=box_at(middle+Vector3.UP*1.6,gate_size,Color(0.65,0.29,0.19))
+   if is_instance_valid(sector_approach_art):
+    sector_approach_art.shutter(boss_gate,(first-second).normalized(),false)
   elif edge==Vector2i(3,4) and boss_version>=2:
    var gate_size := Vector3(0.4,3.2,3.4) if along_x else Vector3(3.4,3.2,0.4)
    exit_gate=box_at(middle+Vector3.UP*1.6,gate_size,Color(0.46,0.25,0.25))
+   if is_instance_valid(sector_approach_art):
+    sector_approach_art.shutter(exit_gate,(first-second).normalized(),true)
 func discover_room() -> void:
  var id := layout.room_at(player.global_position)
  if id<0:
@@ -2864,8 +2903,8 @@ func discover_room() -> void:
    foe.set_elite(Encounters.elite(sector,id,i,layout.seed_value,difficulty))
   world.add_child(foe)
   foe.position=center+(Vector3(0,0.1,0) if foe.boss else offsets[i])
-  if id==1 and is_instance_valid(first_arena_art):
-   first_arena_art.dress_enemy(foe)
+  if sector==1 and id in [1,2]:
+   FirstArenaArt.dress_enemy(foe)
   foe.damaged.connect(on_enemy_damage)
   foe.defeated.connect(on_kill.bind(id,foe,i))
   foe.strike.connect(on_damage)
@@ -3082,6 +3121,7 @@ func on_kill(room_id: int,foe: Enemy,slot: int) -> void:
   cleared[room_id]=true
   if room_id==1:
    update_first_arena_state()
+  refresh_sector_approach()
   run_state.events.publish("room_cleared",{"room":room_id,"sector":sector})
   run_state.grant_credits(Economy.room_reward(room_id==3),foe.global_position+Vector3(0.44,0.38,0))
   status="Room cleared — reward cache available"
@@ -4644,6 +4684,8 @@ func _physics_process(delta: float) -> void:
   prompt.text += "\nSupply cache empty" if supply_used else "\nE: take 30 HP and 36 reserve ammo"
  elif stage == -1:
   prompt.text=loc("%s: Prepare expedition")%tutorial_key("interact")
+ elif stage==-2 and is_instance_valid(sector_approach_art):
+  prompt.text=loc("%s: Transfer to Sector 02")%tutorial_key("interact") if remaining==0 else loc("Guardian interlock")
  else:
   prompt.text += ("\nE: Next sector" if sector<SECTORS else "\nE: Evacuate") if remaining == 0 else "\nEliminate remaining enemies"
  if Input.is_action_just_pressed("interact"):
