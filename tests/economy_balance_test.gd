@@ -15,6 +15,7 @@ const Loot=preload("res://src/cache_loot.gd")
 const Cache=preload("res://src/reward_cache.gd")
 const Progression=preload("res://src/progression.gd")
 const Challenges=preload("res://src/challenges.gd")
+const WorldEvent=preload("res://src/world_event.gd")
 var failures:=0
 func check(ok: bool,msg: String) -> void:
  if not ok:
@@ -102,6 +103,103 @@ func cache_economy_tests() -> void:
  declined.configure({"reward":"credits","card_id":"","blueprint_id":"","hidden":false,"boss":false},"unit:declined")
  check(declined.decline() and declined.claim(supply_state).is_empty() and supply_state.credits==0,"Declined cache cannot pay")
  declined.free()
+
+func trial_event_economy_tests() -> void:
+ check(Economy.EVENT_REACTOR_CREDITS==80 and Economy.EVENT_POWER_CREDITS==70 and Economy.EVENT_TREASURE_CREDITS==65,"Reactor, power and treasury payouts are centralized")
+ check(Economy.EVENT_HAZARD_CREDITS==100 and Economy.EVENT_DEFENSE_CREDITS==100 and Economy.EVENT_HUNT_CREDITS==110,"Hazard, defense and hunt payouts are centralized")
+ check(Economy.EVENT_ANOMALY_PATH_CREDITS==90 and Economy.EVENT_TIME_TRIAL_CREDITS==80 and Economy.EVENT_UNKNOWN_CACHE_CREDITS==75,"Route, timed and unknown-cache payouts are centralized")
+ # Reactor and power events pay once only after their successful condition.
+ var state:=Run.new()
+ var reactor:=WorldEvent.new("reactor",state,1)
+ reactor.interact(state)
+ var result:=reactor.tick(state,5.1,true,true)
+ check(result.get("credits",0)==Economy.EVENT_REACTOR_CREDITS and state.credits==Economy.EVENT_REACTOR_CREDITS,"Reactor completion pays exact CR")
+ check(reactor.tick(state,5.1,true,true).is_empty() and state.credits==Economy.EVENT_REACTOR_CREDITS,"Reactor cannot pay twice")
+ state=Run.new()
+ var power:=WorldEvent.new("power",state,2)
+ power.selection=power.target
+ result=power.interact(state)
+ check(result.get("credits",0)==Economy.EVENT_POWER_CREDITS and state.credits==Economy.EVENT_POWER_CREDITS,"Correct power route pays exact CR")
+ check(power.interact(state).is_empty() and state.credits==Economy.EVENT_POWER_CREDITS,"Power route cannot pay twice")
+ state=Run.new()
+ var wrong_power:=WorldEvent.new("power",state,3)
+ wrong_power.selection=(wrong_power.target+1)%3
+ result=wrong_power.interact(state)
+ check(result.get("credits",0)==0 and state.credits==0 and wrong_power.state=="failed","Wrong power route gives no CR")
+ # Treasury's two choices are mutually exclusive: currency OR supplies.
+ state=Run.new()
+ var treasury:=WorldEvent.new("treasure",state,4)
+ treasury.selection=0
+ result=treasury.interact(state)
+ check(result.get("credits",0)==Economy.EVENT_TREASURE_CREDITS and state.credits==Economy.EVENT_TREASURE_CREDITS,"Treasury credit choice pays once")
+ state=Run.new()
+ treasury=WorldEvent.new("treasure",state,5)
+ treasury.selection=1
+ result=treasury.interact(state)
+ check(result.get("credits",0)==0 and result.get("ammo",0)==Economy.EVENT_TREASURE_AMMO and result.get("heal",0)==Economy.EVENT_TREASURE_HEAL and state.credits==0,"Treasury supply choice does not mint CR")
+ state=Run.new()
+ treasury=WorldEvent.new("treasure",state,6)
+ treasury.selection=2
+ result=treasury.interact(state)
+ check(result.get("credits",0)==0 and state.credits==0 and treasury.state=="declined","Declined treasury gives no reward")
+ # Salvage is a debit for supplies; hazard is a bounded risk-for-CR trade.
+ state=Run.new()
+ state.credits=100
+ var salvage:=WorldEvent.new("salvage",state,7)
+ var salvage_cost:=Effects.price(state,Economy.EVENT_SALVAGE_COST)
+ result=salvage.interact(state)
+ check(result.get("credits",0)==-salvage_cost and result.get("ammo",0)==Economy.EVENT_SALVAGE_AMMO and result.get("heal",0)==Economy.EVENT_SALVAGE_HEAL and state.credits==100-salvage_cost,"Salvage charges exact CR for supplies")
+ check(salvage.interact(state).is_empty() and state.credits==100-salvage_cost,"Salvage cannot be repeated")
+ state=Run.new()
+ salvage=WorldEvent.new("salvage",state,8)
+ check(salvage.interact(state).is_empty() and state.credits==0 and salvage.state=="idle","Unaffordable salvage has no side effects")
+ state=Run.new()
+ var hazard:=WorldEvent.new("hazard",state,9)
+ result=hazard.interact(state)
+ check(result.get("credits",0)==Economy.EVENT_HAZARD_CREDITS and result.get("damage",0)==Economy.EVENT_HAZARD_DAMAGE and state.credits==Economy.EVENT_HAZARD_CREDITS,"Hazard reward and damage are exact")
+ check(hazard.interact(state).is_empty() and state.credits==Economy.EVENT_HAZARD_CREDITS,"Hazard cannot pay twice")
+ # Timed trial events resolve only when their objective is actually complete.
+ for kind in ["defense","hunt"]:
+  state=Run.new()
+  var trial:=WorldEvent.new(kind,state,10)
+  trial.interact(state)
+  result=trial.tick(state,0.01,true,true,-1,0,0)
+  var expected:=Economy.EVENT_DEFENSE_CREDITS if kind=="defense" else Economy.EVENT_HUNT_CREDITS
+  check(result.get("credits",0)==expected and state.credits==expected,"Successful %s trial pays exact CR"%kind)
+  check(trial.tick(state,1.0,true,true,-1,0,0).is_empty() and state.credits==expected,"Successful %s trial cannot pay twice"%kind)
+ state=Run.new()
+ var failed_defense:=WorldEvent.new("defense",state,11)
+ failed_defense.interact(state)
+ failed_defense.integrity=1.0
+ result=failed_defense.tick(state,1.0,true,true,-1,2,1)
+ check(result.get("credits",0)==0 and state.credits==0 and failed_defense.state=="failed","Failed defense pays no CR")
+ state=Run.new()
+ var route:=WorldEvent.new("anomaly_path",state,12)
+ route.interact(state)
+ var markers:=route.route()
+ route.tick(state,0.1,true,true,markers[0])
+ route.tick(state,0.1,true,true,markers[1])
+ result=route.tick(state,0.1,true,true,markers[2])
+ check(result.get("credits",0)==Economy.EVENT_ANOMALY_PATH_CREDITS and state.credits==Economy.EVENT_ANOMALY_PATH_CREDITS,"Anomaly route completion pays exact CR")
+ state=Run.new()
+ var timed:=WorldEvent.new("time_trial",state,13)
+ timed.interact(state)
+ timed.tick(state,0.1,true,true,0)
+ result=timed.tick(state,0.1,true,true,-1)
+ check(result.get("credits",0)==Economy.EVENT_TIME_TRIAL_CREDITS and state.credits==Economy.EVENT_TIME_TRIAL_CREDITS,"Timed route completion pays exact CR")
+ # Unknown cache has three deterministic outcomes, and only its currency outcome pays CR.
+ for target in range(3):
+  state=Run.new()
+  var unknown:=WorldEvent.new("unknown_cache",state,20+target)
+  unknown.target=target
+  result=unknown.interact(state)
+  if target==0:
+   check(result.get("credits",0)==Economy.EVENT_UNKNOWN_CACHE_CREDITS and state.credits==Economy.EVENT_UNKNOWN_CACHE_CREDITS,"Unknown cache currency outcome")
+  elif target==1:
+   check(result.get("credits",0)==0 and result.get("ammo",0)==Economy.EVENT_UNKNOWN_CACHE_AMMO and result.get("heal",0)==Economy.EVENT_UNKNOWN_CACHE_HEAL and state.credits==0,"Unknown cache supply outcome")
+  else:
+   check(result.get("credits",0)==0 and result.get("damage",0)==Economy.EVENT_UNKNOWN_CACHE_DAMAGE and state.credits==0,"Unknown cache trap outcome")
+  check(unknown.interact(state).is_empty(),"Unknown cache resolves once")
 
 func challenge_reward_tests() -> void:
  var profile:=Progression.new()
@@ -319,6 +417,7 @@ func _initialize() -> void:
     var after:=state.credits
     check(station.transact(id,50,100,0,25,0,2).is_empty() and state.credits==after,"Service cannot be repeated: "+id)
  cache_economy_tests()
+ trial_event_economy_tests()
  challenge_reward_tests()
  cashflow_matrix()
  print("Economy balance failures: ",failures,"; price cases: ",price_cases,"; reroll/fortune seeds: 500; service seeds: 100")
