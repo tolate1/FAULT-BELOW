@@ -22,7 +22,7 @@ func _initialize() -> void:
  check(not s.buy(6,0,{"hp":100,"max_hp":100}) and r.credits==380,"Full HP rejection")
  check(s.buy(6,0,{"hp":50,"max_hp":100}) and r.credits==350 and not s.buy(6,0,{"hp":50,"max_hp":100}),"Medical once")
  r.location_level=3
- check(s.reroll() and not s.buy(6,0,{"hp":50,"max_hp":100}),"Stale revision rejected")
+ check(s.reroll(s.revision,s.reroll_cost()) and not s.buy(6,0,{"hp":50,"max_hp":100}),"Stale revision rejected")
  check(not s.buy(6,1) and r.portable_charges==1,"Full device inventory")
  check(s.describe(0).contains("replaces"),"Weapon comparison")
  var locked:=Run.new()

@@ -39,7 +39,7 @@ func _initialize() -> void:
   quit(1)
   return
  r.cards["reroll_coupon"]=3
- if a.reroll_cost()!=8 or not a.reroll() or a.revision!=1 or b.revision!=0:
+ if a.reroll_cost()!=8 or not a.reroll(a.revision,a.reroll_cost()) or a.revision!=1 or b.revision!=0:
   push_error("Independent discounted reroll")
   quit(1)
   return

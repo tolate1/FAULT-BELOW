@@ -3,6 +3,8 @@ const Enemy=preload("res://src/enemy.gd")
 const Effects=preload("res://src/effects.gd")
 const Cache=preload("res://src/reward_cache.gd")
 const CP=preload("res://src/checkpoint.gd")
+const Snapshot=preload("res://src/sector_snapshot.gd")
+const Catalog=preload("res://src/card_catalog.gd")
 const Device=preload("res://src/combat_device.gd")
 const Grenade=preload("res://src/grenade.gd")
 const Modules=preload("res://src/room_modules.gd")
@@ -159,7 +161,7 @@ func use_exit(scene: Node) -> bool:
  await process_frame
  return check(scene.completed_sectors==sector and (scene.sector==sector+1 or scene.results_shown),"E sector transition")
 # Controlled approach to each actual 3D interaction target; E is real input.
-func training_interact(scene: Node,body: Node3D,target_y: float) -> void:
+func aim_at_station(scene: Node,body: Node3D,target_y: float) -> void:
  scene.player.position=Vector3(body.position.x,0.10,body.position.z+1.8)
  scene.player.velocity=Vector3.ZERO
  scene.player.rotation.y=0.0
@@ -168,11 +170,152 @@ func training_interact(scene: Node,body: Node3D,target_y: float) -> void:
  scene.player.pitch=atan2(target_y-scene.player.camera.global_position.y,1.8)
  scene.player.camera.rotation.x=scene.player.pitch
  await physics_frame
+func station_key(code: int,hold_frames: int=2) -> void:
+ var event:=InputEventKey.new()
+ event.physical_keycode=code
+ event.pressed=true
+ Input.parse_input_event(event)
+ Input.flush_buffered_events()
+ for frame in range(hold_frames): await physics_frame
+ var release:=InputEventKey.new()
+ release.physical_keycode=code
+ Input.parse_input_event(release)
+ Input.flush_buffered_events()
+ await physics_frame
+ await physics_frame
+func training_interact(scene: Node,body: Node3D,target_y: float) -> void:
+ await aim_at_station(scene,body,target_y)
  Input.action_press("interact")
  await physics_frame
  await process_frame
  Input.action_release("interact")
  await physics_frame
+
+func shop_station(scene: Node,stage: int) -> Node3D:
+ for station in scene.stations:
+  if station.get_meta("stage")==stage:
+   return station
+ return null
+
+func press_shop_menu(scene: Node,text: String) -> bool:
+ for button: Button in scene.ui.find_children("*","Button",true,false):
+  if button.text==text and not button.disabled:
+   button.pressed.emit()
+   return true
+ return false
+
+func shop_loop_smoke() -> bool:
+ const PROFILE_PATH="user://shop_loop_smoke.cfg"
+ for suffix in ["",".bak",".tmp"]:
+  var file:=ProjectSettings.globalize_path(PROFILE_PATH+suffix)
+  if FileAccess.file_exists(file):
+   DirAccess.remove_absolute(file)
+ var scene = load("res://main.tscn").instantiate()
+ scene.store.path=PROFILE_PATH
+ scene.settings_path="user://shop_loop_controls_smoke.cfg"
+ root.add_child(scene)
+ if not check(scene.profile.unlocked==["p9"] and scene.profile.xp==0 and scene.profile.location_level==0 and scene.profile.card_level==0,"Shop loop starts from a clean profile"):
+  return false
+ # Seed only the research budget. All unlocks and the expedition's CR come from production code.
+ scene.profile.xp=875
+ scene.build_world(false)
+ await aim_at_station(scene,shop_station(scene,0),0.7)
+ await station_key(KEY_E)
+ await aim_at_station(scene,shop_station(scene,100),0.7)
+ await station_key(KEY_E)
+ await aim_at_station(scene,shop_station(scene,105),0.7)
+ for level in range(3):
+  await station_key(KEY_E)
+ await aim_at_station(scene,shop_station(scene,106),0.7)
+ for level in range(5):
+  await station_key(KEY_E)
+ var persisted=load("res://src/progression.gd").new()
+ if not check(scene.store.decode(PROFILE_PATH,persisted) and persisted.unlocked==["p9","compact_smg"] and persisted.card_level==1 and persisted.location_level==5 and persisted.starting_credits()==130 and persisted.xp==0,"Physical hub research persists"):
+  return false
+ await aim_at_station(scene,shop_station(scene,-1),0.7)
+ await station_key(KEY_E)
+ scene.ui.find_child("SeedInput",true,false).text="42"
+ scene.ui.find_child("DifficultyChoice",true,false).select(2)
+ scene.ui.find_child("StartExpedition",true,false).pressed.emit()
+ if not check(scene.in_run and scene.run_state.allowed==persisted.unlocked and scene.run_state.allowed_cards==persisted.card_pool() and scene.run_state.credits==130,"Briefing uses persisted research and starting CR"):
+  return false
+ var purchased: Node3D=scene.pedestals[0]
+ await aim_at_station(scene,purchased,0.40)
+ var opening:=Snapshot.stock(scene.shop)
+ if not check(opening.offers[0].id=="compact_smg" and opening.offers[1].kind=="empty","Only researched replacement is stocked"):
+  return false
+ await station_key(KEY_E)
+ if not check(Snapshot.stock(scene.shop)==opening and scene.run_state.credits==130,"Purchase preview costs nothing"):
+  return false
+ await station_key(KEY_E)
+ await station_key(KEY_E)
+ if not check(scene.weapon.id=="compact_smg" and scene.shop.offers[0].sold and scene.run_state.credits==26,"Physical purchase charges Inflation price once"):
+  return false
+ var reroll:=shop_station(scene,-3)
+ await aim_at_station(scene,reroll,0.7)
+ var sold:=Snapshot.stock(scene.shop)
+ await station_key(KEY_E,20)
+ await go(scene,0)
+ await aim_at_station(scene,reroll,0.7)
+ if not check(scene.confirmation_item==null and Snapshot.stock(scene.shop)==sold and scene.run_state.credits==26,"Leaving cancels a held reroll preview without debit or RNG change"):
+  return false
+ await station_key(KEY_E)
+ await station_key(KEY_T)
+ await station_key(KEY_E)
+ if not check(scene.shop.category==1 and scene.shop.offers==sold.offers and scene.shop.rng.state==sold.rng and scene.shop.revision==0 and scene.run_state.credits==26,"Stale category quote cannot charge or alter stock"):
+  return false
+ await station_key(KEY_T)
+ await station_key(KEY_E)
+ await capture("56-shop-reroll-confirm")
+ var replay:=RandomNumberGenerator.new()
+ replay.seed=42
+ replay.state=scene.shop.rng.state
+ var expected_cards: Array[String]=[]
+ for index in range(5):
+  expected_cards.append(Catalog.pick(replay,scene.run_state.cards,scene.shop.luck(),0,4,expected_cards,scene.run_state.allowed_cards))
+ await station_key(KEY_E,20)
+ var refreshed:=Snapshot.stock(scene.shop)
+ if not check(refreshed.revision==1 and refreshed.category==2 and scene.run_state.credits==0 and scene.shop.reroll_cost()==46 and refreshed.rng==replay.state,"Confirmed physical reroll charges 26 once and advances weighted RNG"):
+  return false
+ for i in range(4):
+  if not check(refreshed.offers[i].kind=="card" and refreshed.offers[i].id==expected_cards[i] and not refreshed.offers[i].sold,"Cards category fills eligible sold, empty and unsold positions"):
+   return false
+ if not check(refreshed.offers[5].id==expected_cards[4] and refreshed.offers[6]==sold.offers[6],"Mystery follows researched card pool; locked device stays locked"):
+  return false
+ await station_key(KEY_E)
+ await station_key(KEY_E)
+ await go(scene,0)
+ await go(scene,5)
+ await aim_at_station(scene,reroll,0.7)
+ if not check(scene.current_room==5 and Snapshot.stock(scene.shop)==refreshed and scene.run_state.credits==0,"Insufficient CR, repeated input and room re-entry preserve stock and RNG"):
+  return false
+ await station_key(KEY_ESCAPE)
+ if not check(press_shop_menu(scene,"Save safe room and exit"),"Physical shop is a valid safe checkpoint"):
+  return false
+ await process_frame
+ await process_frame
+ if not check(not scene.in_run,"Save and exit returns to menu"):
+  return false
+ scene.queue_free()
+ await process_frame
+ scene=load("res://main.tscn").instantiate()
+ scene.store.path=PROFILE_PATH
+ scene.settings_path="user://shop_loop_controls_smoke.cfg"
+ root.add_child(scene)
+ scene.show_menu()
+ if not check(press_shop_menu(scene,"Continue expedition"),"Fresh scene offers Continue from disk"):
+  return false
+ await physics_frame
+ await physics_frame
+ if not check(scene.in_run and scene.current_room==5 and Snapshot.stock(scene.shop)==refreshed and scene.run_state.credits==0 and scene.shop.reroll_cost()==46 and scene.weapon.id=="compact_smg","Continue restores stock, category, revision, next price, CR, weapon and RNG"):
+  return false
+ await aim_at_station(scene,shop_station(scene,-3),0.7)
+ await capture("57-shop-continue")
+ scene.queue_free()
+ await process_frame
+ print("Shop loop: fresh research, 130 → 26 → 0 CR, weighted stock, stale and repeated input, physical re-entry, disk Continue")
+ return true
+
 func display_settings_smoke(scene: Node) -> bool:
  scene.show_av_settings()
  var resolution: OptionButton=scene.ui.find_child("DisplayResolution",true,false)
@@ -759,6 +902,8 @@ func economy_scene_matrix(scene: Node) -> bool:
  return true
 
 func run_test() -> void:
+ if not await shop_loop_smoke():
+  return
  var scene = load("res://main.tscn").instantiate()
  scene.settings_path="user://controls_smoke.cfg"
  for suffix in ["",".tmp"]:
@@ -1539,7 +1684,7 @@ func run_test() -> void:
  await physics_frame
  if not check(scene.hp>40 and scene.weapon.reserve==old_ammo+24 and scene.run_state.credits==65 and not scene.buy_offer(4),"Bundle grants supplies once"):
   return
- if not check(scene.shop.reroll() and scene.run_state.credits==45,"Researched reroll"):
+ if not check(scene.shop.reroll(scene.shop.revision,scene.shop.reroll_cost()) and scene.run_state.credits==45,"Researched reroll"):
   return
  scene.refresh_shop()
  await go(scene,1)
@@ -1616,6 +1761,11 @@ func run_test() -> void:
  await physics_frame
  if not check(scene.shop.category==2,"Card category via T"):
   return
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
  Input.action_press("interact")
  await physics_frame
  await process_frame
@@ -2320,7 +2470,7 @@ func run_test() -> void:
  saved_cache.refresh_visual()
  if not check(scene.claim_cache(saved_cache),"Claim cache before safe save"):
   return
- if not check(scene.shop.reroll() and scene.buy_offer(2),"Save sold stock and revision"):
+ if not check(scene.shop.reroll(scene.shop.revision,scene.shop.reroll_cost()) and scene.buy_offer(2),"Save sold stock and revision"):
   return
  var paid_before: int=scene.run_state.credits
  var paid_ammo_before: int=scene.weapon.reserve

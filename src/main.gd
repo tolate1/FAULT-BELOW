@@ -3606,6 +3606,44 @@ func settle_wheel(model: Fortune,visual: Wheel,delta: float) -> void:
   status=str(result.text)
   apply_effects()
  visual.update(model)
+func interact_reroll(item: Node3D, model: Shop) -> void:
+ if run_state.location_level<3:
+  prompt.text="Reroll locked — research Locations III in hub"
+  prompt.size.y=prompt.get_minimum_size().y
+  return
+ if run_state.location_level>=5 and Input.is_action_just_pressed("cycle"):
+  model.next_category()
+ var price:=model.reroll_cost()
+ var terms:="%d:%d:%d"%[model.revision,model.category,price]
+ var confirming:=confirmation_item==item and confirmation_left>0
+ var affordable:=run_state.credits>=price
+ if Input.is_action_just_pressed("interact"):
+  if confirming:
+   var unchanged:=confirmation_terms==terms
+   clear_confirmation()
+   if not unchanged:
+    status="Reroll terms changed — inspect the new offer"
+   elif model.reroll(model.revision,price):
+    refresh_shop()
+    status="Shop refreshed"
+   else:
+    status="Insufficient credits for reroll"
+  elif affordable:
+   confirmation_item=item
+   confirmation_stage=int(item.get_meta("stage"))
+   confirmation_terms=terms
+   confirmation_left=4.0
+  else:
+   status="Insufficient credits for reroll"
+ prompt.text="%s: Reroll — %d CR  |  Next: %s"%[tutorial_key("interact"),model.reroll_cost(),Shop.CATEGORIES[model.category]]
+ if run_state.location_level>=5:
+  prompt.text+="\n%s: Change category"%tutorial_key("cycle")
+ if run_state.credits<model.reroll_cost():
+  prompt.text+="\nInsufficient credits"
+ elif confirmation_item==item and confirmation_terms==terms:
+  prompt.text+="\n%s again to confirm"%tutorial_key("interact")
+ prompt.size.y=prompt.get_minimum_size().y
+
 func bonus_interaction(item: Node3D,stage: int) -> bool:
  if item.has_meta("shop_room"):
   var id: int=item.get_meta("shop_room")
@@ -3618,17 +3656,7 @@ func bonus_interaction(item: Node3D,stage: int) -> bool:
    if Input.is_action_just_pressed("interact"):
     confirm_shop(stage,index,model)
   else:
-   if run_state.location_level>=5:
-    if Input.is_action_just_pressed("cycle"):
-     model.next_category()
-    prompt.text+="\nT: next assortment — "+str(Shop.CATEGORIES[model.category])
-   prompt.text+="\nE: Reroll — %d CR"%model.reroll_cost() if run_state.location_level>=3 else "\nLocked: research Locations III"
-   if Input.is_action_just_pressed("interact"):
-    if model.reroll():
-     refresh_shop()
-     status="Bonus shop refreshed"
-    else:
-     status="Reroll unavailable"
+   interact_reroll(item,model)
   return true
  if item.has_meta("wheel_room"):
   var id: int=item.get_meta("wheel_room")
@@ -3913,11 +3941,8 @@ func _physics_process(delta: float) -> void:
   if index>=0 and index<shop.offers.size() and not shop.offers[index].sold and shop.offers[index].kind in ["weapon","mystery"]:
    prompt.text+="\nE again: confirm" if confirmation_left>0 else "\nRequires confirmation"
  elif stage == -3:
-  if run_state.location_level>=5:
-   if Input.is_action_just_pressed("cycle"):
-    shop.next_category()
-   prompt.text+="\nT: next assortment — "+str(Shop.CATEGORIES[shop.category])
-  prompt.text += "\nE: Reroll — %d CR" % shop.reroll_cost() if run_state.location_level>=3 else "\nLocked: research Locations III in hub"
+  interact_reroll(item,shop)
+  return
  elif stage == -4:
   if fortune.pending>=0:
    prompt.text += "\nSpinning..."
@@ -3993,12 +4018,6 @@ func _physics_process(delta: float) -> void:
    claim_choice(-20-stage)
   elif stage <= -10:
    confirm_shop(stage,-10-stage)
-  elif stage == -3:
-   if shop.reroll():
-    refresh_shop()
-    status = "Shop refreshed"
-   else:
-    status = "Reroll research required" if run_state.location_level<3 else "Insufficient credits"
   elif stage == -4:
    if not start_spin():
     status="Spin unavailable"

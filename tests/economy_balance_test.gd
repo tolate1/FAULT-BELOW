@@ -126,7 +126,7 @@ func _initialize() -> void:
   var before:=state.credits
   var revision:=shop.revision
   var reroll_cost:=shop.reroll_cost()
-  check(shop.reroll() and shop.revision==revision+1 and state.credits==before-reroll_cost,"Atomic reroll "+str(seed_value))
+  check(shop.reroll(shop.revision,shop.reroll_cost()) and shop.revision==revision+1 and state.credits==before-reroll_cost,"Atomic reroll "+str(seed_value))
   var stale_credits:=state.credits
   check(not shop.buy(0,revision) and state.credits==stale_credits,"Stale stock cannot debit "+str(seed_value))
   for index in range(shop.offers.size()):

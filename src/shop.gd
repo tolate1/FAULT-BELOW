@@ -69,10 +69,10 @@ func reveal_information() -> void:
    offer["revealed"]=true
 func reroll_cost() -> int:
  return Effects.price(run,Economy.reroll_base_cost(revision,Catalog.count(run.cards,"reroll_coupon")))
-func reroll() -> bool:
- if run.location_level<3 or run.credits < reroll_cost():
-  return false
+func reroll(expected_revision: int, expected_price: int) -> bool:
  var price:=reroll_cost()
+ if expected_revision!=revision or expected_price!=price or run.location_level<3 or run.credits<price:
+  return false
  run.credits -= price
  revision += 1
  generate()
