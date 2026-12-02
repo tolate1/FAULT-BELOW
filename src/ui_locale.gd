@@ -564,7 +564,7 @@ const RU={
  "Clear combat rooms": "Очистите боевые комнаты",
  "M: map | %d/%d": "M: карта | %d/%d",
  "S Start  C Combat  B Boss  X Exit  $ Shop": "S Старт  C Бой  B Босс  X Выход  $ Магазин",
- "W Wheel  P Cleanser  + Supply  ! Event  K Key vault": "W Колесо  P Очистка  + Снабжение  ! Событие  K Тайник",
+ "W Wheel  P Cleanser  + Supply  ! Event  K Key vault": "W Колесо  P Очистка  + Припасы  ! Событие  K Тайник",
  "TURRET": "ТУРЕЛЬ",
  "SCANNER": "СКАНЕР",
  "MEDIC": "МЕДИК",

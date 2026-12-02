@@ -1,5 +1,6 @@
 extends SceneTree
 const UiLocale=preload("res://src/ui_locale.gd")
+const AbilityHud=preload("res://src/ability_hud.gd")
 var failures: int=0
 func check(ok: bool,label: String) -> void:
  if not ok:
@@ -12,6 +13,11 @@ func format_tokens(value: String) -> Array[String]:
  for found in regex.search_all(value):
   result.append(found.get_string())
  return result
+func fits_line(font: Font,value: String,max_width: float,initial_size: int) -> bool:
+ var size:=initial_size
+ while size>10 and font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x>max_width:
+  size-=1
+ return font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x<=max_width
 func _initialize() -> void:
  check(UiLocale.normalize("ru")=="ru","Russian locale is supported")
  check(UiLocale.normalize("invalid")=="en","Invalid locale falls back to English")
@@ -35,6 +41,24 @@ func _initialize() -> void:
  check(UiLocale.message("ru","+75 CR")=="+75 кредитов","Dynamic credit reward is translated")
  check(UiLocale.message("ru","+20 HP / +36 ammo")=="+20 HP / +36 патронов","Dynamic supply reward is translated")
  check(UiLocale.message("ru","Movement course complete — 9.42s")=="Полоса препятствий пройдена — 9.42 с","Dynamic training result is translated")
+ var hud:=AbilityHud.new()
+ hud.hud_scale=1.5
+ var viewport_sizes: Array[Vector2]=[Vector2(1280,720),Vector2(2560,1080),Vector2(960,540),Vector2(816,420),Vector2(640,360)]
+ for viewport_size in viewport_sizes:
+  var panels:=hud.panel_rects(viewport_size)
+  check(panels[0].end.x<=panels[1].position.x+0.01 and panels[1].end.x<=panels[2].position.x+0.01,"HUD panels do not overlap at "+str(viewport_size))
+  for panel in panels:
+   check(panel.position.x>=0 and panel.position.y>=0 and panel.end.x<=viewport_size.x+0.01 and panel.end.y<=viewport_size.y+0.01,"HUD panel remains inside "+str(viewport_size))
+ var font: Font=ThemeDB.fallback_font
+ var map_legend:=UiLocale.message("ru","W Wheel  P Cleanser  + Supply  ! Event  K Key vault")
+ var map_objective:=UiLocale.message("ru","Clear combat rooms")
+ var ability_line:=UiLocale.message("ru","Q  %s  |  J %s x%d")%["Бастион","ЭМИ-ретранслятор",3]
+ var ability_state:=UiLocale.message("ru","%s  |  G %s x%d")%["АКТИВНО 4.5 с","ГРАВИТАЦИЯ",2]
+ check(fits_line(font,map_legend,284,11),"Expanded Russian minimap legend fits its panel")
+ check(fits_line(font,map_objective,284,12),"Russian minimap objective fits its panel")
+ check(fits_line(font,ability_line,260,14),"Long Russian ability/device line fits HUD center panel")
+ check(fits_line(font,ability_state,260,14),"Russian ability/grenade state line fits HUD center panel")
+
  for key in UiLocale.RU:
   check(format_tokens(str(key))==format_tokens(str(UiLocale.RU[key])),"Translation placeholders match: "+str(key))
  print("Localization failures: ",failures,"; catalog entries: ",UiLocale.RU.size())
