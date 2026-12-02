@@ -88,6 +88,7 @@ var grenade_kind: String="frag"
 var weapon_view: WeaponView
 var paused: bool=false
 var pause_overlay: Control
+var pause_settings_panel: Control
 var fire_blocked: bool=false
 var dry_timer: float=0.0
 var ability_hud: AbilityHud
@@ -192,7 +193,7 @@ func capture_binding(event: InputEvent) -> bool:
  refresh_binding_labels()
  return true
 func show_bindings() -> void:
- var panel:=records_panel("KEY BINDINGS")
+ var panel:=settings_panel("KEY BINDINGS")
  pending_keys=control_keys.duplicate()
  var grid:=GridContainer.new()
  grid.columns=3
@@ -234,6 +235,9 @@ var master_volume: float=1.0
 var display_fullscreen: bool=false
 var display_vsync: bool=true
 var display_fps: int=0
+var graphics_shadows: bool=true
+var graphics_fog: bool=true
+var reduced_motion: bool=false
 const FPS_OPTIONS=[0,30,60,120,144,240]
 func apply_av_settings() -> void:
  AudioServer.set_bus_volume_db(0,linear_to_db(maxf(master_volume,0.0001)))
@@ -243,7 +247,7 @@ func apply_av_settings() -> void:
   DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if display_fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
   DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if display_vsync else DisplayServer.VSYNC_DISABLED)
 func show_av_settings() -> void:
- var panel:=records_panel("AUDIO / DISPLAY")
+ var panel:=settings_panel("AUDIO / DISPLAY")
  var volume_label:=Label.new()
  panel.add_child(volume_label)
  var volume:=HSlider.new()
@@ -294,6 +298,53 @@ func show_av_settings() -> void:
    display_fps=previous[3]
    feedback.text="Save failed; previous settings retained.")
  button(panel,"Back",show_controls)
+func apply_graphics_settings() -> void:
+ if not is_instance_valid(world):
+  return
+ for node in world.get_children():
+  if node is WorldEnvironment:
+   node.environment.fog_enabled=in_run and geometry_version>=3 and sector==3 and graphics_fog
+  elif node is DirectionalLight3D:
+   node.shadow_enabled=graphics_shadows
+ if is_instance_valid(player):
+  player.flashlight.shadow_enabled=graphics_shadows
+  if reduced_motion:
+   player.recoil_offset=0.0
+   player.camera.rotation.x=player.pitch
+func show_graphics_settings() -> void:
+ var panel:=settings_panel("GRAPHICS / ACCESSIBILITY")
+ var shadows:=CheckButton.new()
+ shadows.text="Dynamic shadows"
+ shadows.button_pressed=graphics_shadows
+ panel.add_child(shadows)
+ var fog:=CheckButton.new()
+ fog.text="Forest fog"
+ fog.button_pressed=graphics_fog
+ panel.add_child(fog)
+ var motion:=CheckButton.new()
+ motion.text="Reduce camera and weapon recoil motion"
+ motion.button_pressed=reduced_motion
+ panel.add_child(motion)
+ var feedback:=Label.new()
+ panel.add_child(feedback)
+ button(panel,"Restore defaults",func():
+  shadows.button_pressed=true
+  fog.button_pressed=true
+  motion.button_pressed=false)
+ button(panel,"Apply and save",func():
+  var previous: Array=[graphics_shadows,graphics_fog,reduced_motion]
+  graphics_shadows=shadows.button_pressed
+  graphics_fog=fog.button_pressed
+  reduced_motion=motion.button_pressed
+  if save_controls():
+   apply_graphics_settings()
+   feedback.text="Settings saved."
+  else:
+   graphics_shadows=previous[0]
+   graphics_fog=previous[1]
+   reduced_motion=previous[2]
+   feedback.text="Save failed; previous settings retained.")
+ button(panel,"Back",show_controls)
 func load_controls() -> void:
  var cfg:=ConfigFile.new()
  if cfg.load(SETTINGS_PATH)!=OK:
@@ -319,6 +370,12 @@ func load_controls() -> void:
  if fullscreen is bool: display_fullscreen=fullscreen
  if vsync is bool: display_vsync=vsync
  if fps is int and fps in FPS_OPTIONS: display_fps=fps
+ var shadows: Variant=cfg.get_value("display","shadows",true)
+ var fog: Variant=cfg.get_value("display","fog",true)
+ var motion: Variant=cfg.get_value("accessibility","reduced_motion",false)
+ if shadows is bool: graphics_shadows=shadows
+ if fog is bool: graphics_fog=fog
+ if motion is bool: reduced_motion=motion
 func save_controls() -> bool:
  var cfg:=ConfigFile.new()
  cfg.set_value("controls","fov",control_fov)
@@ -329,6 +386,9 @@ func save_controls() -> bool:
  cfg.set_value("display","fullscreen",display_fullscreen)
  cfg.set_value("display","vsync",display_vsync)
  cfg.set_value("display","fps",display_fps)
+ cfg.set_value("display","shadows",graphics_shadows)
+ cfg.set_value("display","fog",graphics_fog)
+ cfg.set_value("accessibility","reduced_motion",reduced_motion)
  var temp:=SETTINGS_PATH+".tmp"
  if cfg.save(temp)!=OK:
   return false
@@ -397,6 +457,7 @@ func clear_scene() -> void:
  course_best=0.0
  paused=false
  pause_overlay=null
+ pause_settings_panel=null
  build_overlay=null
  weapon_view=null
  fire_blocked=false
@@ -539,7 +600,7 @@ func show_menu() -> void:
  button(panel,"Settings",show_controls)
  button(panel,"Quit",func(): get_tree().quit())
 func show_controls() -> void:
- var panel:=records_panel("CONTROLS")
+ var panel:=settings_panel("CONTROLS")
  var fov_label:=Label.new()
  panel.add_child(fov_label)
  var fov_slider:=HSlider.new()
@@ -580,6 +641,7 @@ func show_controls() -> void:
   control_sensitivity=sensitivity_slider.value
   control_invert=invert_check.button_pressed
   if save_controls():
+   apply_controls()
    feedback.text="Settings saved."
   else:
    control_fov=old_fov
@@ -588,7 +650,42 @@ func show_controls() -> void:
    feedback.text="Save failed; previous settings retained.")
  button(panel,"Key bindings",show_bindings)
  button(panel,"Audio / display",show_av_settings)
- button(panel,"Back",show_menu)
+ button(panel,"Graphics / accessibility",show_graphics_settings)
+ button(panel,"Back",settings_back)
+func close_pause_settings() -> void:
+ binding_capture=""
+ binding_buttons.clear()
+ binding_feedback=null
+ if is_instance_valid(pause_settings_panel):
+  pause_settings_panel.hide()
+  pause_settings_panel.queue_free()
+ pause_settings_panel=null
+ if is_instance_valid(pause_overlay):
+  pause_overlay.show()
+func settings_panel(title_text: String) -> VBoxContainer:
+ if not paused or not is_instance_valid(pause_overlay):
+  return records_panel(title_text)
+ close_pause_settings()
+ pause_overlay.hide()
+ var backdrop:=ColorRect.new()
+ backdrop.color=Color(0.055,0.085,0.09)
+ backdrop.size=get_viewport().get_visible_rect().size
+ ui.add_child(backdrop)
+ pause_settings_panel=backdrop
+ var scroll:=ScrollContainer.new()
+ backdrop.add_child(scroll)
+ scroll.position=Vector2(24,24)
+ scroll.size=backdrop.size-Vector2(48,48)
+ var panel:=VBoxContainer.new()
+ panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ scroll.add_child(panel)
+ dossier_line(panel,title_text,28)
+ return panel
+func settings_back() -> void:
+ if paused:
+  close_pause_settings()
+ else:
+  show_menu()
 func records_panel(title_text: String) -> VBoxContainer:
  clear_scene()
  in_run=false
@@ -1053,20 +1150,21 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
  if run and geometry_version>=3 and sector==3:
   e.background_color=Color(0.20,0.25,0.22)
   e.ambient_light_color=Color(0.72,0.82,0.72)
-  e.fog_enabled=true
+  e.fog_enabled=graphics_fog
   e.fog_light_color=Color(0.36,0.43,0.38)
   e.fog_density=0.018
  env.environment = e
  world.add_child(env)
  var light := DirectionalLight3D.new()
  light.rotation_degrees = Vector3(-55,-35,0)
- light.shadow_enabled = true
+ light.shadow_enabled = graphics_shadows
  world.add_child(light)
  var grey := Color(0.36,0.40,0.39)
  player=Player.new()
  world.add_child(player)
  apply_controls()
  player.camera.fov=control_fov
+ player.flashlight.shadow_enabled=graphics_shadows
  player.position=Vector3(0,0.1,3)
  if run:
   if resuming:
@@ -1444,8 +1542,8 @@ func practice_fire() -> bool:
     if hit.collider.hurt(int(spec[1])):
      hit_shot=true
  if hit_shot: shots_hit+=1
- player.add_recoil(0.018 if bool(spec[6]) else 0.035)
- weapon_view.shot(0.025 if bool(spec[6]) else 0.045)
+ player.add_recoil(0.0 if reduced_motion else (0.018 if bool(spec[6]) else 0.035))
+ weapon_view.shot(0.0 if reduced_motion else (0.025 if bool(spec[6]) else 0.045))
  return true
 
 func tick_practice(delta: float) -> void:
@@ -3045,8 +3143,8 @@ func _physics_process(delta: float) -> void:
     shots_hit+=1
    elif weapon.id!="pulse":
     missed_shot()
-   player.add_recoil(0.018 if bool(spec[6]) else 0.035)
-   weapon_view.shot(0.025 if bool(spec[6]) else 0.045)
+   player.add_recoil(0.0 if reduced_motion else (0.018 if bool(spec[6]) else 0.035))
+   weapon_view.shot(0.0 if reduced_motion else (0.025 if bool(spec[6]) else 0.045))
   weapon_view.update(delta,player.aiming,weapon.reload_left>0 or weapon.clear_left>0 or weapon.equip_left>0)
   heading.text="SECTOR %d/%d   |   CR %d   |   Threats %d\n%s\nLuck %+d | Curses %d | Tech x%.2f" % [sector,SECTORS,run_state.credits,remaining,"Find exit" if cleared.has(3) else ("Defeat guardian" if cleared.has(1) and cleared.has(2) else "Clear two combat rooms"),shop.luck(),Effects.total_curses(run_state),float(stats.technology)]
   ability_hud.snapshot=stats
@@ -3385,6 +3483,7 @@ func set_paused(value: bool) -> void:
   title.add_theme_font_size_override("font_size",28)
   panel.add_child(title)
   button(panel,"Resume",func(): set_paused(false))
+  button(panel,"Settings",show_controls)
   if in_run:
    var save_button:=Button.new()
    save_button.text="Save safe room and exit"
@@ -3423,6 +3522,7 @@ func set_paused(value: bool) -> void:
   else:
    button(panel,"Main menu",show_menu)
  else:
+  close_pause_settings()
   if is_instance_valid(pause_overlay):
    pause_overlay.queue_free()
   pause_overlay=null
@@ -3435,6 +3535,11 @@ func _input(event: InputEvent) -> void:
   get_viewport().set_input_as_handled()
   return
  if not event is InputEventKey or not event.pressed or event.echo or not is_instance_valid(player) or ended:
+  return
+ if is_instance_valid(pause_settings_panel):
+  if event.keycode==KEY_ESCAPE:
+   close_pause_settings()
+   get_viewport().set_input_as_handled()
   return
  if event.is_action_pressed("build") and in_run:
   get_viewport().set_input_as_handled()
