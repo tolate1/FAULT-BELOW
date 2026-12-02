@@ -220,6 +220,9 @@ func settings_smoke(scene: Node) -> bool:
  var brightness: HSlider=scene.ui.find_child("FirstBrightness",true,false)
  var skip: Button=scene.ui.find_child("FirstSkip",true,false)
  var language: OptionButton=scene.ui.find_child("LanguageChoice",true,false)
+ var preset: OptionButton=scene.ui.find_child("GraphicsPreset",true,false)
+ if not check(is_instance_valid(preset) and preset.selected==0 and preset.item_count==2,"Safe graphics preset is the first-launch default"):
+  return false
  if not check(not scene.first_launch_complete and is_instance_valid(volume) and is_instance_valid(brightness) and is_instance_valid(skip) and is_instance_valid(language) and language.item_count==2,"Clean first launch opens setup with language choice"):
   return false
  language.select(1)
@@ -229,9 +232,17 @@ func settings_smoke(scene: Node) -> bool:
   return false
  volume.value=72
  brightness.value=115
+ var onboarding_path: String=scene.settings_path
+ scene.settings_path="user://missing-settings-smoke-directory/controls.cfg"
+ skip.pressed.emit()
+ if not check(not scene.first_launch_complete and scene.ui_language=="en" and scene.graphics_shadows and scene.graphics_fog and language.selected==0,"First-launch write failure retains previous locale and graphics settings"):
+  return false
+ scene.settings_path=onboarding_path
+ language.select(1)
+ language.item_selected.emit(1)
  skip.pressed.emit()
  await process_frame
- if not check(scene.first_launch_complete and FileAccess.file_exists(scene.settings_path) and is_equal_approx(scene.master_volume,0.72) and is_equal_approx(scene.graphics_brightness,1.15),"First launch preferences saved"):
+ if not check(scene.first_launch_complete and FileAccess.file_exists(scene.settings_path) and is_equal_approx(scene.master_volume,0.72) and is_equal_approx(scene.graphics_brightness,1.15) and not scene.graphics_shadows and not scene.graphics_fog,"First launch preferences and safe preset saved"):
   return false
  scene.first_launch_complete=false
  scene.ui_language="en"
@@ -414,6 +425,30 @@ func settings_smoke(scene: Node) -> bool:
  apply_language.pressed.emit()
  if not check(scene.ui_language=="en" and TranslationServer.get_locale()=="en","Language can switch back to English"):
   return false
+ scene.show_graphics_settings()
+ var graphic_preset: OptionButton=scene.ui.find_child("GraphicsPreset",true,false)
+ var graphic_shadows: CheckButton=scene.ui.find_child("GraphicsShadows",true,false)
+ var graphic_fog: CheckButton=scene.ui.find_child("GraphicsFog",true,false)
+ var apply_graphics: Button=scene.ui.find_child("ApplyGraphics",true,false)
+ if not check(is_instance_valid(graphic_preset) and is_instance_valid(graphic_shadows) and is_instance_valid(graphic_fog) and is_instance_valid(apply_graphics) and graphic_preset.selected==0,"Saved safe preset accessible in pause"):
+  return false
+ graphic_preset.select(1)
+ graphic_preset.item_selected.emit(1)
+ if not check(graphic_shadows.button_pressed and graphic_fog.button_pressed,"Balanced preset sets both graphics controls"):
+  return false
+ graphic_fog.button_pressed=false
+ if not check(graphic_preset.selected==2,"Manual graphics change indicates custom preset"):
+  return false
+ graphic_preset.select(1)
+ graphic_preset.item_selected.emit(1)
+ apply_graphics.pressed.emit()
+ if not check(scene.graphics_shadows and scene.graphics_fog and scene.player.flashlight.shadow_enabled and scene.world==retained_world,"Balanced preset applied to existing scene"):
+  return false
+ scene.graphics_shadows=false
+ scene.graphics_fog=false
+ scene.load_controls()
+ if not check(scene.graphics_shadows and scene.graphics_fog,"Graphics preset persists through reload"):
+  return false
  scene.settings_back()
  if not check(scene.paused and not is_instance_valid(scene.pause_settings_panel),"Back returns to pause"):
   return false
@@ -435,7 +470,7 @@ func settings_smoke(scene: Node) -> bool:
   return false
  scene.show_menu()
  await process_frame
- print("Settings smoke: onboarding, language preview/persistence/fallback/rollback, disk roundtrip, migration, mouse remap, toggle controls, pause preservation")
+ print("Settings smoke: onboarding, language preview/persistence/fallback/rollback, safe/balanced/custom graphics presets, disk roundtrip, migration, mouse remap, toggle controls, pause preservation")
  return true
 func run_test() -> void:
  var scene = load("res://main.tscn").instantiate()
