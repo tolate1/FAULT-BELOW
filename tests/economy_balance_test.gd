@@ -217,6 +217,8 @@ func secondary_cr_source_tests() -> void:
  check(Economy.RECYCLER_DECLINE_CREDITS_PER_COPY==20 and Economy.RECYCLE_REFUND_FACTOR==0.5,"Recycler and recycle refund values are centralized")
  check(Catalog.describe("recycler").contains("+20 CR"),"Recycler card text uses centralized CR value")
  check(Catalog.describe("purifier").contains("+15 CR"),"Purifier card text uses centralized CR value")
+ check(Catalog.describe("investor").contains("+20%") and Catalog.describe("contract").contains("-10%"),"Investor and Contract labels use shared modifiers")
+ check(Effects.curse_description("inflation").contains("+30%"),"Inflation text uses centralized price modifier")
  check(Effects.curse_description("leaky_pocket").contains("2 CR"),"Leaky Pocket text uses centralized penalty")
  check(Fortune.outcome_name(2)=="80 CR" and Fortune.outcome_name(5)=="200 CR","Fortune CR labels use centralized rewards")
  check(Economy.LEAKY_POCKET_LOSS_PER_MISS==2,"Missed-shot CR penalty is centralized")
