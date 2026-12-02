@@ -9,7 +9,7 @@ Date: 2026-12-02
 - Implementation head: `8451d4b83b486b907213e7548b39c9ff594c1984`.
 - Draft PR: [#4 — cache economy and three-sector cashflow](https://github.com/tolate1/FAULT-BELOW/pull/4).
 - Earlier live scene matrix PR: [#3](https://github.com/tolate1/FAULT-BELOW/pull/3), CI run [46855738597](https://github.com/tolate1/FAULT-BELOW/actions/runs/46855738597) PASS.
-- Full CI for this package: [46861965179](https://github.com/tolate1/FAULT-BELOW/actions/runs/46861965179) PASS: import/parse, domain/combat, OpenGL scene smoke.
+- Full CI for the package: [46861965179](https://github.com/tolate1/FAULT-BELOW/actions/runs/46861965179) PASS and final three-sector scene smoke [46863209898](https://github.com/tolate1/FAULT-BELOW/actions/runs/46863209898) PASS: import/parse, domain/combat, OpenGL scene smoke.
 
 PR #2 remains open and unmerged. It overlaps `src/main.gd`, `src/world_event.gd` and `tests/smoke_test.gd`; this package stays isolated until those changes can be reconciled. No branch was force-pushed and PR #2 was not rewritten.
 
@@ -69,6 +69,8 @@ All 288 paired rows completed with no negative CR balance. In the baseline Anoma
 The baseline profile is tight but solvent under the tested purchase policy. Investor is a modest, bounded income increase rather than a dominant economy multiplier. The expanded profile retains a large surplus because it deliberately stacks Location caches, Hoarder caches and a successful trial in every sector. That surplus is a balance signal, not proof of an exploit or proof that the economy is balanced; additional station, reroll, Fortune and player-choice spending was not fully represented.
 
 No unbounded positive loop was found in the tested cache, event, Recycler, Purifier, Fortune, service, reroll or refill paths. All one-time transactions rejected repeats.
+
+The full live-scene smoke also completed a three-sector run using the real room/kill/cache/exit path: sector 1 opening 215, income +176, closing 391; sector 2 +205, closing 596; sector 3 +185, closing 781. This is a single deterministic scene trace, not a population-wide balance claim.
 
 **§5 remains open.** The controlled matrix is domain-driven, not a full human-input expedition. Remaining acceptance work: input-driven three-sector playthroughs with representative builds and real optional purchases; measure actual time-to-spend and end-of-sector liquidity; decide whether the expanded-build surplus is intentional progression or requires a design change. Do not mark the economy group complete from CI alone.
 
