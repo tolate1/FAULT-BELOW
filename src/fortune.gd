@@ -83,7 +83,7 @@ func tick(delta: float) -> Dictionary:
     last="Card: "+str(Catalog.DATA[id][0])
    else:
     state.credits+=Economy.CARD_VOUCHER_CREDITS
-    last="Card unavailable: +25 CR"
+    last="Card unavailable: +%d CR"%Economy.CARD_VOUCHER_CREDITS
   1:
    if Effects.add_curse(state,id):
     last="Curse: "+str(Effects.CURSES[id][0])
@@ -95,7 +95,7 @@ func tick(delta: float) -> Dictionary:
   6:
    if id.is_empty() or not Effects.cleanse(state,id,true):
     state.credits+=Economy.FORTUNE_CLEANSE_FALLBACK_CREDITS
-    last="No eligible curse: +25 CR"
+    last="No eligible curse: +%d CR"%Economy.FORTUNE_CLEANSE_FALLBACK_CREDITS
    else:
     last="Cleansed "+str(Effects.CURSES[id][0])
  state.events.publish("spin",{"hidden":hidden,"index":result,"spin":spins})
