@@ -1,5 +1,13 @@
 # NEXT_AGENT — FAULT BELOW
 
+## Ближайшая сборка для ручного прогона
+
+- Ветка `codex/windows-a04-pickup-garage` объединяет обучение A‑04 (`82267bb`) с физическим подбором и гаражом из PR #10 и #11 (`3c146d4`, включает `ff3dcbe`). Состояние `main` и его Roadmap учитываются отдельно.
+- Workflow `Windows test build` публикует ZIP для Windows x86_64 на SHA интеграционной ветки. Распакуйте архив и запустите `FAULT-BELOW.exe` на чистом профиле. Достаточно одного прохода обычным вводом: обучение, полный забег, подбор наград, покупка исследования в гараже. Повторите вход в обучение с сохранённой экспедицией и проверьте, что «Продолжить экспедицию» возвращает тот же забег.
+- Запишите три конкретных места, где маршрут был непонятен, затянут или сломан. До этого сохраните модели двери и терминала A‑04 и отложите замену модулей, баланс и AAA-бенч. Сборка остаётся в отдельной ветке.
+
+## Контекст основной ветки
+
 - Branch `main`, Godot 4.3 stable. Latest implementation SHA: `e89f679ff5ab9a7a9bdfe8f08aa32eb22be5ccdb`. CI [46837054324](https://github.com/tolate1/FAULT-BELOW/actions/runs/46837054324) PASS: import/parse, economy + localization + domain/combat suites, 10,000 layouts, 90 room-physics configurations and OpenGL scene smoke.
 - Current Roadmap remains **28/107 groups (26.2%)**, product 28/101 (27.7%). §9 first launch accepted 7/7. v0.5f HUD/accessibility subpackage accepted 4/4. Do not increment the overall group count for partial rows.
 - §9 v0.5e: English/Russian first-launch selection with live preview, saved `interface/language`, English fallback for malformed/legacy config, menu/pause language settings, rollback on save failure, no profile/checkpoint mutation. Ten real tutorial lessons: movement, hit, reload, flashlight, movement course, refill, card purchase, blueprint research and physical airlock. Safe/balanced/custom graphics presets persist and roll back safely.

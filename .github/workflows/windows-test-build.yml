@@ -1,0 +1,50 @@
+name: Windows test build
+on:
+  push:
+    branches: [codex/windows-a04-pickup-garage]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    env:
+      SOURCE_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Export Windows x86_64 with Godot 4.3
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          base=https://github.com/godotengine/godot/releases/download/4.3-stable
+          curl -fsSL --retry 3 "$base/Godot_v4.3-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          curl -fsSL --retry 3 "$base/Godot_v4.3-stable_export_templates.tpz" -o /tmp/templates.tpz
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          templates="$HOME/.local/share/godot/export_templates/4.3.stable"
+          mkdir -p "$templates" /tmp/fault-below
+          unzip -jp /tmp/templates.tpz templates/windows_release_x86_64.exe > "$templates/windows_release_x86_64.exe"
+          cat > export_presets.cfg <<'PRESET'
+          [preset.0]
+          name="Windows Desktop"
+          platform="Windows Desktop"
+          runnable=true
+          export_filter="all_resources"
+          include_filter=""
+          exclude_filter="tests/*,docs/*"
+          export_path=""
+          [preset.0.options]
+          binary_format/architecture="x86_64"
+          binary_format/embed_pck=true
+          application/modify_resources=false
+          PRESET
+          godot=/tmp/godot/Godot_v4.3-stable_linux.x86_64
+          "$godot" --headless --editor --import 2>&1 | tee /tmp/import.log
+          "$godot" --headless --export-release "Windows Desktop" /tmp/fault-below/FAULT-BELOW.exe 2>&1 | tee /tmp/export.log
+          if grep -E 'ERROR:|Parse Error' /tmp/import.log /tmp/export.log; then exit 1; fi
+          file /tmp/fault-below/FAULT-BELOW.exe | grep 'PE32+.*x86-64'
+          printf 'FAULT BELOW\nSource commit: %s\nEngine: Godot 4.3 stable\nExtract the ZIP and open FAULT-BELOW.exe on Windows x86_64.\n' "$SOURCE_SHA" > /tmp/fault-below/README.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FAULT-BELOW-Windows-x86_64-${{ github.sha }}
+          path: /tmp/fault-below/
+          if-no-files-found: error
+          retention-days: 30
