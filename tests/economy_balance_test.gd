@@ -213,6 +213,29 @@ func exploration_reward_tests() -> void:
  check(not secret.claim_secret(),"Secret cannot pay before discovery")
  check(secret.reveal_secret() and secret.claim_secret() and not secret.claim_secret(),"Secret reserve state is one-time")
 
+func secondary_cr_source_tests() -> void:
+ check(Economy.RECYCLER_DECLINE_CREDITS_PER_COPY==20 and Economy.RECYCLE_REFUND_FACTOR==0.5,"Recycler and recycle refund values are centralized")
+ check(Economy.LEAKY_POCKET_LOSS_PER_MISS==2,"Missed-shot CR penalty is centralized")
+ for copies in range(21):
+  check(Economy.missed_shot_penalty(copies)==2*copies,"Leaky pocket penalty scales per copy")
+ check(Economy.missed_shot_penalty(99)==40,"Leaky pocket penalty respects curse cap")
+ var recycler_state:=Run.new()
+ recycler_state.cards={"recycler":3}
+ var group:=Choice.new(recycler_state,9001)
+ var declined:=group.decline()
+ check(recycler_state.credits==3*Economy.RECYCLER_DECLINE_CREDITS_PER_COPY and declined.text.contains("60 CR"),"Declining card group pays Recycler copies exactly")
+ check(group.decline().is_empty() and recycler_state.credits==60,"Recycler decline reward cannot repeat")
+ var recycle_state:=Run.new()
+ recycle_state.allowed_cards=Catalog.DATA.keys()
+ recycle_state.cards={"damage":1}
+ var recycle_group:=Choice.new(recycle_state,9002)
+ var station:=Services.new(recycle_state,recycle_group,9003)
+ var expected_refund:=floori(float(Catalog.DATA["damage"][2])*Economy.RECYCLE_REFUND_FACTOR)
+ var recycled:=station.transact("recycle",50,100,0,25,0,2)
+ check(not recycled.is_empty() and recycle_state.credits==expected_refund and not recycle_state.cards.has("damage"),"Recycler station refunds the centralized fraction once")
+ check(station.transact("recycle",50,100,0,25,0,2).is_empty() and recycle_state.credits==expected_refund,"Recycling cannot be repeated in one sector")
+ check(expected_refund<=int(Catalog.DATA["damage"][2]),"Recycling cannot refund more than the card's base price")
+
 func challenge_reward_tests() -> void:
  var profile:=Progression.new()
  var run:=Run.new()
@@ -447,6 +470,7 @@ func _initialize() -> void:
  cache_economy_tests()
  trial_event_economy_tests()
  exploration_reward_tests()
+ secondary_cr_source_tests()
  challenge_reward_tests()
  cashflow_matrix()
  print("Economy balance failures: ",failures,"; price cases: ",price_cases,"; reroll/fortune seeds: 500; service seeds: 100")
