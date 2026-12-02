@@ -106,5 +106,4 @@ static func describe(id: String) -> String:
  if id=="purifier": description="+%d CR per removed curse per copy"%Economy.PURIFIER_REWARD_PER_COPY
  if id=="investor": description="+%.0f%% kill credits per copy"%(Economy.INVESTOR_BONUS_PER_COPY*100.0)
  if id=="contract": description="-%d%% shop prices per copy"%roundi(Economy.CONTRACT_DISCOUNT_PER_COPY*100.0)
- if id=="purifier": description="+%d CR per removed curse per copy"%Economy.PURIFIER_REWARD_PER_COPY
  return "%s [%s]\n%s" % [d[0],RARITIES[d[3]],description]
