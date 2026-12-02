@@ -721,7 +721,15 @@ func localization_navigation_smoke(scene: Node) -> bool:
 # Actual scene transactions across all six classes and all three difficulties.
 # This is a controlled sector-one cashflow sample, not a human balance playtest.
 func economy_scene_matrix(scene: Node) -> bool:
- var cases: Array=[["operator","standard",42],["engineer","high",123],["medic","anomaly",2],["phantom","standard",314159],["conductor","high",907],["bastion","anomaly",6]]
+ # Exercise every playable class on every difficulty through the real scene callbacks.
+ # Each case also defeats the guardian and its combat helpers before testing paid refills.
+ var cases: Array=[]
+ var class_ids: Array=["operator","engineer","medic","phantom","conductor","bastion"]
+ var difficulties: Array=["standard","high","anomaly"]
+ for class_index in range(class_ids.size()):
+  for difficulty_index in range(difficulties.size()):
+   var seed_value: int=42000+class_index*101+difficulty_index*17
+   cases.append([class_ids[class_index],difficulties[difficulty_index],seed_value])
  scene.profile.class_unlocks.assign(["phantom","conductor","bastion"])
  scene.profile.card_level=34
  scene.profile.location_level=3
@@ -742,6 +750,14 @@ func economy_scene_matrix(scene: Node) -> bool:
    await go(scene,room)
    if not kill_combat_room(scene,room): return false
    await process_frame
+  await go(scene,3)
+  var boss_count:=0
+  for foe in scene.world.get_children():
+   if foe is Enemy and foe.boss:
+    boss_count+=1
+    if not await defeat_guardian(scene,foe): return false
+  if not check(boss_count==1 and scene.cleared.has(3),"Cashflow guardian defeat and 100 CR room clear"):
+   return false
   var income: int=scene.run_state.credits-initial
   var before_ammo: int=scene.weapon.reserve
   var ammo_price: int=scene.services.cost("ammo")
