@@ -3646,7 +3646,7 @@ func bonus_interaction(item: Node3D,stage: int) -> bool:
    else:
     model.refresh()
     for i in range(Fortune.NAMES.size()):
-     prompt.text+=("\n" if i%2==0 else "  |  ")+"%s %.1f%%"%[Fortune.NAMES[i],model.weights[i]/model.total_weight()*100.0]
+     prompt.text+=("\n" if i%2==0 else "  |  ")+"%s %.1f%%"%[Fortune.outcome_name(i),model.weights[i]/model.total_weight()*100.0]
    if Input.is_action_just_pressed("interact"):
     start_spin(model,bonus_wheels[id])
   return true
@@ -3932,7 +3932,7 @@ func _physics_process(delta: float) -> void:
    else:
     fortune.refresh()
     for i in range(Fortune.NAMES.size()):
-     prompt.text += ("\n" if i%2==0 else "  |  ")+"%s %.1f%%" % [Fortune.NAMES[i],fortune.weights[i]/fortune.total_weight()*100.0]
+     prompt.text += ("\n" if i%2==0 else "  |  ")+"%s %.1f%%" % [Fortune.outcome_name(i),fortune.weights[i]/fortune.total_weight()*100.0]
  elif stage == -5:
   if Input.is_action_just_pressed("cycle"):
    cleanse_index+=1
