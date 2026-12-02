@@ -130,6 +130,21 @@ func use_exit(scene: Node) -> bool:
  await physics_frame
  await process_frame
  return check(scene.completed_sectors==sector and (scene.sector==sector+1 or scene.results_shown),"E sector transition")
+# Controlled approach to each actual 3D interaction target; E is real input.
+func training_interact(scene: Node,body: Node3D,target_y: float) -> void:
+ scene.player.position=Vector3(body.position.x,0.10,body.position.z+1.8)
+ scene.player.velocity=Vector3.ZERO
+ scene.player.rotation.y=0.0
+ scene.player.recoil_offset=0.0
+ for frame in range(12): await physics_frame
+ scene.player.pitch=atan2(target_y-scene.player.camera.global_position.y,1.8)
+ scene.player.camera.rotation.x=scene.player.pitch
+ await physics_frame
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
 func run_test() -> void:
  var scene = load("res://main.tscn").instantiate()
  root.add_child(scene)
@@ -2476,11 +2491,23 @@ func run_test() -> void:
  var practice_history: Array=scene.profile.history.duplicate(true)
  var practice_challenges: Dictionary=scene.profile.challenge_progress.duplicate(true)
  scene.show_menu()
- scene.open_practice()
+ scene.open_tutorial()
  await physics_frame
  await physics_frame
- if not check(scene.practice_mode and not scene.in_run and scene.run_state==null and scene.practice_targets.size()==3,"Isolated training scene"):
+ if not check(scene.practice_mode and not scene.in_run and scene.run_state==null and scene.practice_targets.size()==3 and scene.tutorial_active and scene.tutorial_step==0,"Isolated training scene"):
   return
+ if not check(not scene.tutorial_purchase(0) and not scene.tutorial_purchase(1) and not scene.tutorial_research(),"Tutorial prevents skipping lessons"):
+  return
+ Input.action_press("forward")
+ for frame in range(45):
+  await physics_frame
+  if scene.tutorial_step==1: break
+ Input.action_release("forward")
+ if not check(scene.tutorial_step==1,"Tutorial movement lesson through input"):
+  return
+ # Reset position only for the existing deterministic shooting fixture.
+ scene.player.position=Vector3(0,0.1,3)
+ scene.player.velocity=Vector3.ZERO
  scene.player.pitch=-0.08
  scene.player.camera.rotation.x=-0.08
  await physics_frame
@@ -2492,9 +2519,34 @@ func run_test() -> void:
  await physics_frame
  if not check(scene.shots_fired==1 and scene.shots_hit==1 and scene.practice_damage==24 and scene.weapon.magazine==training_ammo-1,"Input-driven training shot and damage"):
   return
- if not check(scene.weapon.reload() and not scene.weapon.reload(),"Training reload state"):
+ if not check(scene.tutorial_step==2,"Tutorial target-hit lesson"):
   return
- scene.weapon.tick(3.0)
+ Input.action_press("reload")
+ await physics_frame
+ await process_frame
+ Input.action_release("reload")
+ await physics_frame
+ if not check(scene.weapon.reload_left>0 and not scene.weapon.reload() and scene.tutorial_reloads==1,"Training reload state"):
+  return
+ for frame in range(100):
+  await physics_frame
+  if scene.tutorial_step==3: break
+ if not check(scene.tutorial_step==3,"Tutorial waits for completed reload"):
+  return
+ Input.action_press("flashlight")
+ await physics_frame
+ await process_frame
+ Input.action_release("flashlight")
+ await physics_frame
+ if not check(scene.tutorial_step==4 and scene.player.flashlight_enabled and scene.player.flashlight.visible,"Tutorial flashlight through input"):
+  return
+ Input.action_press("flashlight")
+ await physics_frame
+ await process_frame
+ Input.action_release("flashlight")
+ await physics_frame
+ if not check(not scene.player.flashlight_enabled,"Flashlight toggles off"):
+  return
  if not check(scene.weapon.magazine==training_ammo and scene.practice_reset("p9") and scene.shots_fired==0 and scene.practice_damage==0 and not scene.practice_reset("invalid_weapon"),"Training reset and invalid blueprint"):
   return
  if not check(("pulse" in scene.practice_ids)==("pulse" in scene.profile.unlocked),"Training respects researched blueprint pool"):
@@ -2550,6 +2602,28 @@ func run_test() -> void:
  await physics_frame
  if not check(scene.course_step==5 and scene.course_best>0.0 and is_equal_approx(scene.course_best,scene.course_time),"Physical ramp and finish: step=%d position=%s"%[scene.course_step,str(scene.player.position)]):
   return
+ if not check(scene.tutorial_step==5,"Tutorial movement course lesson"):
+  return
+ var refill_station: Node3D
+ var research_station: Node3D
+ for body in scene.stations:
+  if body.get_meta("stage")==111: refill_station=body
+  if body.get_meta("stage")==112: research_station=body
+ if not check(is_instance_valid(refill_station) and is_instance_valid(research_station),"Tutorial stations"):
+  return
+ await training_interact(scene,refill_station,0.8)
+ if not check(scene.tutorial_step==6,"Tutorial refill through E"):
+  return
+ await training_interact(scene,scene.tutorial_pedestals[0],0.8)
+ if not check(scene.tutorial_step==7 and scene.tutorial_run.credits==105 and scene.tutorial_run.cards.get("damage",0)==1 and not scene.tutorial_purchase(0),"Tutorial real card transaction and duplicate rejection"):
+  return
+ await training_interact(scene,research_station,0.8)
+ if not check(scene.tutorial_step==8 and scene.tutorial_research_done and not scene.tutorial_research(),"Tutorial research through E"):
+  return
+ await training_interact(scene,scene.tutorial_pedestals[1],0.8)
+ if not check(scene.tutorial_step==scene.TUTORIAL_TOTAL and scene.weapon.id=="compact_smg" and scene.tutorial_run.credits==25 and not scene.tutorial_purchase(1),"Tutorial blueprint replaces active weapon and completes"):
+  return
+ print("Guided tutorial: 9 lessons, input interaction, isolated economy")
  # A new attempt that leaves the lane is abandoned; it cannot overwrite best time.
  var best_time: float=scene.course_best
  scene.player.position=Vector3(scene.COURSE_X,0.1,3)
