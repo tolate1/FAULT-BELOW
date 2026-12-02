@@ -1,5 +1,8 @@
 extends Control
 const Layout=preload("res://src/floor_layout.gd")
+const UiLocale=preload("res://src/ui_locale.gd")
+func loc(source: String) -> String:
+ return UiLocale.message(TranslationServer.get_locale(),source)
 const SYMBOLS={"start":"S","combat":"C","boss":"B","exit":"X","shop":"$","wheel":"W","cleanser":"P","supply":"+","event":"!","explore":"K"}
 var layout: Layout
 var visited: Dictionary={}
@@ -24,9 +27,9 @@ func visible_rooms() -> Dictionary:
    if edge.y==id: known[edge.x]=true
  return known
 func objective() -> String:
- if cleared.has(3): return "Reach exit"
- if cleared.has(1) and cleared.has(2): return "Defeat guardian"
- return "Clear combat rooms"
+ if cleared.has(3): return loc("Reach exit")
+ if cleared.has(1) and cleared.has(2): return loc("Defeat guardian")
+ return loc("Clear combat rooms")
 func _draw() -> void:
  if layout==null: return
  var side:=300.0 if expanded else 176.0
@@ -83,8 +86,8 @@ func _draw() -> void:
   draw_colored_polygon(arrow,Color(0.97,0.90,0.58))
   arrow.append(arrow[0])
   draw_polyline(arrow,Color(0.07,0.10,0.11),1.5,true)
- draw_string(font,Vector2(8,side+14),"M: map | "+str(visited.size())+"/"+str(layout.rooms.size()),HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color(0.78,0.84,0.83))
+ draw_string(font,Vector2(8,side+14),loc("M: map | %d/%d")%[visited.size(),layout.rooms.size()],HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color(0.78,0.84,0.83))
  draw_string(font,Vector2(8,side+30),objective(),HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color(0.78,0.84,0.83))
  if expanded:
-  draw_string(font,Vector2(8,side+45),"S Start  C Combat  B Boss  X Exit  $ Shop",HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color(0.78,0.84,0.83))
-  draw_string(font,Vector2(8,side+59),"W Wheel  P Cleanser  + Supply  ! Event  K Key vault",HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color(0.78,0.84,0.83))
+  draw_string(font,Vector2(8,side+45),loc("S Start  C Combat  B Boss  X Exit  $ Shop"),HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color(0.78,0.84,0.83))
+  draw_string(font,Vector2(8,side+59),loc("W Wheel  P Cleanser  + Supply  ! Event  K Key vault"),HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color(0.78,0.84,0.83))

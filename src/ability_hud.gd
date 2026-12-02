@@ -1,4 +1,7 @@
 extends Control
+const UiLocale=preload("res://src/ui_locale.gd")
+func loc(source: String) -> String:
+ return UiLocale.message(TranslationServer.get_locale(),source)
 var snapshot: Dictionary={}
 var time_left: float=0
 var active_left: float=0
@@ -47,14 +50,14 @@ func _draw() -> void:
  var bg:=Color(0.045,0.075,0.08,0.88)
  draw_set_transform(rects[0].position,0.0,Vector2.ONE*factor)
  draw_rect(Rect2(0,0,230,80),bg)
- line("HP %d / %d  |  AR %d" % [health,snapshot.max_hp,armor],Vector2(12,23))
+ line(loc("HP %d / %d  |  AR %d") % [health,snapshot.max_hp,armor],Vector2(12,23))
  bar(Rect2(12,31,206,7),float(health)/maxf(1.0,float(snapshot.max_hp)),Color(0.37,0.72,0.53))
- line("SHIELD %d" % shield,Vector2(12,59),14,Color(0.5,0.78,0.9))
+ line(loc("SHIELD %d") % shield,Vector2(12,59),14,Color(0.5,0.78,0.9))
  draw_set_transform(rects[1].position,0.0,Vector2.ONE*factor)
  draw_rect(Rect2(0,0,284,80),bg)
- line("Q  "+ability_name+"  |  J "+device_name+" x%d"%devices,Vector2(12,23),14,Color(0.9,0.94,0.92),260.0)
- var state: String="READY" if time_left<=0 else ("ACTIVE %.1fs"%active_left if active_left>0 else "%.1fs"%time_left)
- line(state+"  |  G %s x%d"%[grenade_name,charges],Vector2(12,47),14,Color(0.9,0.94,0.92),260.0)
+ line(loc("Q  %s  |  J %s x%d")%[ability_name,device_name,devices],Vector2(12,23),14,Color(0.9,0.94,0.92),260.0)
+ var state: String=loc("READY") if time_left<=0 else (loc("ACTIVE %.1fs")%active_left if active_left>0 else loc("%.1fs")%time_left)
+ line(loc("%s  |  G %s x%d")%[state,grenade_name,charges],Vector2(12,47),14,Color(0.9,0.94,0.92),260.0)
  bar(Rect2(12,58,260,6),1.0-time_left/maxf(1.0,cooldown_total),Color(0.45,0.67,0.8))
  draw_set_transform(rects[2].position,0.0,Vector2.ONE*factor)
  draw_rect(Rect2(0,0,230,80),bg)

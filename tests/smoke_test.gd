@@ -478,6 +478,12 @@ func hud_accessibility_smoke(scene: Node) -> bool:
  var profile_bytes:=FileAccess.get_file_as_string(scene.store.path)
  if not check(scene.change_language("ru"),"Switch to Russian for pause localization"):
   return false
+ var previous_status: String=scene.status
+ scene.status="Room cleared — reward cache available"
+ var translated_heading: String=scene.build_run_heading()
+ if not check(translated_heading.contains("СЕКТОР") and translated_heading.contains("Комната очищена — тайник с наградой доступен") and translated_heading.contains("E — взаимодействие") and scene.floor_map.objective()=="Очистите две боевые комнаты","In-world heading, status and minimap objective translated"):
+  return false
+ scene.status=previous_status
  scene.set_paused(true)
  await process_frame
  if not check(tree_has_text(scene.ui,"ПАУЗА") and tree_has_text(scene.ui,"Продолжить") and tree_has_text(scene.ui,"Настройки"),"Pause menu translated"):
@@ -672,6 +678,10 @@ func localization_navigation_smoke(scene: Node) -> bool:
  scene.show_challenges()
  await process_frame
  if not check(tree_has_text(scene.ui,"ПОЛЕВЫЕ ИСПЫТАНИЯ  /  XP 0") and tree_has_text(scene.ui,"Уничтожения в воздухе") and tree_has_text(scene.ui,"ПОЛУЧИТЬ 40 XP"),"Challenge navigation, descriptions and claim states translated"):
+  return false
+ scene.show_archive("weapons")
+ await process_frame
+ if not check(tree_has_text(scene.ui,"ПОЛЕВОЙ АРХИВ") and tree_has_text(scene.ui,"Оружие") and tree_has_text(scene.ui,"ОРУЖИЕ / открыто") and tree_has_text(scene.ui,"Урон 24 × 1") and tree_has_text(scene.ui,"Неизвестная запись"),"Archive categories, weapon details and undiscovered entries translated"):
   return false
  if not check(scene.change_language("en"),"Restore English after localization smoke"):
   return false

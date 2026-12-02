@@ -1267,38 +1267,38 @@ func archive_entries(category: String) -> Array[Dictionary]:
   "weapons":
    for id in Weapon.DATA:
     var w: Array=Weapon.DATA[id]
-    entries.append({"known":id in profile.unlocked or known.has(id),"title":w[0],"detail":"%d × %d damage / %d RPM / %d magazine / %s ammo"%[w[1],w[7],w[2],w[3],Weapon.AMMO_TYPES[id]]})
+    entries.append({"known":id in profile.unlocked or known.has(id),"title":loc(w[0]),"detail":loc("%d × %d damage / %d RPM / %d magazine / %s ammo")%[w[1],w[7],w[2],w[3],loc(Weapon.AMMO_TYPES[id])]})
   "cards":
    for id in Catalog.DATA:
     var d: Array=Catalog.DATA[id]
-    entries.append({"known":known.has(id),"title":d[0],"detail":"%s | %s | Max %d"%[Catalog.RARITIES[d[3]],d[1],d[4]]})
+    entries.append({"known":known.has(id),"title":loc(d[0]),"detail":loc("%s | %s | Max %d")%[loc(Catalog.RARITIES[d[3]]),loc(d[1]),d[4]]})
   "curses":
    for id in Effects.CURSE_IDS:
-    entries.append({"known":known.has(id),"title":Effects.CURSES[id][0],"detail":Effects.CURSES[id][1]})
+    entries.append({"known":known.has(id),"title":loc(Effects.CURSES[id][0]),"detail":loc(Effects.CURSES[id][1])})
   "enemies":
    for id in Enemy.TYPES:
     var d: Array=Enemy.TYPES[id]
-    entries.append({"known":known.has(id),"title":id.capitalize(),"detail":"Base HP %d / Attack %d / Speed %.1f / %s"%[d[0],d[2],d[1],"Defeated" if profile.discoveries.get("defeated",{}).has(id) else "Encountered"]})
+    entries.append({"known":known.has(id),"title":loc(id.capitalize()),"detail":loc("Base HP %d / Attack %d / Speed %.1f / %s")%[d[0],d[2],d[1],loc("Defeated") if profile.discoveries.get("defeated",{}).has(id) else loc("Encountered")]})
   "bosses":
    for i in range(Discoveries.BOSSES.size()):
     var id: String=Discoveries.BOSSES[i]
-    entries.append({"known":known.has(id),"title":BossRules.NAMES[i],"detail":("Defeated" if profile.discoveries.get("bosses_defeated",{}).has(id) else "Encountered")+" | "+BossRules.DESCRIPTIONS[i]})
+    entries.append({"known":known.has(id),"title":loc(BossRules.NAMES[i]),"detail":(loc("Defeated") if profile.discoveries.get("bosses_defeated",{}).has(id) else loc("Encountered"))+" | "+loc(BossRules.DESCRIPTIONS[i])})
   "classes":
    for id in Classes.IDS:
     var d: Array=Classes.spec(id)
-    entries.append({"known":profile.class_available(id),"title":d[0],"detail":"HP %d / Armor %d / Speed %.1f | %s | %s"%[d[1],d[2],d[3],d[6],d[7]]})
+    entries.append({"known":profile.class_available(id),"title":loc(d[0]),"detail":loc("HP %d / Armor %d / Speed %.1f | %s | %s")%[d[1],d[2],d[3],loc(str(d[6])),loc(str(d[7]))]})
   "biomes":
    for i in range(Discoveries.BIOMES.size()):
-    entries.append({"known":known.has(Discoveries.BIOMES[i]),"title":SECTOR_NAMES[i],"detail":"Visited sector %d"%(i+1)})
+    entries.append({"known":known.has(Discoveries.BIOMES[i]),"title":loc(SECTOR_NAMES[i]),"detail":loc("Visited sector %d")%(i+1)})
   "grenades":
    for i in range(Grenades.IDS.size()):
     var d: Array=Grenades.spec(Grenades.IDS[i])
-    entries.append({"known":i<profile.grenade_level,"title":d[0],"detail":d[1]})
+    entries.append({"known":i<profile.grenade_level,"title":loc(d[0]),"detail":loc(d[1])})
   "devices":
    for i in range(Devices.IDS.size()):
     var id: String=Devices.IDS[i]
     var d: Array=Devices.spec(id)
-    entries.append({"known":profile.grenade_level>=Devices.UNLOCK_LEVELS[i],"title":d[0],"detail":"%d CR / %.0f s / %s / J deploy"%[d[1],d[2],Devices.description(id)]})
+    entries.append({"known":profile.grenade_level>=Devices.UNLOCK_LEVELS[i],"title":loc(d[0]),"detail":loc("%d CR / %.0f s / %s / J deploy")%[d[1],d[2],loc(Devices.description(id))]})
  return entries
 func show_archive(category: String="weapons") -> void:
  var panel:=records_panel("FIELD ARCHIVE")
@@ -1306,7 +1306,7 @@ func show_archive(category: String="weapons") -> void:
  panel.add_child(tabs)
  for id in ["weapons","cards","curses","classes","enemies","bosses","biomes","grenades","devices"]:
   var tab:=Button.new()
-  tab.text=id.capitalize()
+  tab.text=loc(id.capitalize())
   tab.disabled=id==category
   tab.pressed.connect(show_archive.bind(id))
   tabs.add_child(tab)
@@ -1314,7 +1314,7 @@ func show_archive(category: String="weapons") -> void:
  var count:=0
  for entry in entries:
   if entry.known: count+=1
- dossier_line(panel,"%s / %d of %d discovered"%[category.to_upper(),count,entries.size()],18)
+ dossier_line(panel,loc("%s / %d of %d discovered")%[loc(category.capitalize()).to_upper(),count,entries.size()],18)
  var scroll:=ScrollContainer.new()
  scroll.custom_minimum_size=Vector2(panel.custom_minimum_size.x,minf(420,get_viewport().get_visible_rect().size.y*0.52))
  panel.add_child(scroll)
@@ -1772,7 +1772,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   if not world_save.is_empty():
    SectorSnapshot.restore(self,world_save)
   apply_effects()
-  status="Sector %d / %d: %s" % [sector,SECTORS,SECTOR_NAMES[sector-1]]
+  status=loc("Sector %d / %d: %s")%[sector,SECTORS,loc(SECTOR_NAMES[sector-1])]
   if resuming:
    status+=" | CHECKPOINT RESTORED"
   elif save_sector_checkpoint():
@@ -3684,6 +3684,33 @@ func handle_out_of_bounds() -> bool:
   status="Returned to safe spawn"
  return true
 
+func localized_status(value: String) -> String:
+ var translated:=loc(value)
+ if translated!=value:
+  return translated
+ var prefixes: Array=[["Entered ","Entered %s"],["Unlocked ","Unlocked %s"],["Blueprint unlocked: ","Blueprint unlocked: %s"],["Class unlocked: ","Class unlocked: %s"],["Selected ","Selected %s"],["Ability: ","Ability: %s"],["Removed ","Removed %s"],["Grenade: ","Grenade: %s"],["Card researched: ","Card researched: %s"],["Discovered: ","Discovered: %s"]]
+ for pair in prefixes:
+  var prefix: String=pair[0]
+  if value.begins_with(prefix):
+   return loc(pair[1])%loc(value.substr(prefix.length()))
+ if value.ends_with(" thrown"):
+  return loc("%s thrown")%loc(value.trim_suffix(" thrown"))
+ if value.ends_with(" deployed"):
+  return loc("%s deployed")%loc(value.trim_suffix(" deployed"))
+ return value
+func build_run_heading() -> String:
+ var result: String=""
+ if in_run:
+  var objective: String="Find exit" if cleared.has(3) else ("Defeat guardian" if cleared.has(1) and cleared.has(2) else "Clear two combat rooms")
+  result=loc("SECTOR %d/%d   |   CR %d   |   Threats %d\n%s\nLuck %+d | Curses %d | Tech x%.2f")%[sector,SECTORS,run_state.credits,remaining,loc(objective),shop.luck(),Effects.total_curses(run_state),float(stats.technology)]
+  if current_room==3 and is_instance_valid(boss_encounter) and not boss_encounter.stopped:
+   result+="\n"+loc(boss_encounter.description())
+  result+="\n"+loc(RunConfig.name_for(difficulty))+" | "+loc(str(layout.rooms[current_room].kind).capitalize())+"  |  "+loc("E interact / M map / Esc pause") if current_room>=0 else "\n"+loc("E interact / M map / Esc pause")
+ else:
+  result=loc("HUB | XP %d | Blueprints %d | Cards %d/%d | Class: %s")%[profile.xp,profile.unlocked.size(),profile.card_pool().size(),Catalog.DATA.size(),loc(Classes.spec(profile.selected_class)[0])]
+  result+="\n"+loc("WASD / mouse / T browse / E select\nWeapons: north / Card workshops: south\nEconomy: west / Locations: east")
+ result+="\n"+localized_status(status)
+ return result
 func _physics_process(delta: float) -> void:
  if paused or not is_instance_valid(player) or not player.active or ended:
   return
@@ -3782,23 +3809,23 @@ func _physics_process(delta: float) -> void:
    player.add_recoil(0.0 if reduced_motion else (0.018 if bool(spec[6]) else 0.035))
    weapon_view.shot(0.0 if reduced_motion else (0.025 if bool(spec[6]) else 0.045))
   weapon_view.update(delta,player.aiming,weapon.reload_left>0 or weapon.clear_left>0 or weapon.equip_left>0)
-  heading.text="SECTOR %d/%d   |   CR %d   |   Threats %d\n%s\nLuck %+d | Curses %d | Tech x%.2f" % [sector,SECTORS,run_state.credits,remaining,"Find exit" if cleared.has(3) else ("Defeat guardian" if cleared.has(1) and cleared.has(2) else "Clear two combat rooms"),shop.luck(),Effects.total_curses(run_state),float(stats.technology)]
+  heading.text=build_run_heading()
   ability_hud.snapshot=stats
   ability_hud.health=hp
   ability_hud.armor=armor
   ability_hud.shield=shield
-  ability_hud.ability_name=str(Classes.spec(ability.class_id)[0])
+  ability_hud.ability_name=loc(str(Classes.spec(ability.class_id)[0]))
   ability_hud.time_left=ability.cooldown
   ability_hud.active_left=ability.active_left
   ability_hud.cooldown_total=float(Classes.spec(ability.class_id)[4])*float(stats.cooldown)
   ability_hud.charges=ability.grenades
   ability_hud.devices=run_state.portable_charges
-  ability_hud.device_name=str(Devices.spec(run_state.portable_id)[6]) if run_state.portable_charges>0 else "—"
-  ability_hud.grenade_name=str(Grenades.spec(grenade_kind)[0])
-  ability_hud.gun_name=str(spec[0])
-  ability_hud.ammo="%d / %d  %s" % [weapon.magazine,weapon.reserve,weapon.ammo_type()]
+  ability_hud.device_name=loc(str(Devices.spec(run_state.portable_id)[6])) if run_state.portable_charges>0 else "—"
+  ability_hud.grenade_name=loc(str(Grenades.spec(grenade_kind)[0]))
+  ability_hud.gun_name=loc(str(spec[0]))
+  ability_hud.ammo=loc("%d / %d  %s") % [weapon.magazine,weapon.reserve,loc(weapon.ammo_type())]
   if weapon.jammed or weapon.clear_left>0:
-   ability_hud.gun_name+=" / "+weapon.state_name()
+   ability_hud.gun_name+=" / "+loc(weapon.state_name())
   elif weapon.reload_left>0:
    ability_hud.gun_name+=" / RELOAD"
   ability_hud.queue_redraw()
@@ -3806,14 +3833,7 @@ func _physics_process(delta: float) -> void:
   feedback_label.visible=feedback_left>0
   feedback_label.size.y=0
  else:
-  heading.text = "HUB | XP %d | Blueprints %d | Cards %d/%d | Class: %s" % [profile.xp,profile.unlocked.size(),profile.card_pool().size(),Catalog.DATA.size(),Classes.spec(profile.selected_class)[0]]
- if in_run:
-  if current_room==3 and is_instance_valid(boss_encounter) and not boss_encounter.stopped:
-   heading.text+="\n"+boss_encounter.description()
-  heading.text+="\n"+RunConfig.name_for(difficulty)+" | "+str(layout.rooms[current_room].kind).capitalize()+"  |  E interact / M map / Esc pause" if current_room>=0 else "\nE interact / M map / Esc pause"
- else:
-  heading.text+="\nWASD / mouse / T browse / E select\nWeapons: north / Card workshops: south\nEconomy: west / Locations: east"
- heading.text+="\n"+status
+  heading.text=build_run_heading()
  prompt.text=""
  prompt.size.y=0
  if is_instance_valid(player.ladder):
