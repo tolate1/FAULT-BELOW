@@ -1934,6 +1934,11 @@ func run_test() -> void:
  await go(scene,1,Vector3(0,0.1,1.0))
  scene.player.rotation.y=PI
  for frame in range(12): await physics_frame
+ if not check(not scene.deploy_portable() and scene.status=="Barrier would obstruct navigation" and scene.run_state.portable_charges==1,"Barrier cannot seal the compact arena between its two cover pieces"):
+  return
+ await go(scene,1,Vector3(0,0.1,-0.8))
+ scene.player.rotation.y=0
+ for frame in range(12): await physics_frame
  Input.action_press("deploy")
  await physics_frame
  await process_frame
