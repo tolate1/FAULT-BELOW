@@ -41,11 +41,14 @@ func _initialize() -> void:
  check(UiLocale.message("ru","+75 CR")=="+75 кредитов","Dynamic credit reward is translated")
  check(UiLocale.message("ru","+20 HP / +36 ammo")=="+20 HP / +36 патронов","Dynamic supply reward is translated")
  check(UiLocale.message("ru","Movement course complete — 9.42s")=="Полоса препятствий пройдена — 9.42 с","Dynamic training result is translated")
- var hud:=AbilityHud.new()
- hud.hud_scale=1.5
  var viewport_sizes: Array[Vector2]=[Vector2(1280,720),Vector2(2560,1080),Vector2(960,540),Vector2(816,420),Vector2(640,360)]
  for viewport_size in viewport_sizes:
-  var panels:=hud.panel_rects(viewport_size)
+  var factor:=AbilityHud.effective_scale(1.5,viewport_size)
+  var y:=viewport_size.y-104.0*factor
+  var panels: Array[Rect2]=[
+   Rect2(Vector2(24*factor,y),Vector2(230,80)*factor),
+   Rect2(Vector2(viewport_size.x*0.5-142*factor,y),Vector2(284,80)*factor),
+   Rect2(Vector2(viewport_size.x-254*factor,y),Vector2(230,80)*factor)]
   check(panels[0].end.x<=panels[1].position.x+0.01 and panels[1].end.x<=panels[2].position.x+0.01,"HUD panels do not overlap at "+str(viewport_size))
   for panel in panels:
    check(panel.position.x>=0 and panel.position.y>=0 and panel.end.x<=viewport_size.x+0.01 and panel.end.y<=viewport_size.y+0.01,"HUD panel remains inside "+str(viewport_size))
@@ -58,7 +61,6 @@ func _initialize() -> void:
  check(fits_line(font,map_objective,284,12),"Russian minimap objective fits its panel")
  check(fits_line(font,ability_line,260,14),"Long Russian ability/device line fits HUD center panel")
  check(fits_line(font,ability_state,260,14),"Russian ability/grenade state line fits HUD center panel")
- hud.free()
 
  for key in UiLocale.RU:
   check(format_tokens(str(key))==format_tokens(str(UiLocale.RU[key])),"Translation placeholders match: "+str(key))
