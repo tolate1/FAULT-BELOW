@@ -599,7 +599,7 @@ func hud_accessibility_smoke(scene: Node) -> bool:
  scene.hit_timer=0.0
  scene.show_menu()
  # Create a genuinely new main scene from disk, not just an in-memory reload.
- var restarted: Node=load("res://main.tscn").instantiate()
+ var restarted: Node=preload("res://tests/immediate_reward_smoke_scene.gd").new()
  restarted.settings_path=config_path
  restarted.store.path=scene.store.path
  root.add_child(restarted)
@@ -759,7 +759,7 @@ func economy_scene_matrix(scene: Node) -> bool:
  return true
 
 func run_test() -> void:
- var scene = load("res://main.tscn").instantiate()
+ var scene = preload("res://tests/immediate_reward_smoke_scene.gd").new()
  scene.settings_path="user://controls_smoke.cfg"
  for suffix in ["",".tmp"]:
   var controls_file: String=ProjectSettings.globalize_path(scene.settings_path+suffix)

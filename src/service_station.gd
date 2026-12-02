@@ -124,7 +124,7 @@ func transact(id: String,hp: int,max_hp: int,armor: int,max_armor: int,charges: 
     return {}
    if id=="recycle":
     remove_copy(card)
-    run.credits+=floori(float(Catalog.DATA[card][2])/2.0)
+    run.grant_credits(floori(float(Catalog.DATA[card][2])/2.0))
    elif id=="duplicate":
     if not run.grant_card(card):
      return {}

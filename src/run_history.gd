@@ -16,7 +16,10 @@ static func valid_record(d: Variant) -> bool:
   return false
  if not d.get("class") in Classes.IDS or not Weapon.DATA.has(d.get("weapon")) or not d.get("reason") in REASONS:
   return false
- if typeof(d.get("won"))!=TYPE_BOOL or d.won!=(d.reason=="evacuated") or d.won!=(d.sectors==3) or d.sectors>d.sector or not Config.valid(d.get("difficulty","standard")) or not integer(d,"xp",0,338) or d.xp!=Config.xp(d.sectors,d.won,d.get("difficulty","standard")):
+ var combat_xp: Variant=d.get("combat_xp",0)
+ if not combat_xp is int or combat_xp<0 or combat_xp>75:
+  return false
+ if typeof(d.get("won"))!=TYPE_BOOL or d.won!=(d.reason=="evacuated") or d.won!=(d.sectors==3) or d.sectors>d.sector or not Config.valid(d.get("difficulty","standard")) or not integer(d,"xp",0,338) or d.xp!=maxi(combat_xp,Config.xp(d.sectors,d.won,d.get("difficulty","standard"))):
   return false
  if typeof(d.get("time")) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(float(d.time)) or d.time<0 or d.time>10000000 or not d.get("generator") in [1,2,3]:
   return false

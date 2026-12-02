@@ -69,7 +69,10 @@ func result(credits: int=0,ammo: int=0,heal: int=0,damage: int=0) -> Dictionary:
 func resolve(r: Run,success: bool,credits: int=0,ammo: int=0,heal: int=0,damage: int=0) -> Dictionary:
  state="success" if success else "failed"
  remaining=0
- r.credits+=credits
+ if credits<0:
+  r.credits+=credits
+ else:
+  r.grant_credits(credits)
  return result(credits,ammo,heal,damage)
 func interact(r: Run) -> Dictionary:
  if state!="idle": return {}
@@ -88,7 +91,7 @@ func interact(r: Run) -> Dictionary:
   "anomaly":
    if not card in r.allowed_cards or Catalog.count(r.cards,card)>=int(Catalog.DATA[card][4]) or Effects.count(r,curse)>=20:
     return {}
-   if not r.grant_card(card): return {}
+   if not r.grant_loot_card(card,0): return {}
    Effects.add_curse(r,curse)
    return resolve(r,true)
   "salvage":

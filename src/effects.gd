@@ -51,7 +51,7 @@ static func cleanse(state: Run,id: String,free: bool=false) -> bool:
   return false
  if not state.remove_curse(id,0 if free else price(state,Economy.CLEANSE_CREDITS)):
   return false
- state.credits+=Economy.PURIFIER_REWARD_PER_COPY*Catalog.count(state.cards,"purifier")
+ state.grant_credits(Economy.PURIFIER_REWARD_PER_COPY*Catalog.count(state.cards,"purifier"))
  return true
 
 static func reload_speed(state: Run) -> float:
