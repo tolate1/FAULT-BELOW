@@ -165,8 +165,6 @@ func try_step_up(horizontal: Vector3) -> bool:
 func _physics_process(delta: float) -> void:
  if not active:
   return
- if InputMap.has_action("flashlight") and Input.is_action_just_pressed("flashlight"):
-  toggle_flashlight()
  if is_instance_valid(ladder):
   crouch_latched=false
   sprint_latched=false

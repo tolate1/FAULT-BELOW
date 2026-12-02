@@ -262,72 +262,175 @@ var control_toggle_aim: bool=false
 var control_toggle_sprint: bool=false
 var master_volume: float=1.0
 var display_fullscreen: bool=false
+var display_window_size: Vector2i=Vector2i.ZERO
 var display_vsync: bool=true
 var display_fps: int=0
+var finish_display_preview: Callable
 var graphics_shadows: bool=true
 var graphics_fog: bool=true
 var graphics_brightness: float=1.0
 var reduced_motion: bool=false
 const FPS_OPTIONS=[0,30,60,120,144,240]
+const WINDOW_SIZE_OPTIONS=[
+ Vector2i.ZERO, Vector2i(960,540), Vector2i(1024,768), Vector2i(1280,720),
+ Vector2i(1366,768), Vector2i(1600,900), Vector2i(1920,1080),
+ Vector2i(2560,1080), Vector2i(2560,1440), Vector2i(3440,1440), Vector2i(3840,2160),
+]
+const DISPLAY_PREVIEW_SECONDS:=15
 func apply_av_settings() -> void:
  AudioServer.set_bus_volume_db(0,linear_to_db(maxf(master_volume,0.0001)))
  AudioServer.set_bus_mute(0,master_volume<=0.0)
  Engine.max_fps=display_fps
  if DisplayServer.get_name()!="headless":
-  DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if display_fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
   DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if display_vsync else DisplayServer.VSYNC_DISABLED)
+func apply_window_settings(fullscreen: bool, requested_size: Vector2i, resize: bool=true) -> void:
+ if DisplayServer.get_name()=="headless":
+  return
+ if fullscreen:
+  DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+  return
+ var screen:=DisplayServer.window_get_current_screen()
+ DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+ if not resize:
+  return
+ var usable:=DisplayServer.screen_get_usable_rect(screen)
+ var decorations:=DisplayServer.window_get_size_with_decorations()-DisplayServer.window_get_size()
+ var available:=(usable.size-decorations).max(Vector2i.ONE)
+ var target:=requested_size
+ if target==Vector2i.ZERO:
+  target=Vector2i(ProjectSettings.get_setting("display/window/size/viewport_width"),ProjectSettings.get_setting("display/window/size/viewport_height"))
+ var scale:=minf(1.0,minf(float(available.x)/target.x,float(available.y)/target.y))
+ var fitted:=Vector2i(Vector2(target)*scale).max(Vector2i.ONE)
+ DisplayServer.window_set_size(fitted)
+ DisplayServer.window_set_position(usable.position+(usable.size-fitted)/2)
+func commit_av_settings(volume: float, fullscreen: bool, window_size: Vector2i, vsync: bool, fps: int) -> bool:
+ var previous: Array=[master_volume,display_fullscreen,display_window_size,display_vsync,display_fps]
+ master_volume=volume
+ display_fullscreen=fullscreen
+ display_window_size=window_size
+ display_vsync=vsync
+ display_fps=fps
+ if save_controls():
+  apply_av_settings()
+  return true
+ master_volume=previous[0]
+ display_fullscreen=previous[1]
+ display_window_size=previous[2]
+ display_vsync=previous[3]
+ display_fps=previous[4]
+ return false
 func show_av_settings() -> void:
  var panel:=settings_panel("AUDIO / DISPLAY")
+ var form:=VBoxContainer.new()
+ panel.add_child(form)
  var volume_label:=Label.new()
- panel.add_child(volume_label)
+ form.add_child(volume_label)
  var volume:=HSlider.new()
  volume.min_value=0
  volume.max_value=100
  volume.step=1
  volume.value=master_volume*100
- panel.add_child(volume)
+ form.add_child(volume)
  volume_label.text="Master volume: %d%%"%int(volume.value)
  volume.value_changed.connect(func(value: float): volume_label.text="Master volume: %d%%"%int(value))
  var fullscreen:=CheckButton.new()
+ fullscreen.name="DisplayFullscreen"
  fullscreen.text="Fullscreen"
  fullscreen.button_pressed=display_fullscreen
- panel.add_child(fullscreen)
+ form.add_child(fullscreen)
+ dossier_line(form,"Window size (windowed mode)",16)
+ var resolution:=OptionButton.new()
+ resolution.name="DisplayResolution"
+ for size: Vector2i in WINDOW_SIZE_OPTIONS:
+  resolution.add_item("Automatic" if size==Vector2i.ZERO else "%d × %d"%[size.x,size.y])
+ resolution.select(WINDOW_SIZE_OPTIONS.find(display_window_size))
+ resolution.disabled=display_fullscreen
+ form.add_child(resolution)
+ fullscreen.toggled.connect(func(enabled: bool): resolution.disabled=enabled)
  var vsync:=CheckButton.new()
  vsync.text="Vertical sync"
  vsync.button_pressed=display_vsync
- panel.add_child(vsync)
+ form.add_child(vsync)
  var fps_label:=Label.new()
  fps_label.text="Frame rate limit"
- panel.add_child(fps_label)
+ form.add_child(fps_label)
  var fps:=OptionButton.new()
  for value in FPS_OPTIONS:
   fps.add_item("Unlimited" if value==0 else "%d FPS"%value)
  fps.select(maxi(0,FPS_OPTIONS.find(display_fps)))
- panel.add_child(fps)
+ form.add_child(fps)
  var feedback:=Label.new()
+ feedback.name="DisplayFeedback"
  feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
- panel.add_child(feedback)
- button(panel,"Restore defaults",func():
+ form.add_child(feedback)
+ var confirmation:=VBoxContainer.new()
+ confirmation.hide()
+ panel.add_child(confirmation)
+ var notice:=dossier_line(confirmation,"Keep this display mode? The previous mode will return in %d seconds."%DISPLAY_PREVIEW_SECONDS,20)
+ notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ var keep:=Button.new()
+ keep.name="KeepDisplayMode"
+ keep.text="Keep changes"
+ keep.custom_minimum_size.y=42
+ confirmation.add_child(keep)
+ var timer:=Timer.new()
+ timer.name="DisplayPreviewTimer"
+ timer.one_shot=true
+ confirmation.add_child(timer)
+ var revert:=button(confirmation,"Revert",func(): finish_display_preview.call(false))
+ keep.pressed.connect(func(): finish_display_preview.call(true))
+ timer.timeout.connect(func(): finish_display_preview.call(false))
+ button(form,"Restore defaults",func():
   volume.value=100
   fullscreen.button_pressed=false
+  resolution.select(0)
   vsync.button_pressed=true
   fps.select(0))
- button(panel,"Apply and save",func():
-  var previous: Array=[master_volume,display_fullscreen,display_vsync,display_fps]
-  master_volume=volume.value/100.0
-  display_fullscreen=fullscreen.button_pressed
-  display_vsync=vsync.button_pressed
-  display_fps=FPS_OPTIONS[fps.selected]
-  if save_controls():
-   apply_av_settings()
-   feedback.text="Settings saved."
-  else:
-   master_volume=previous[0]
-   display_fullscreen=previous[1]
-   display_vsync=previous[2]
-   display_fps=previous[3]
-   feedback.text="Save failed; previous settings retained.")
- button(panel,"Back",show_controls)
+ var apply:=button(form,"Apply and save",func():
+  var window_size: Vector2i=WINDOW_SIZE_OPTIONS[resolution.selected]
+  var mode_changed:=fullscreen.button_pressed!=display_fullscreen or window_size!=display_window_size
+  if not mode_changed:
+   var saved:=commit_av_settings(volume.value/100.0,fullscreen.button_pressed,window_size,vsync.button_pressed,FPS_OPTIONS[fps.selected])
+   feedback.text="Settings saved." if saved else "Save failed. Previous settings restored."
+   return
+  var pending_volume:=volume.value/100.0
+  var pending_fullscreen:=fullscreen.button_pressed
+  var pending_vsync:=vsync.button_pressed
+  var pending_fps: int=FPS_OPTIONS[fps.selected]
+  var restore_window:=preview_window_settings(pending_fullscreen,window_size)
+  finish_display_preview=func(confirmed: bool):
+   timer.stop()
+   finish_display_preview=Callable()
+   var saved:=confirmed and commit_av_settings(pending_volume,pending_fullscreen,window_size,pending_vsync,pending_fps)
+   if not saved:
+    restore_window.call()
+    fullscreen.button_pressed=display_fullscreen
+    resolution.select(WINDOW_SIZE_OPTIONS.find(display_window_size))
+   confirmation.hide()
+   form.show()
+   if resolution.disabled:
+    fullscreen.grab_focus()
+   else:
+    resolution.grab_focus()
+   feedback.text="Settings saved." if saved else ("Save failed. Previous settings restored." if confirmed else "Previous display mode restored.")
+  form.hide()
+  confirmation.show()
+  revert.grab_focus()
+  timer.start(DISPLAY_PREVIEW_SECONDS))
+ apply.name="ApplyDisplay"
+ button(form,"Back",show_controls)
+func preview_window_settings(fullscreen: bool, window_size: Vector2i) -> Callable:
+ if DisplayServer.get_name()=="headless":
+  return func(): pass
+ var previous_mode:=DisplayServer.window_get_mode()
+ var previous_size:=DisplayServer.window_get_size()
+ var previous_position:=DisplayServer.window_get_position()
+ apply_window_settings(fullscreen,window_size)
+ return func():
+  DisplayServer.window_set_mode(previous_mode)
+  if previous_mode==DisplayServer.WINDOW_MODE_WINDOWED:
+   DisplayServer.window_set_size(previous_size)
+   DisplayServer.window_set_position(previous_position)
 func apply_graphics_settings() -> void:
  if not is_instance_valid(world):
   return
@@ -414,9 +517,11 @@ func load_controls() -> void:
  if (volume is int or volume is float) and is_finite(float(volume)):
   master_volume=clampf(float(volume),0.0,1.0)
  var fullscreen: Variant=cfg.get_value("display","fullscreen",false)
+ var window_size: Variant=cfg.get_value("display","window_size",Vector2i.ZERO)
  var vsync: Variant=cfg.get_value("display","vsync",true)
  var fps: Variant=cfg.get_value("display","fps",0)
  if fullscreen is bool: display_fullscreen=fullscreen
+ display_window_size=window_size if window_size is Vector2i and window_size in WINDOW_SIZE_OPTIONS else Vector2i.ZERO
  if vsync is bool: display_vsync=vsync
  if fps is int and fps in FPS_OPTIONS: display_fps=fps
  var shadows: Variant=cfg.get_value("display","shadows",true)
@@ -439,6 +544,7 @@ func save_controls() -> bool:
  cfg.set_value("controls","keys",control_keys)
  cfg.set_value("audio","master",master_volume)
  cfg.set_value("display","fullscreen",display_fullscreen)
+ cfg.set_value("display","window_size",display_window_size)
  cfg.set_value("display","vsync",display_vsync)
  cfg.set_value("display","fps",display_fps)
  cfg.set_value("display","shadows",graphics_shadows)
@@ -511,12 +617,15 @@ func _ready() -> void:
  can_save = store.load_profile(profile)
  load_controls()
  apply_av_settings()
+ apply_window_settings(display_fullscreen,display_window_size,display_window_size!=Vector2i.ZERO)
  install_bindings()
  if first_launch_complete:
   show_menu()
  else:
   show_first_launch()
 func clear_scene() -> void:
+ if finish_display_preview.is_valid():
+  finish_display_preview.call(false)
  binding_capture=""
  binding_buttons.clear()
  binding_feedback=null
@@ -716,7 +825,7 @@ func show_menu(message: String="") -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="0.5b / GRAYBOX"
+ version.text="0.5c / GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  var info := Label.new()
@@ -839,6 +948,8 @@ func show_controls() -> void:
  button(panel,"Graphics / accessibility",show_graphics_settings)
  button(panel,"Back",settings_back)
 func close_pause_settings() -> void:
+ if finish_display_preview.is_valid():
+  finish_display_preview.call(false)
  binding_capture=""
  binding_buttons.clear()
  binding_feedback=null
@@ -861,13 +972,16 @@ func settings_panel(title_text: String) -> VBoxContainer:
  pause_overlay.hide()
  var backdrop:=ColorRect.new()
  backdrop.color=Color(0.055,0.085,0.09)
- backdrop.size=get_viewport().get_visible_rect().size
  ui.add_child(backdrop)
+ backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  pause_settings_panel=backdrop
  var scroll:=ScrollContainer.new()
  backdrop.add_child(scroll)
- scroll.position=Vector2(24,24)
- scroll.size=backdrop.size-Vector2(48,48)
+ scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ scroll.offset_left=24
+ scroll.offset_top=24
+ scroll.offset_right=-24
+ scroll.offset_bottom=-24
  var panel:=VBoxContainer.new()
  panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  scroll.add_child(panel)
@@ -924,11 +1038,12 @@ func show_briefing(from_hub: bool=false,replace_existing: bool=false) -> void:
  seed_field.max_length=10
  panel.add_child(seed_field)
  var notice:=dossier_line(panel,("Your saved expedition will be replaced only after a new checkpoint is successfully saved." if replacing else "Existing checkpoint must be discarded from the main menu.") if not profile.checkpoint.is_empty() else (store.error if not can_save else ""),15,Color(0.94,0.65,0.43))
- var confirmation:=CheckButton.new()
- confirmation.name="ConfirmReplacement"
- confirmation.text="I understand that the previous expedition will be lost."
- if replacing: panel.add_child(confirmation)
- else: confirmation.free()
+ var confirmation: CheckButton
+ if replacing:
+  confirmation=CheckButton.new()
+  confirmation.name="ConfirmReplacement"
+  confirmation.text="I understand that the previous expedition will be lost."
+  panel.add_child(confirmation)
 
  var start:=Button.new()
  start.name="StartExpedition"
@@ -3852,6 +3967,10 @@ func set_paused(value: bool) -> void:
   fire_blocked=true
   Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
 func _input(event: InputEvent) -> void:
+ if finish_display_preview.is_valid() and event is InputEventKey and event.pressed and not event.echo and (event.keycode==KEY_ESCAPE or event.physical_keycode==KEY_ESCAPE):
+  get_viewport().set_input_as_handled()
+  finish_display_preview.call(false)
+  return
  if capture_binding(event):
   get_viewport().set_input_as_handled()
   return
@@ -3861,6 +3980,10 @@ func _input(event: InputEvent) -> void:
   if event is InputEventKey and (event.keycode==KEY_ESCAPE or event.physical_keycode==KEY_ESCAPE):
    close_pause_settings()
    get_viewport().set_input_as_handled()
+  return
+ if not paused and event.is_action_pressed("flashlight") and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
+  player.toggle_flashlight()
+  get_viewport().set_input_as_handled()
   return
  if event.is_action_pressed("build") and in_run and (not paused or is_instance_valid(build_overlay)):
   get_viewport().set_input_as_handled()

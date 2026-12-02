@@ -145,6 +145,75 @@ func training_interact(scene: Node,body: Node3D,target_y: float) -> void:
  await process_frame
  Input.action_release("interact")
  await physics_frame
+func display_settings_smoke(scene: Node) -> bool:
+ scene.show_av_settings()
+ var resolution: OptionButton=scene.ui.find_child("DisplayResolution",true,false)
+ var fullscreen: CheckButton=scene.ui.find_child("DisplayFullscreen",true,false)
+ var apply: Button=scene.ui.find_child("ApplyDisplay",true,false)
+ var keep: Button=scene.ui.find_child("KeepDisplayMode",true,false)
+ var timer: Timer=scene.ui.find_child("DisplayPreviewTimer",true,false)
+ var feedback: Label=scene.ui.find_child("DisplayFeedback",true,false)
+ var previous_size:=DisplayServer.window_get_size()
+ var previous_position:=DisplayServer.window_get_position()
+ var before:=FileAccess.get_file_as_string(scene.settings_path)
+ var small:=Vector2i(960,540)
+ var small_option: int=scene.WINDOW_SIZE_OPTIONS.find(small)
+ resolution.select(small_option)
+ apply.pressed.emit()
+ await process_frame
+ if not check(keep.is_visible_in_tree() and DisplayServer.window_get_size()==small and scene.display_window_size==Vector2i.ZERO and FileAccess.get_file_as_string(scene.settings_path)==before and timer.time_left>14.0,"Window resize is previewed before writing settings"):
+  return false
+ await capture("54-display-preview")
+ timer.start(0.05)
+ await create_timer(0.15).timeout
+ if not check(not keep.is_visible_in_tree() and resolution.selected==0 and DisplayServer.window_get_size()==previous_size and DisplayServer.window_get_position()==previous_position,"Display preview timeout restores native window and selection"):
+  return false
+ resolution.select(small_option)
+ apply.pressed.emit()
+ var escape:=InputEventKey.new()
+ escape.physical_keycode=KEY_ESCAPE
+ escape.pressed=true
+ Input.parse_input_event(escape)
+ Input.flush_buffered_events()
+ await process_frame
+ if not check(not keep.is_visible_in_tree() and DisplayServer.window_get_size()==previous_size and FileAccess.get_file_as_string(scene.settings_path)==before,"Escape cancels the preview without saving"):
+  return false
+ resolution.select(small_option)
+ apply.pressed.emit()
+ var settings_path: String=scene.settings_path
+ scene.settings_path="user://missing-display-settings-directory/controls.cfg"
+ keep.pressed.emit()
+ scene.settings_path=settings_path
+ await process_frame
+ if not check(DisplayServer.window_get_size()==previous_size and scene.display_window_size==Vector2i.ZERO and feedback.text.begins_with("Save failed") and FileAccess.get_file_as_string(settings_path)==before,"Failed display confirmation restores previous window and saved preferences"):
+  return false
+ resolution.select(small_option)
+ apply.pressed.emit()
+ keep.pressed.emit()
+ scene.display_window_size=Vector2i.ZERO
+ scene.load_controls()
+ if not check(scene.display_window_size==small and DisplayServer.window_get_size()==small,"Confirmed display resolution persists on reload"):
+  return false
+ fullscreen.button_pressed=true
+ apply.pressed.emit()
+ await process_frame
+ # CI uses bare Xvfb, which has no window manager to honor fullscreen requests.
+ if not check(keep.is_visible_in_tree() and not scene.display_fullscreen,"Fullscreen requests require confirmation before saving"):
+  return false
+ keep.pressed.emit()
+ scene.display_fullscreen=false
+ scene.load_controls()
+ if not check(scene.display_fullscreen and scene.display_window_size==small,"Confirmed fullscreen preserves the windowed resolution"):
+  return false
+ fullscreen.button_pressed=false
+ resolution.select(0)
+ apply.pressed.emit()
+ keep.pressed.emit()
+ await process_frame
+ if not check(DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_WINDOWED and not scene.display_fullscreen and scene.display_window_size==Vector2i.ZERO,"Saved automatic mode returns to windowed display"):
+  return false
+ print("Display settings: real resize, fullscreen, timeout, Escape, failed write rollback and disk roundtrip")
+ return true
 func settings_smoke(scene: Node) -> bool:
  # Exercise the actual first-launch UI and settings file on an isolated path.
  var volume: HSlider=scene.ui.find_child("FirstVolume",true,false)
@@ -161,6 +230,8 @@ func settings_smoke(scene: Node) -> bool:
  scene.first_launch_complete=false
  scene.load_controls()
  if not check(scene.first_launch_complete,"First launch completion persists"):
+  return false
+ if not await display_settings_smoke(scene):
   return false
  scene.show_controls()
  var fov: HSlider=scene.ui.find_child("ControlFOV",true,false)
@@ -231,12 +302,14 @@ func settings_smoke(scene: Node) -> bool:
  if not check(scene.player.base_fov==92.0 and scene.player.toggle_crouch and scene.player.toggle_aim and scene.player.toggle_sprint,"Saved options applied to new controller"):
   return false
  Input.parse_input_event(mouse)
+ Input.flush_buffered_events()
  await physics_frame
  await process_frame
  var mouse_up:=InputEventMouseButton.new()
  mouse_up.button_index=MOUSE_BUTTON_MIDDLE
  mouse_up.pressed=false
  Input.parse_input_event(mouse_up)
+ Input.flush_buffered_events()
  await physics_frame
  if not check(scene.player.flashlight_enabled,"Remapped physical mouse event drives flashlight"):
   return false
@@ -2712,17 +2785,26 @@ func run_test() -> void:
   if scene.tutorial_step==3: break
  if not check(scene.tutorial_step==3,"Tutorial waits for completed reload"):
   return
- Input.action_press("flashlight")
+ var flashlight_key:=InputEventKey.new()
+ flashlight_key.physical_keycode=KEY_F
+ flashlight_key.pressed=true
+ Input.parse_input_event(flashlight_key)
+ Input.flush_buffered_events()
  await physics_frame
  await process_frame
- Input.action_release("flashlight")
+ var flashlight_release: InputEventKey=flashlight_key.duplicate()
+ flashlight_release.pressed=false
+ Input.parse_input_event(flashlight_release)
+ Input.flush_buffered_events()
  await physics_frame
  if not check(scene.tutorial_step==4 and scene.player.flashlight_enabled and scene.player.flashlight.visible,"Tutorial flashlight through input"):
   return
- Input.action_press("flashlight")
+ Input.parse_input_event(flashlight_key)
+ Input.flush_buffered_events()
  await physics_frame
  await process_frame
- Input.action_release("flashlight")
+ Input.parse_input_event(flashlight_release)
+ Input.flush_buffered_events()
  await physics_frame
  if not check(not scene.player.flashlight_enabled,"Flashlight toggles off"):
   return
