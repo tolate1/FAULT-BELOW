@@ -51,12 +51,13 @@ func corridor_checks(scene: Node,gate_open: bool) -> bool:
 func kill_rooms(scene: Node) -> bool:
  for id in [1,2]:
   await go(scene,id)
+  var expected_count: int=scene.RunConfig.threat_counts(scene.run_mode,scene.floor_depth())[id]
   var n := 0
   for node in scene.world.get_children():
    if node is Enemy and node.room_center==scene.layout.center(id):
     n+=1
     node.hurt(1000)
-  if not check(n==(2 if id==1 else 3) and scene.cleared.has(id),"Combat room reward"):
+  if not check(n==expected_count and scene.cleared.has(id),"Combat room reward"):
    return false
   await process_frame
   await physics_frame
@@ -113,23 +114,34 @@ func defeat_guardian(scene: Node,foe: Enemy) -> bool:
   return false
  foe.hurt(100000)
  return check(foe.dead and encounter.stopped,"Boss defeat cleans hazards")
-func use_exit(scene: Node) -> bool:
+func use_exit(scene: Node,extract: bool=false) -> bool:
  await go(scene,4,Vector3(3,0.1,-1.1))
- var sector: int=scene.sector
+ var depth: int=scene.floor_depth()
  scene.player.pitch=-0.25
  scene.player.camera.rotation.x=-0.25
  await physics_frame
  var target: Dictionary=scene.ray(2.5)
  if not check(not target.is_empty() and target.collider.get_meta("stage",0)==-2,"Exit raycast"):
   return false
- # Exercise the same InputMap path as the E key.
- Input.action_press("interact")
+ # Exercise the actual station bindings after a controlled approach.
+ var action: String="cycle" if extract else "interact"
+ Input.action_press(action)
  await physics_frame
  await process_frame
- Input.action_release("interact")
+ Input.action_release(action)
  await physics_frame
  await process_frame
- return check(scene.completed_sectors==sector and (scene.sector==sector+1 or scene.results_shown),"E sector transition")
+ if extract:
+  if not check(not scene.results_shown and scene.confirmation_terms=="endless_extract","Extraction needs a second press"):
+   return false
+  Input.action_press(action)
+  await physics_frame
+  await process_frame
+  Input.action_release(action)
+  await physics_frame
+  await process_frame
+  return check(scene.completed_sectors==depth and scene.results_shown,"Repeat interaction extracts on the current floor")
+ return check(scene.completed_sectors==depth and (scene.floor_depth()==depth+1 or scene.results_shown),"E sector transition")
 # Controlled approach to each actual 3D interaction target; E is real input.
 func training_interact(scene: Node,body: Node3D,target_y: float) -> void:
  scene.player.position=Vector3(body.position.x,0.10,body.position.z+1.8)
@@ -214,24 +226,170 @@ func display_settings_smoke(scene: Node) -> bool:
   return false
  print("Display settings: real resize, fullscreen, timeout, Escape, failed write rollback and disk roundtrip")
  return true
+func combat_audio_smoke(scene: Node) -> bool:
+ scene.show_av_settings()
+ var effects: HSlider=scene.ui.find_child("SfxVolume",true,false)
+ var captions: CheckButton=scene.ui.find_child("SoundCaptions",true,false)
+ var apply: Button=scene.ui.find_child("ApplyDisplay",true,false)
+ var bus:=AudioServer.get_bus_index(&"SFX")
+ if not check(bus>0 and AudioServer.get_bus_send(bus)==&"Master" and effects.value==100 and not captions.button_pressed,"Separate SFX bus and legacy defaults"):
+  return false
+ effects.value=0
+ captions.button_pressed=true
+ var settings_path: String=scene.settings_path
+ scene.settings_path="user://missing-sound-settings/controls.cfg"
+ apply.pressed.emit()
+ scene.settings_path=settings_path
+ if not check(not AudioServer.is_bus_mute(bus) and not scene.sound_captions and scene.sfx_volume==1.0,"Failed audio save preserves mix and captions"):
+  return false
+ apply.pressed.emit()
+ scene.sound_captions=false
+ scene.sfx_volume=1.0
+ scene.load_controls()
+ if not check(AudioServer.is_bus_mute(bus) and not AudioServer.is_bus_mute(0) and scene.sfx_volume==0.0 and scene.sound_captions,"SFX mute and captions persist independently of master"):
+  return false
+ scene.open_practice()
+ await physics_frame
+ await physics_frame
+ var audio: Node=scene.combat_audio
+ var gun: AudioStreamPlayer=audio.players["fire"]
+ scene.weapon.tick(1.0)
+ if not check(scene.practice_fire() and not gun.playing and gun.stream.get_length()>0.0,"Practice firing uses the muted effects bus"):
+  return false
+ Input.action_press("reload")
+ await physics_frame
+ await process_frame
+ Input.action_release("reload")
+ if not check(audio.caption_label.visible and audio.caption_label.text=="[Reloading]" and not audio.players["reload"].playing,"Reload emits a caption even while SFX is muted"):
+  return false
+ scene.report_sound("damage")
+ scene.report_sound("hit")
+ if not check(audio.caption_label.text=="[Taking damage]","Damage caption has priority over hit confirmation"):
+  return false
+ var caption_deadline: int=audio.caption_deadline_ms
+ while Time.get_ticks_msec()<caption_deadline+50:
+  await process_frame
+ await process_frame
+ if not check(not audio.caption_label.visible,"Sound caption expires by wall time despite rendering variability"):
+  return false
+ scene.set_paused(true)
+ scene.show_av_settings()
+ effects=scene.ui.find_child("SfxVolume",true,false)
+ captions=scene.ui.find_child("SoundCaptions",true,false)
+ apply=scene.ui.find_child("ApplyDisplay",true,false)
+ effects.value=50
+ captions.button_pressed=false
+ apply.pressed.emit()
+ scene.set_paused(false)
+ scene.report_sound("gate")
+ var sound: AudioStreamPlayer=audio.players["gate"]
+ if not check(sound.playing and sound.bus==&"SFX" and is_equal_approx(AudioServer.get_bus_volume_db(bus),linear_to_db(0.5)) and not audio.caption_label.visible,"Unmuted cue starts at the saved SFX level while captions are off"):
+  return false
+ scene.show_menu()
+ if not check(not sound.playing and audio.caption_label==null,"Leaving a run stops gameplay audio and clears its caption"):
+  return false
+ scene.sfx_volume=1.0
+ scene.apply_av_settings()
+ if not check(scene.save_controls(),"Restore SFX defaults after checks"):
+  return false
+ print("Combat audio: runtime cue playback, separate SFX mix, muted captions, rollback and expiry")
+ return true
+
 func settings_smoke(scene: Node) -> bool:
  # Exercise the actual first-launch UI and settings file on an isolated path.
  var volume: HSlider=scene.ui.find_child("FirstVolume",true,false)
  var brightness: HSlider=scene.ui.find_child("FirstBrightness",true,false)
+ var language: OptionButton=scene.ui.find_child("FirstLanguage",true,false)
  var skip: Button=scene.ui.find_child("FirstSkip",true,false)
- if not check(not scene.first_launch_complete and is_instance_valid(volume) and is_instance_valid(brightness) and is_instance_valid(skip),"Clean first launch opens setup"):
+ if not check(not scene.first_launch_complete and is_instance_valid(volume) and is_instance_valid(brightness) and is_instance_valid(language) and is_instance_valid(skip),"Clean first launch opens setup"):
   return false
  volume.value=72
  brightness.value=115
+ language.select(1)
+ language.item_selected.emit(1)
+ if not check(skip.text=="Сохранить и пропустить обучение" and scene.ui_language=="en" and volume.value==72 and brightness.value==115,"Language preview preserves edits and does not commit"):
+  return false
+ var setup_path: String=scene.settings_path
+ scene.settings_path="user://missing-onboarding-smoke/controls.cfg"
+ skip.pressed.emit()
+ if not check(not scene.first_launch_complete and scene.ui_language=="en" and is_equal_approx(scene.master_volume,1.0) and is_equal_approx(scene.graphics_brightness,1.0),"Failed onboarding write rolls back all settings"):
+  return false
+ scene.settings_path=setup_path
  skip.pressed.emit()
  await process_frame
  if not check(scene.first_launch_complete and FileAccess.file_exists(scene.settings_path) and is_equal_approx(scene.master_volume,0.72) and is_equal_approx(scene.graphics_brightness,1.15),"First launch preferences saved"):
   return false
+ var training_button: Button=scene.ui.find_child("GuidedTraining",true,false)
+ if not check(is_instance_valid(training_button) and training_button.text=="Обучение" and not scene.practice_mode,"Skip opens the localized main menu"):
+  return false
+ scene.first_launch_complete=false
+ scene.ui_language="en"
+ scene.load_controls()
+ if not check(scene.first_launch_complete and scene.ui_language=="ru","First launch completion and language persist"):
+  return false
+ var config:=ConfigFile.new()
+ if not check(config.load(setup_path)==OK,"Language config readable"):
+  return false
+ config.set_value("accessibility","language",42)
+ var invalid_path: String=setup_path+".invalid_locale"
+ if not check(config.save(invalid_path)==OK,"Invalid locale fixture"):
+  return false
+ scene.settings_path=invalid_path
+ scene.load_controls()
+ if not check(scene.ui_language=="en" and scene.first_launch_complete,"Invalid locale falls back without reopening setup"):
+  return false
+ DirAccess.remove_absolute(ProjectSettings.globalize_path(invalid_path))
+ scene.settings_path=setup_path
+ scene.load_controls()
+ var settings: Button=scene.ui.find_child("MainSettings",true,false)
+ settings.pressed.emit()
+ var open_language: Button=scene.ui.find_child("OpenLanguage",true,false)
+ open_language.pressed.emit()
+ var picker: OptionButton=scene.ui.find_child("SettingsLanguage",true,false)
+ var apply_language: Button=scene.ui.find_child("ApplyLanguage",true,false)
+ if not check(picker.selected==1,"Language settings show the saved language"):
+  return false
+ picker.select(0)
+ scene.settings_path="user://missing-onboarding-smoke/controls.cfg"
+ apply_language.pressed.emit()
+ if not check(scene.ui_language=="ru","Failed language change retains the current language"):
+  return false
+ scene.settings_path=setup_path
+ apply_language.pressed.emit()
+ scene.ui_language="ru"
+ scene.load_controls()
+ if not check(scene.ui_language=="en" and scene.first_launch_complete and is_equal_approx(scene.master_volume,0.72),"Changing language preserves other saved preferences"):
+  return false
+ config.erase_section_key("accessibility","language")
+ config.erase_section_key("onboarding","complete")
+ if not check(config.save(invalid_path)==OK,"Legacy onboarding config fixture"):
+  return false
+ scene.settings_path=invalid_path
  scene.first_launch_complete=false
  scene.load_controls()
- if not check(scene.first_launch_complete,"First launch completion persists"):
+ if not check(scene.ui_language=="en" and scene.first_launch_complete,"Legacy settings keep the menu launch path"):
   return false
+ DirAccess.remove_absolute(ProjectSettings.globalize_path(invalid_path))
+ scene.first_launch_complete=false
+ scene.show_first_launch()
+ var train: Button=scene.ui.find_child("FirstTraining",true,false)
+ var fresh_language: OptionButton=scene.ui.find_child("FirstLanguage",true,false)
+ fresh_language.select(1)
+ fresh_language.item_selected.emit(1)
+ await capture("56-first-launch-russian")
+ train.pressed.emit()
+ await physics_frame
+ await physics_frame
+ if not check(scene.first_launch_complete and scene.ui_language=="ru" and scene.tutorial_active and scene.tutorial_step==0,"Save and start enters localized tutorial on first launch"):
+  return false
+ DirAccess.remove_absolute(ProjectSettings.globalize_path(invalid_path))
+ scene.settings_path=setup_path
+ scene.load_controls()
+ scene.show_menu()
+ print("Localization: live onboarding, failed writes, language settings and config fallback")
  if not await display_settings_smoke(scene):
+  return false
+ if not await combat_audio_smoke(scene):
   return false
  scene.show_controls()
  var fov: HSlider=scene.ui.find_child("ControlFOV",true,false)
@@ -391,6 +549,470 @@ func settings_smoke(scene: Node) -> bool:
  await process_frame
  print("Settings smoke: onboarding, disk roundtrip, failure rollback, migration, mouse remap, toggle controls, pause preservation")
  return true
+func graphics_settings_smoke(scene: Node) -> bool:
+ var viewport_size:=root.get_visible_rect().size
+ var original_size:=DisplayServer.window_get_size()
+ var main_world: Node3D=scene.world
+ var main_run: RefCounted=scene.run_state
+ var hud: Control=scene.ability_hud
+ var map: Control=scene.floor_map
+ var view: Node3D=scene.weapon_view
+ var old_font: int=scene.heading.get_theme_font_size("font_size")
+ scene.set_paused(true)
+ scene.show_controls()
+ var graphics: Button=scene.ui.find_child("OpenGraphics",true,false)
+ graphics.pressed.emit()
+ var scale: HSlider=scene.ui.find_child("HudScale",true,false)
+ var contrast: CheckButton=scene.ui.find_child("HighContrastHud",true,false)
+ var flashes: CheckButton=scene.ui.find_child("DisableMuzzleFlashes",true,false)
+ var motion: CheckButton=scene.ui.find_child("ReduceRecoilMotion",true,false)
+ var apply: Button=scene.ui.find_child("ApplyGraphics",true,false)
+ var reset: Button=scene.ui.find_child("ResetGraphics",true,false)
+ var feedback: Label=scene.ui.find_child("GraphicsFeedback",true,false)
+ if not check(scale.value==100 and not contrast.button_pressed and not flashes.button_pressed and not motion.button_pressed,"Existing config defaults to standard graphics accessibility"):
+  return false
+ scale.value=150
+ contrast.button_pressed=true
+ flashes.button_pressed=true
+ motion.button_pressed=true
+ var settings_path: String=scene.settings_path
+ var saved_before:=FileAccess.get_file_as_string(settings_path)
+ scene.settings_path="user://missing-graphics-settings-directory/controls.cfg"
+ apply.pressed.emit()
+ scene.settings_path=settings_path
+ if not check(not hud.high_contrast and not map.high_contrast and view.muzzle_flash_enabled and scene.hud_scale_percent==100 and feedback.text.begins_with("Save failed") and FileAccess.get_file_as_string(settings_path)==saved_before,"Failed graphics write preserves current HUD and effects"):
+  return false
+ scene.player.add_recoil(0.04)
+ view.shot(0.04)
+ view.update(0.0,false,false)
+ if not check(view.flash.visible and view.kick>0.0 and scene.player.recoil_offset>0.0,"Standard weapon effects are visible"):
+  return false
+ apply.pressed.emit()
+ if not check(scene.paused and scene.world==main_world and scene.run_state==main_run and hud.high_contrast and map.high_contrast and is_equal_approx(hud.hud_scale,1.5) and scene.heading.get_theme_font_size("font_size")>old_font and not view.flash.visible and view.flash_left==0.0 and view.kick==0.0 and scene.player.recoil_offset==0.0,"Apply updates the paused expedition and clears active effects"):
+  return false
+ scene.hud_scale_percent=100
+ scene.high_contrast_hud=false
+ scene.disable_muzzle_flashes=false
+ scene.reduced_motion=false
+ scene.load_controls()
+ if not check(scene.hud_scale_percent==150 and scene.high_contrast_hud and scene.disable_muzzle_flashes and scene.reduced_motion,"Accessibility settings round trip on disk"):
+  return false
+ scene.set_paused(false)
+ scene.hit_timer=0.15
+ await physics_frame
+ await process_frame
+ if not check(scene.crosshair.text=="×" and scene.crosshair.modulate==Color.WHITE,"Hit confirmation has a high-contrast shape"):
+  return false
+ # Exercise the actual alternate binding without rebuilding the HUD.
+ scene.control_keys["map"]=KEY_Z
+ scene.install_bindings()
+ var new_map_key:=InputEventKey.new()
+ new_map_key.physical_keycode=KEY_Z
+ new_map_key.pressed=true
+ Input.parse_input_event(new_map_key)
+ Input.flush_buffered_events()
+ await physics_frame
+ await process_frame
+ new_map_key.pressed=false
+ Input.parse_input_event(new_map_key)
+ Input.flush_buffered_events()
+ await physics_frame
+ if not check(map.expanded and map.map_key=="Z" and scene.heading.text.contains("Z map"),"Expanded map and navigation help follow the reassigned physical key"):
+  return false
+ for window_size in [Vector2i(960,540),Vector2i(1260,540),original_size]:
+  DisplayServer.window_set_size(window_size)
+  await process_frame
+  await process_frame
+  if not check(DisplayServer.window_get_size()==window_size,"Native viewport resize during the expedition"):
+   return false
+  var visible_size:=root.get_visible_rect().size
+  var map_bounds: Rect2=Rect2(map.position,map.display_size()*map.scale)
+  var heading_bounds: Rect2=scene.hud_heading_panel.get_rect()
+  var prompt_bounds: Rect2=scene.prompt.get_rect()
+  var hud_scale_used: float=hud.layout_scale(visible_size)
+  if not check(Rect2(Vector2.ZERO,visible_size).encloses(map_bounds) and not map_bounds.intersects(heading_bounds) and is_equal_approx(prompt_bounds.get_center().x,visible_size.x*0.5) and hud.MIN_ROW_WIDTH*hud_scale_used<=visible_size.x+0.01,"Accessibility HUD fits compact, wide and original window sizes"):
+   return false
+ if not check(hud.layout_scale(Vector2(960,540))<1.5 and is_equal_approx(hud.layout_scale(viewport_size),minf(1.5,minf(viewport_size.x/hud.MIN_ROW_WIDTH,viewport_size.y/(4.0*(hud.PANEL_HEIGHT+hud.MARGIN))))),"HUD fit limits size to the viewport"):
+  return false
+ await capture("57-accessibility-hud")
+ scene.set_paused(true)
+ scene.show_graphics_settings()
+ reset=scene.ui.find_child("ResetGraphics",true,false)
+ apply=scene.ui.find_child("ApplyGraphics",true,false)
+ reset.pressed.emit()
+ apply.pressed.emit()
+ if not check(not scene.reduced_motion and not hud.high_contrast and not map.high_contrast and view.muzzle_flash_enabled and scene.hud_scale_percent==100,"Restore graphics defaults updates the world"):
+  return false
+ scene.control_keys["map"]=KEY_M
+ scene.install_bindings()
+ map.expanded=false
+ scene.layout_hud()
+ if not check(scene.save_controls(),"Save restored input defaults"):
+  return false
+ scene.set_paused(false)
+ print("Accessibility smoke: transactional settings, hit shape, remapped map, compact and wide native windows")
+ return true
+
+func menu_and_journal_smoke(scene: Node) -> bool:
+ scene.show_menu()
+ var taken: Dictionary=scene.profile.checkpoint.duplicate(true)
+ if not check(scene.ui.find_child("ContinueExpedition",true,false)==null and scene.ui.find_child("EmptyCheckpoint",true,false)!=null,"Empty main menu has a new expedition entry"):
+  return false
+ scene.profile.checkpoint={"broken":true}
+ scene.show_menu()
+ if not check(scene.ui.find_child("CheckpointError",true,false)!=null and scene.ui.find_child("ContinueExpedition",true,false)==null,"Invalid checkpoint has an explicit error and cannot continue"):
+  return false
+ var discard: Button=scene.ui.find_child("DiscardExpedition",true,false)
+ discard.pressed.emit()
+ var escape:=InputEventKey.new()
+ escape.physical_keycode=KEY_ESCAPE
+ escape.pressed=true
+ Input.parse_input_event(escape)
+ Input.flush_buffered_events()
+ await process_frame
+ if not check(scene.profile.checkpoint=={"broken":true} and scene.ui.find_child("DiscardExpedition",true,false)!=null,"Escape cancels checkpoint discard"):
+  return false
+ scene.profile.checkpoint=taken
+ scene.can_save=false
+ scene.store.error="Profile and backup unreadable; writes disabled."
+ scene.show_menu()
+ var disabled_new: Button=scene.ui.find_child("NewExpedition",true,false)
+ if not check(disabled_new.disabled and scene.ui.find_child("ProfileError",true,false)!=null,"Read-only profile gets an actionable error"):
+  return false
+ scene.can_save=true
+ scene.store.error=""
+ scene.ui_language="ru"
+ scene.show_briefing()
+ var class_control: OptionButton=scene.ui.find_child("ClassChoice",true,false)
+ var preview: SubViewportContainer=scene.ui.find_child("ClassPreview",true,false)
+ var details: Label=scene.ui.find_child("ClassDetails",true,false)
+ var start: Button=scene.ui.find_child("StartExpedition",true,false)
+ class_control.select(3)
+ class_control.item_selected.emit(3)
+ if not check(class_control.item_count==6 and preview.visible_class=="phantom" and preview.visible_locked and preview.figure.get_child_count()>=8 and start.disabled and details.text.contains("75 опыта"),"Locked class is previewable with localized requirements"):
+  return false
+ start.pressed.emit()
+ if not check(not scene.in_run and scene.profile.checkpoint==taken,"Locked class cannot start an expedition"):
+  return false
+ class_control.select(1)
+ class_control.item_selected.emit(1)
+ if not check(not start.disabled and preview.visible_class=="engineer" and not preview.visible_locked and details.text.contains("турель"),"Unlocked class has a working preview and abilities"):
+  return false
+ await capture("58-expedition-briefing")
+ scene.ui_language="en"
+ scene.show_history()
+ var rows: VBoxContainer=scene.ui.find_child("JournalEntries",true,false)
+ if not check(rows.get_child(0).text.contains("No completed"),"Empty journal text"):
+  return false
+ scene.show_menu()
+ print("Menu and briefing: empty, corrupt and read-only profiles, Escape cancel, localized class models and locked launch guard")
+ return true
+
+func visit_record_from_journal(scene: Node) -> bool:
+ scene.show_history()
+ var seed: LineEdit=scene.ui.find_child("JournalSeed",true,false)
+ var outcome: OptionButton=scene.ui.find_child("JournalOutcome",true,false)
+ var rows: VBoxContainer=scene.ui.find_child("JournalEntries",true,false)
+ seed.text="999999999999"
+ seed.text_changed.emit(seed.text)
+ if not check(rows.get_child_count()==1 and rows.get_child(0).text.contains("No expeditions match"),"Journal distinguishes empty filter results"):
+  return false
+ outcome.select(2)
+ outcome.item_selected.emit(2)
+ seed.text="42"
+ seed.text_changed.emit(seed.text)
+ var first: Button=scene.ui.find_child("JournalRecord0",true,false)
+ if not check(is_instance_valid(first) and first.text.begins_with("#42"),"Journal filters a real persisted record"):
+  return false
+ first.pressed.emit()
+ var replay: Button=scene.ui.find_child("ReplaySeed",true,false)
+ replay.pressed.emit()
+ var field: LineEdit=scene.ui.find_child("SeedInput",true,false)
+ var risk: OptionButton=scene.ui.find_child("DifficultyChoice",true,false)
+ if not check(field.text=="42" and risk.selected==0 and not scene.in_run and scene.profile.checkpoint.is_empty(),"Replay prefills the saved seed without launching"):
+  return false
+ var back: Button=scene.ui.find_child("ScreenBack",true,false)
+ back.pressed.emit()
+ if not check(scene.ui.find_child("RecordSeed",true,false)!=null,"Returning from replay preserves the selected record"):
+  return false
+ await capture("50-record-detail")
+ back=scene.ui.find_child("ScreenBack",true,false)
+ back.pressed.emit()
+ seed=scene.ui.find_child("JournalSeed",true,false)
+ outcome=scene.ui.find_child("JournalOutcome",true,false)
+ if not check(seed.text=="42" and outcome.selected==2,"Journal remembers filters on return"):
+  return false
+ var original_history: Array[Dictionary]=scene.profile.history.duplicate(true)
+ for index in range(10):
+  var fixture:=original_history[0].duplicate(true)
+  fixture.seed=4200+index
+  scene.profile.history.append(fixture)
+ seed.text=""
+ seed.text_changed.emit(seed.text)
+ var next: Button=scene.ui.find_child("JournalNext",true,false)
+ var earlier: Button=scene.ui.find_child("JournalPrevious",true,false)
+ if not check(not next.disabled and earlier.disabled,"Journal exposes additional pages"):
+  return false
+ next.pressed.emit()
+ if not check(scene.journal_page==1 and not earlier.disabled and scene.ui.find_child("JournalRecord0",true,false)==null,"Journal displays the next page without duplicating records"):
+  return false
+ scene.profile.history.assign(original_history)
+ scene.journal_outcome=0
+ scene.journal_page=0
+ scene.journal_seed=""
+ print("Journal: seed and outcome filters, pagination, replay and return state")
+ return true
+
+func expedition_hud_smoke(scene: Node) -> bool:
+ var viewport:=root.get_visible_rect().size
+ var map: Control=scene.floor_map
+ var objective: Label=scene.objective_label
+ var economy: Label=scene.economy_label
+ if not check(map.position.x<viewport.x*0.1 and is_equal_approx(objective.get_rect().get_center().x,viewport.x*0.5) and economy.position.x>viewport.x*0.7 and objective.size.y>=objective.get_line_height() and economy.size.y>=2*economy.get_line_height(),"HUD separates left map, centered objective and right economy"):
+  return false
+ if not check(objective.text=="Clear combat rooms" and economy.text.contains("100 CR") and map.objectives_in({0:true,1:true})==[1] and map.objectives_in({0:true}).is_empty(),"Map highlights only reachable objectives that are known"):
+  return false
+ var old_hp: int=scene.hp
+ scene.hp=20
+ scene.weapon.jammed=true
+ await physics_frame
+ await process_frame
+ if not check(scene.ability_hud.low_health and scene.ability_hud.health_status.contains("Low HP") and scene.ability_hud.weapon_status.contains("R to clear"),"Low health and jam are readable without color alone"):
+  return false
+ scene.hp=old_hp
+ scene.weapon.jammed=false
+ scene.feedback_left=0.0
+ scene.run_feedback("Damage notice",4)
+ scene.run_feedback("Low-priority hint",1)
+ if not check(scene.feedback_label.text=="Damage notice","Urgent notices win over routine messages"):
+  return false
+ scene.feedback_left=0.0
+ var model: RefCounted=scene.fortune
+ var hidden: bool=model.hidden
+ model.hidden=false
+ scene.show_wheel_odds(model)
+ if not check(scene.wheel_odds_label.visible and scene.wheel_odds_label.text.count("%")==8,"Wheel odds use the side panel"):
+  return false
+ model.hidden=true
+ scene.show_wheel_odds(model)
+ if not check(not scene.wheel_odds_label.visible,"Hidden wheel odds stay hidden"):
+  return false
+ model.hidden=hidden
+ scene.run_state.cards["damage"]=1
+ scene.run_state.curses["weakness"]=1
+ scene.toggle_build()
+ var tabs: TabBar=scene.ui.find_child("DossierTabs",true,false)
+ var rows: VBoxContainer=scene.ui.find_child("DossierRows",true,false)
+ if not check(scene.paused and tabs.tab_count==4 and rows.get_child(0).text.contains("reserve"),"Dossier separates loaded and reserve ammunition"):
+  return false
+ tabs.current_tab=3
+ var text_lines:=PackedStringArray()
+ for label in rows.get_children(): text_lines.append(label.text)
+ var rendered: String=" ".join(text_lines)
+ if not check(rendered.contains("Without Weakness") and rendered.contains("Without Calibration") and scene.run_state.cards.damage==1 and scene.run_state.curses.weakness==1,"Dossier shows both sides of the actual stat without mutating it"):
+  return false
+ scene.toggle_build()
+ scene.run_state.cards.clear()
+ scene.run_state.curses.clear()
+ scene.set_paused(true)
+ var abandon: Button=scene.ui.find_child("AbandonExpedition",true,false)
+ abandon.pressed.emit()
+ var cancel: Button=scene.ui.find_child("CancelPauseAction",true,false)
+ var escape:=InputEventKey.new()
+ escape.physical_keycode=KEY_ESCAPE
+ escape.pressed=true
+ Input.parse_input_event(escape)
+ Input.flush_buffered_events()
+ var release: InputEventKey=escape.duplicate()
+ release.pressed=false
+ Input.parse_input_event(release)
+ Input.flush_buffered_events()
+ if not check(is_instance_valid(cancel) and not cancel.is_visible_in_tree() and scene.paused and scene.in_run,"Escape cancels abandon and keeps the expedition paused"):
+  return false
+ scene.set_paused(false)
+ print("Expedition HUD: regions, known map objectives, low HP and jam, hidden odds, dossier sources and cancel-safe pause")
+ return true
+
+func endless_smoke(scene: Node) -> bool:
+ scene.show_menu()
+ var starting_xp: int=scene.profile.xp
+ var challenges: Dictionary=scene.profile.challenge_progress.duplicate(true)
+ scene.show_briefing()
+ var mode: OptionButton=scene.ui.find_child("ModeChoice",true,false)
+ var seed: LineEdit=scene.ui.find_child("SeedInput",true,false)
+ var start: Button=scene.ui.find_child("StartExpedition",true,false)
+ mode.select(1)
+ mode.item_selected.emit(1)
+ seed.text="20261202"
+ start.pressed.emit()
+ for frame in range(4): await process_frame
+ await physics_frame
+ if not check(scene.run_mode=="endless" and scene.sector==1 and scene.floor_depth()==1 and scene.profile.checkpoint.version==CP.ENDLESS_VERSION and not scene.request_exit(true),"Briefing starts Endless and extraction is gated"):
+  return false
+ var initial_seed: int=scene.layout.seed_value
+ scene.run_state.credits=600
+ scene.run_state.cards["damage"]=1
+ for depth in range(1,4):
+  if not await kill_rooms(scene):
+   return false
+  if not await use_exit(scene):
+   return false
+  if not check(scene.floor_depth()==depth+1 and scene.profile.checkpoint.depth==depth+1 and not scene.results_shown,"Endless advances without campaign settlement"):
+   return false
+ if not check(scene.sector==1 and scene.floor_depth()==4 and scene.layout.seed_value!=initial_seed and scene.remaining==7 and scene.run_state.cards.damage==1 and scene.run_state.credits>600 and scene.profile.xp==starting_xp,"Floor 4 loops biome, grows budget, carries the build and delays XP"):
+  return false
+ var disk: Dictionary=scene.profile.checkpoint.duplicate(true)
+ scene.show_menu()
+ var fresh=load("res://src/progression.gd").new()
+ var loaded: bool=scene.store.load_profile(fresh)
+ var saved: Dictionary=fresh.checkpoint.duplicate(true)
+ # ConfigFile serializes seconds as decimal text.
+ var same_elapsed:=is_equal_approx(float(saved.get("elapsed",-1.0)),float(disk.elapsed))
+ saved.erase("elapsed")
+ disk.erase("elapsed")
+ if not check(loaded and same_elapsed and saved==disk,"Floor 4 checkpoint is readable on disk"):
+  for key in disk:
+   if disk[key]!=saved.get(key): print("Endless checkpoint differs: ",key," (",disk[key],", ",saved.get(key),")")
+  return false
+ scene.profile=fresh
+ scene.resume_checkpoint()
+ if not check(scene.floor_depth()==4 and scene.remaining==7 and scene.layout.seed_value!=initial_seed,"Endless resume rebuilds the exact floor budget"):
+  return false
+ if not await kill_rooms(scene):
+  return false
+ await go(scene,4,Vector3(3,0.1,-1.1))
+ for frame in range(8): await physics_frame
+ if not check(scene.save_safe_checkpoint() and scene.profile.checkpoint.version==CP.ENDLESS_SAFE_VERSION,"Endless safe-room snapshot after all seven enemies"):
+  return false
+ scene.show_menu()
+ scene.resume_checkpoint()
+ if not check(scene.remaining==0 and scene.cleared.size()==3 and scene.floor_depth()==4 and scene.exit_gate.position.y>4.0,"Safe resume preserves grown counts and the open exit"):
+  return false
+ if not await use_exit(scene,true):
+  return false
+ var record: Dictionary=scene.profile.history[0]
+ if not check(record.mode=="endless" and record.depth==4 and record.sectors==4 and record.reason=="extracted" and not record.won and record.xp==80 and scene.profile.xp==starting_xp+80 and scene.profile.challenge_progress==challenges and scene.profile.checkpoint.is_empty(),"Single atomic Endless settlement with separate records and challenge progress"):
+  return false
+ scene.finish_run(false,"extracted")
+ if not check(scene.profile.xp==starting_xp+80,"Repeat settlement pays no XP"):
+  return false
+ scene.show_history()
+ var filter: OptionButton=scene.ui.find_child("JournalMode",true,false)
+ filter.select(2)
+ filter.item_selected.emit(2)
+ var entry: Button=scene.ui.find_child("JournalRecord0",true,false)
+ if not check(is_instance_valid(entry) and scene.journal_mode==2 and entry.text.contains(str(record.seed)),"History mode filter reveals extracted run in the current locale"):
+  return false
+ entry.pressed.emit()
+ var replay: Button=scene.ui.find_child("ReplaySeed",true,false)
+ replay.pressed.emit()
+ mode=scene.ui.find_child("ModeChoice",true,false)
+ if not check(mode.selected==1,"Endless seed replay preserves mode"):
+  return false
+ scene.show_menu()
+ print("Endless smoke: four physical floors, loop budget, carryover, safe and entrance resume, extraction, journal and XP")
+ return true
+
+func scenario_modes_smoke(scene: Node) -> bool:
+ scene.show_menu()
+ var xp: int=scene.profile.xp
+ var challenges: Dictionary=scene.profile.challenge_progress.duplicate(true)
+ var discoveries: Dictionary=scene.profile.discoveries.duplicate(true)
+ scene.show_challenges()
+ var contracts: Button=scene.ui.find_child("OpenContracts",true,false)
+ contracts.pressed.emit()
+ var mode: OptionButton=scene.ui.find_child("ModeChoice",true,false)
+ var preset: OptionButton=scene.ui.find_child("TrialChoice",true,false)
+ var seed: LineEdit=scene.ui.find_child("SeedInput",true,false)
+ var start: Button=scene.ui.find_child("StartExpedition",true,false)
+ if not check(mode.selected==2 and preset.item_count==2 and preset.visible and not seed.visible,"Challenge screen opens fixed trial presets"):
+  return false
+ preset.select(1)
+ preset.item_selected.emit(1)
+ start.pressed.emit()
+ for frame in range(4): await process_frame
+ await physics_frame
+ if not check(scene.run_mode=="trial" and scene.run_seed==314159 and scene.difficulty=="high" and scene.run_rules.trial=="last_reserve" and scene.run_state.credits==50 and scene.weapon.reserve==36,"Trial contract applies its fixed settings and supply rule"):
+  return false
+ var time_before: float=scene.elapsed
+ scene.set_paused(true)
+ for frame in range(4): await physics_frame
+ if not check(scene.elapsed==time_before,"Trial timer pauses with the simulation"):
+  return false
+ scene.set_paused(false)
+ for frame in range(8): await physics_frame
+ scene.elapsed=37.0
+ if not check(scene.save_safe_checkpoint() and scene.profile.checkpoint.version==CP.SCENARIO_SAFE_VERSION,"Trial saves elapsed time in a safe room"):
+  return false
+ scene.show_menu()
+ scene.resume_checkpoint()
+ if not check(scene.run_rules.trial=="last_reserve" and is_equal_approx(scene.elapsed,37.0),"Trial restores deadline and elapsed time"):
+  return false
+ if not await kill_rooms(scene):
+  return false
+ if not await use_exit(scene):
+  return false
+ var trial: Dictionary=scene.profile.history[0]
+ if not check(trial.mode=="trial" and trial.won and trial.sectors==1 and trial.xp==0 and scene.profile.xp==xp and scene.profile.challenge_progress==challenges and scene.profile.discoveries==discoveries,"One-sector trial records a clear time without metaprogression"):
+  return false
+ scene.show_menu()
+ if not check(scene.start_configured("operator","standard",42,false,"trial",{"trial":"rapid_clear"}),"Second trial launches with its own deadline"):
+  return false
+ scene.elapsed=179.999
+ await physics_frame
+ await physics_frame
+ await process_frame
+ var timeout: Dictionary=scene.profile.history[0]
+ if not check(scene.results_shown and timeout.reason=="time_limit" and timeout.time==180.0 and timeout.xp==0 and scene.profile.checkpoint.is_empty(),"Trial times out exactly at the deadline"):
+  return false
+ scene.show_menu()
+ scene.show_briefing()
+ mode=scene.ui.find_child("ModeChoice",true,false)
+ seed=scene.ui.find_child("SeedInput",true,false)
+ start=scene.ui.find_child("StartExpedition",true,false)
+ mode.select(3)
+ mode.item_selected.emit(3)
+ seed.text="20261204"
+ for id in ["armored","marked","scarcity"]:
+  var toggle: CheckButton=scene.ui.find_child("Modifier_"+id,true,false)
+  if not check(toggle.is_visible_in_tree(),"Custom modifier has an actionable control"):
+   return false
+  toggle.button_pressed=true
+ start.pressed.emit()
+ for frame in range(4): await process_frame
+ await physics_frame
+ if not check(scene.run_mode=="custom" and scene.run_seed==20261204 and scene.run_state.credits==50 and scene.weapon.reserve==36 and scene.run_state.curses.get("mirror",0)==1,"Custom launch applies seed, scarcity and curse"):
+  return false
+ await go(scene,1)
+ for node in scene.world.get_children():
+  if node is Enemy and node.archetype=="infected":
+   if not check(node.max_hp==roundi(float(Enemy.TYPES.infected[0])*1.5),"Custom reinforcement changes physical enemy HP"):
+    return false
+   break
+ if not await kill_rooms(scene):
+  return false
+ if not await use_exit(scene):
+  return false
+ var rules: Dictionary=scene.run_rules.duplicate(true)
+ scene.show_menu()
+ scene.resume_checkpoint()
+ if not check(scene.run_mode=="custom" and scene.floor_depth()==2 and scene.run_rules==rules and scene.mode_health_scale()==1.5,"Custom modifiers persist through a transition and disk save"):
+  return false
+ scene.finish_run(false,"abandoned")
+ var custom: Dictionary=scene.profile.history[0]
+ if not check(custom.mode=="custom" and custom.rules==rules and custom.sectors==1 and custom.xp==0 and scene.profile.xp==xp and scene.profile.challenge_progress==challenges and scene.profile.discoveries==discoveries,"Custom records remain isolated from permanent progression"):
+  return false
+ scene.show_record(0)
+ var replay: Button=scene.ui.find_child("ReplaySeed",true,false)
+ replay.pressed.emit()
+ mode=scene.ui.find_child("ModeChoice",true,false)
+ var armored: CheckButton=scene.ui.find_child("Modifier_armored",true,false)
+ if not check(mode.selected==3 and armored.button_pressed,"Custom replay restores its modifier toggles"):
+  return false
+ scene.show_menu()
+ print("Scenario modes: two challenge presets, timer and timeout, checkpoint resume, custom rules and progression isolation")
+ return true
+
 func run_test() -> void:
  var scene = load("res://main.tscn").instantiate()
  scene.settings_path="user://controls_smoke.cfg"
@@ -415,6 +1037,8 @@ func run_test() -> void:
  scene.can_save=true
  if not await settings_smoke(scene):
   return
+ if not await menu_and_journal_smoke(scene):
+  return
  await capture("01-menu")
  scene.profile.checkpoint={}
  scene.build_world(false)
@@ -429,6 +1053,10 @@ func run_test() -> void:
  await physics_frame
  await process_frame
  if not check(scene.remaining==6 and scene.visited.size()==1,"Floor startup"):
+  return
+ if not await graphics_settings_smoke(scene):
+  return
+ if not await expedition_hud_smoke(scene):
   return
  if not corridor_checks(scene,false):
   return
@@ -2028,16 +2656,15 @@ func run_test() -> void:
  scene.show_history()
  await process_frame
  await capture("49-expedition-records")
- scene.show_record(0)
- await process_frame
- await capture("50-record-detail")
+ if not await visit_record_from_journal(scene):
+  return
  if not check(scene.profile.discoveries.get("enemies",{}).size()>0 and scene.profile.discoveries.get("defeated",{}).size()>0,"Archive actual enemies"):
   return
  scene.open_menu_archive()
  await process_frame
  scene.show_archive("enemies")
  await process_frame
- if not check(scene.archive_entries("enemies").size()==10,"Bestiary entries"):
+ if not check(scene.archive_entries("enemies").size()==10 and scene.archive_entries("events").size()==11 and scene.archive_entries("documents").size()==4 and scene.archive_entries("challenges").size()==12,"Bestiary and archive collections"):
   return
  # New optional combat event: input activation and real enemies, no mandatory counters.
  scene.build_world(true,6)
@@ -2354,8 +2981,10 @@ func run_test() -> void:
  seed_control.text="12345"
  risk_control.select(2)
  start_control.pressed.emit()
+ if not check(scene.ui.find_child("LoadingScreen",true,false)!=null and not scene.in_run,"Launch shows a loading screen before generation"):
+  return
+ for frame in range(4): await process_frame
  await physics_frame
- await process_frame
  if not check(scene.in_run and scene.run_seed==12345 and scene.difficulty=="anomaly" and scene.run_state.curses.has("burden") and scene.profile.checkpoint.difficulty=="anomaly","Manual seeded anomalous start"):
   return
  var config_loaded=load("res://src/progression.gd").new()
@@ -2363,7 +2992,25 @@ func run_test() -> void:
   return
  scene.show_menu()
  scene.profile=config_loaded
- scene.resume_checkpoint()
+ scene.show_menu()
+ var resume_control: Button=scene.ui.find_child("ContinueExpedition",true,false)
+ var replace: Button=scene.ui.find_child("ReplaceExpedition",true,false)
+ if not check(is_instance_valid(resume_control) and is_instance_valid(replace),"Valid checkpoint exposes continue and replacement"):
+  return
+ replace.pressed.emit()
+ var confirm_replace: CheckButton=scene.ui.find_child("ConfirmReplacement",true,false)
+ start_control=scene.ui.find_child("StartExpedition",true,false)
+ if not check(start_control.disabled and is_instance_valid(confirm_replace),"Replacement requires explicit authorization"):
+  return
+ confirm_replace.button_pressed=true
+ if not check(not start_control.disabled and scene.profile.checkpoint.seed==12345,"Confirmation enables launch without changing the saved checkpoint"):
+  return
+ scene.show_menu()
+ resume_control=scene.ui.find_child("ContinueExpedition",true,false)
+ resume_control.pressed.emit()
+ if not check(scene.ui.find_child("LoadingScreen",true,false)!=null,"Continue loads from the main menu"):
+  return
+ for frame in range(4): await process_frame
  if not check(scene.difficulty=="anomaly" and scene.run_seed==12345 and scene.run_state.curses.burden==1,"Difficulty and curse preserved"):
   return
  await go(scene,1)
@@ -2742,11 +3389,15 @@ func run_test() -> void:
  var practice_cp: Dictionary=scene.profile.checkpoint.duplicate(true)
  var practice_history: Array=scene.profile.history.duplicate(true)
  var practice_challenges: Dictionary=scene.profile.challenge_progress.duplicate(true)
+ scene.ui_language="ru"
  scene.show_menu()
- scene.open_tutorial()
+ var guided: Button=scene.ui.find_child("GuidedTraining",true,false)
+ guided.pressed.emit()
  await physics_frame
  await physics_frame
  if not check(scene.practice_mode and not scene.in_run and scene.run_state==null and scene.practice_targets.size()==3 and scene.tutorial_active and scene.tutorial_step==0,"Isolated training scene"):
+  return
+ if not check(scene.heading.text.contains("ОБУЧЕНИЕ 0/10") and scene.tutorial_hint().contains("пройдите два метра"),"Russian training HUD and first lesson render"):
   return
  if not check(not scene.tutorial_purchase(0) and not scene.tutorial_purchase(1) and not scene.tutorial_research() and not scene.open_tutorial_airlock(),"Tutorial prevents skipping lessons"):
   return
@@ -2878,8 +3529,18 @@ func run_test() -> void:
  await training_interact(scene,scene.tutorial_pedestals[0],0.8)
  if not check(scene.tutorial_step==7 and scene.tutorial_run.credits==105 and scene.tutorial_run.cards.get("damage",0)==1 and not scene.tutorial_purchase(0),"Tutorial real card transaction and duplicate rejection"):
   return
+ var garage_gate: StaticBody3D=scene.tutorial_garage_gate
+ var blueprint: Node3D=scene.tutorial_pedestals[1]
+ scene.player.position=Vector3(blueprint.position.x,0.10,blueprint.position.z+1.8)
+ scene.player.velocity=Vector3.ZERO
+ scene.player.rotation.y=0.0
+ scene.player.pitch=0.0
+ scene.player.camera.rotation.x=0.0
+ for frame in range(12): await physics_frame
+ if not check(scene.ray(2.5).get("collider")==garage_gate and not scene.tutorial_purchase(1),"Closed garage physically occludes the blueprint"):
+  return
  await training_interact(scene,research_station,0.8)
- if not check(scene.tutorial_step==8 and scene.tutorial_research_done and not scene.tutorial_research(),"Tutorial research through E"):
+ if not check(scene.tutorial_step==8 and scene.tutorial_research_done and garage_gate.position.y>4.0 and not scene.tutorial_research(),"Tutorial research lifts the garage gate through E"):
   return
  await training_interact(scene,scene.tutorial_pedestals[1],0.8)
  if not check(scene.tutorial_step==9 and scene.weapon.id=="compact_smg" and scene.tutorial_run.credits==25 and not scene.tutorial_purchase(1),"Tutorial blueprint replaces active weapon and exposes the airlock lesson"):
@@ -2914,7 +3575,9 @@ func run_test() -> void:
  if not check(scene.tutorial_step==scene.TUTORIAL_TOTAL and scene.player.position.z>doorway.z+1.0,"Walking through the airlock completes guided training"):
   return
  await capture("55-training-airlock")
- print("Guided tutorial: 10 lessons, input interaction, physical airlock and isolated economy")
+ if not check(scene.tutorial_hint().contains("Обучение завершено"),"Russian training completion"):
+  return
+ print("Guided tutorial: 10 lessons, localized HUD, physical garage and airlock, isolated economy")
  # A new attempt that leaves the lane is abandoned; it cannot overwrite best time.
  var best_time: float=scene.course_best
  scene.player.position=Vector3(scene.COURSE_X,0.1,3)
@@ -3065,6 +3728,10 @@ func run_test() -> void:
   if not await use_exit(scene):
    return
  if not check(scene.results_shown and scene.completed_sectors==3 and scene.run_seed==314159 and scene.geometry_version==10 and scene.profile.xp==225 and scene.kills==21 and scene.profile.history.size()==1 and scene.profile.history[0].seed==314159 and scene.profile.history[0].geometry_version==10 and scene.profile.checkpoint.is_empty(),"Second full v10 walkthrough and persisted rewards: seed=%d xp=%d kills=%d history=%s"%[scene.run_seed,scene.profile.xp,scene.kills,str(scene.profile.history)]):
+  return
+ if not await endless_smoke(scene):
+  return
+ if not await scenario_modes_smoke(scene):
   return
  scene.show_menu()
  for suffix in ["",".bak",".tmp"]:

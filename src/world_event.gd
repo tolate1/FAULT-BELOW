@@ -2,8 +2,9 @@ extends RefCounted
 const Catalog=preload("res://src/card_catalog.gd")
 const Effects=preload("res://src/effects.gd")
 const Run=preload("res://src/run_state.gd")
-const IDS=["reactor","power","treasure","anomaly","salvage","hazard","defense","hunt","anomaly_path","time_trial","unknown_cache"]
-const NAMES=["Reactor stabilization","Power routing","Sealed treasury","Anomaly bargain","Salvage exchange","Hazardous salvage","Device defense","Elite hunt","Anomalous route","Timed route","Unknown cache"]
+const EventCatalog=preload("res://src/event_catalog.gd")
+const IDS=EventCatalog.IDS
+const NAMES=EventCatalog.NAMES
 const CHANNELS=["A","B","C"]
 var kind: String
 var selection: int=0

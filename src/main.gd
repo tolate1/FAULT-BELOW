@@ -35,7 +35,15 @@ const ElectricalZone=preload("res://src/electrical_zone.gd")
 var electrical_zones: Array[ElectricalZone]=[]
 const RunConfig=preload("res://src/run_config.gd")
 var difficulty: String="standard"
-var briefing_from_hub: bool=false
+const ClassPreview=preload("res://src/class_preview.gd")
+var screen_back_action: Callable
+var screen_revision: int=0
+var journal_page: int=0
+var journal_difficulty: int=0
+var journal_mode: int=0
+var journal_outcome: int=0
+var journal_seed: String=""
+const JOURNAL_PAGE_SIZE:=8
 var last_world_checkpoint_saved: bool=false
 const Run = preload("res://src/run_state.gd")
 const Shop = preload("res://src/shop.gd")
@@ -89,6 +97,8 @@ var grenade_kind: String="frag"
 var weapon_view: WeaponView
 var paused: bool=false
 var pause_overlay: Control
+var pause_message: Label
+var pause_cancel_action: Callable
 var pause_settings_panel: Control
 var fire_blocked: bool=false
 var dry_timer: float=0.0
@@ -96,6 +106,12 @@ var ability_hud: AbilityHud
 var max_armor: int=25
 var feedback_left: float=0.0
 var feedback_label: Label
+var objective_label: Label
+var economy_label: Label
+var wheel_odds_label: Label
+var hud_status_seen: String=""
+var feedback_priority: int=0
+var hud_status_color:=Color.WHITE
 var ability: Ability=Ability.new()
 var class_index: int=0
 var stats: Dictionary={}
@@ -108,6 +124,9 @@ const SECTORS := 3
 const SECTOR_NAMES = ["Research complex","Maintenance tunnels","Dead forest"]
 var sector: int=0
 var completed_sectors: int=0
+var run_mode: String=RunConfig.EXPEDITION
+var run_rules: Dictionary={}
+var endless_depth: int=1
 var run_seed: int=0
 var results_shown: bool=false
 var layout: Layout
@@ -136,6 +155,18 @@ var can_save: bool = true
 const SETTINGS_PATH="user://controls.cfg"
 var settings_path: String=SETTINGS_PATH
 var first_launch_complete: bool=false
+const OnboardingText=preload("res://src/onboarding_text.gd")
+var ui_language: String="en"
+func local_text(english: String) -> String:
+ return OnboardingText.message(ui_language,english)
+func language_picker(panel: Control, name_value: String) -> OptionButton:
+ var picker:=OptionButton.new()
+ picker.name=name_value
+ picker.add_item("English")
+ picker.add_item("Русский")
+ picker.select(OnboardingText.LANGUAGES.find(ui_language))
+ panel.add_child(picker)
+ return picker
 const DEFAULT_KEYS={"left":KEY_A,"right":KEY_D,"forward":KEY_W,"back":KEY_S,"sprint":KEY_SHIFT,"jump":KEY_SPACE,"crouch":KEY_CTRL,"interact":KEY_E,"reload":KEY_R,"cycle":KEY_T,"ability":KEY_Q,"grenade":KEY_G,"grenade_cycle":KEY_H,"deploy":KEY_J,"map":KEY_M,"build":KEY_TAB,"flashlight":KEY_F,"fire":-MOUSE_BUTTON_LEFT,"aim":-MOUSE_BUTTON_RIGHT}
 const MOUSE_LABELS={-MOUSE_BUTTON_LEFT:"LMB",-MOUSE_BUTTON_RIGHT:"RMB",-MOUSE_BUTTON_MIDDLE:"MMB",-MOUSE_BUTTON_XBUTTON1:"Mouse 4",-MOUSE_BUTTON_XBUTTON2:"Mouse 5"}
 var control_keys: Dictionary=DEFAULT_KEYS.duplicate()
@@ -183,6 +214,7 @@ func install_bindings() -> void:
    var event:=InputEventKey.new()
    event.physical_keycode=code
    InputMap.action_add_event(action,event)
+ apply_hud_settings()
 func refresh_binding_labels() -> void:
  for action in binding_buttons:
   if is_instance_valid(binding_buttons[action]):
@@ -270,6 +302,14 @@ var graphics_shadows: bool=true
 var graphics_fog: bool=true
 var graphics_brightness: float=1.0
 var reduced_motion: bool=false
+var disable_muzzle_flashes: bool=false
+var high_contrast_hud: bool=false
+const HUD_SCALE_MIN:=80
+const HUD_SCALE_MAX:=150
+var hud_scale_percent: int=100
+var hud_heading_panel: VBoxContainer
+const BuildTrace=preload("res://src/build_trace.gd")
+var station_key_pattern:=RegEx.new()
 const FPS_OPTIONS=[0,30,60,120,144,240]
 const WINDOW_SIZE_OPTIONS=[
  Vector2i.ZERO, Vector2i(960,540), Vector2i(1024,768), Vector2i(1280,720),
@@ -277,9 +317,23 @@ const WINDOW_SIZE_OPTIONS=[
  Vector2i(2560,1080), Vector2i(2560,1440), Vector2i(3440,1440), Vector2i(3840,2160),
 ]
 const DISPLAY_PREVIEW_SECONDS:=15
+const CombatAudio=preload("res://src/combat_audio.gd")
+var combat_audio: CombatAudio
+var sfx_volume: float=1.0
+var sound_captions: bool=false
+func report_sound(id: String) -> void:
+ var text: String=CombatAudio.CAPTIONS.get(id,"")
+ combat_audio.trigger(id,local_text(text) if not text.is_empty() else "")
+
 func apply_av_settings() -> void:
  AudioServer.set_bus_volume_db(0,linear_to_db(maxf(master_volume,0.0001)))
  AudioServer.set_bus_mute(0,master_volume<=0.0)
+ var sfx_bus:=AudioServer.get_bus_index(&"SFX")
+ AudioServer.set_bus_volume_db(sfx_bus,linear_to_db(maxf(sfx_volume,0.0001)))
+ AudioServer.set_bus_mute(sfx_bus,sfx_volume<=0.0)
+ combat_audio.captions_enabled=sound_captions
+ if not sound_captions:
+  combat_audio.clear_caption()
  Engine.max_fps=display_fps
  if DisplayServer.get_name()!="headless":
   DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if display_vsync else DisplayServer.VSYNC_DISABLED)
@@ -303,9 +357,11 @@ func apply_window_settings(fullscreen: bool, requested_size: Vector2i, resize: b
  var fitted:=Vector2i(Vector2(target)*scale).max(Vector2i.ONE)
  DisplayServer.window_set_size(fitted)
  DisplayServer.window_set_position(usable.position+(usable.size-fitted)/2)
-func commit_av_settings(volume: float, fullscreen: bool, window_size: Vector2i, vsync: bool, fps: int) -> bool:
- var previous: Array=[master_volume,display_fullscreen,display_window_size,display_vsync,display_fps]
+func commit_av_settings(volume: float, effects_volume: float, captions: bool, fullscreen: bool, window_size: Vector2i, vsync: bool, fps: int) -> bool:
+ var previous: Array=[master_volume,display_fullscreen,display_window_size,display_vsync,display_fps,sfx_volume,sound_captions]
  master_volume=volume
+ sfx_volume=effects_volume
+ sound_captions=captions
  display_fullscreen=fullscreen
  display_window_size=window_size
  display_vsync=vsync
@@ -318,6 +374,8 @@ func commit_av_settings(volume: float, fullscreen: bool, window_size: Vector2i, 
  display_window_size=previous[2]
  display_vsync=previous[3]
  display_fps=previous[4]
+ sfx_volume=previous[5]
+ sound_captions=previous[6]
  return false
 func show_av_settings() -> void:
  var panel:=settings_panel("AUDIO / DISPLAY")
@@ -333,6 +391,20 @@ func show_av_settings() -> void:
  form.add_child(volume)
  volume_label.text="Master volume: %d%%"%int(volume.value)
  volume.value_changed.connect(func(value: float): volume_label.text="Master volume: %d%%"%int(value))
+ var effects_label:=dossier_line(form,local_text("Sound effects: %d%%")%roundi(sfx_volume*100),16)
+ var effects:=HSlider.new()
+ effects.name="SfxVolume"
+ effects.min_value=0
+ effects.max_value=100
+ effects.step=1
+ effects.value=sfx_volume*100
+ form.add_child(effects)
+ effects.value_changed.connect(func(value: float): effects_label.text=local_text("Sound effects: %d%%")%int(value))
+ var captions:=CheckButton.new()
+ captions.name="SoundCaptions"
+ captions.text=local_text("Caption important sound effects")
+ captions.button_pressed=sound_captions
+ form.add_child(captions)
  var fullscreen:=CheckButton.new()
  fullscreen.name="DisplayFullscreen"
  fullscreen.text="Fullscreen"
@@ -382,6 +454,8 @@ func show_av_settings() -> void:
  timer.timeout.connect(func(): finish_display_preview.call(false))
  button(form,"Restore defaults",func():
   volume.value=100
+  effects.value=100
+  captions.button_pressed=false
   fullscreen.button_pressed=false
   resolution.select(0)
   vsync.button_pressed=true
@@ -390,10 +464,12 @@ func show_av_settings() -> void:
   var window_size: Vector2i=WINDOW_SIZE_OPTIONS[resolution.selected]
   var mode_changed:=fullscreen.button_pressed!=display_fullscreen or window_size!=display_window_size
   if not mode_changed:
-   var saved:=commit_av_settings(volume.value/100.0,fullscreen.button_pressed,window_size,vsync.button_pressed,FPS_OPTIONS[fps.selected])
+   var saved:=commit_av_settings(volume.value/100.0,effects.value/100.0,captions.button_pressed,fullscreen.button_pressed,window_size,vsync.button_pressed,FPS_OPTIONS[fps.selected])
    feedback.text="Settings saved." if saved else "Save failed. Previous settings restored."
    return
   var pending_volume:=volume.value/100.0
+  var pending_effects:=effects.value/100.0
+  var pending_captions:=captions.button_pressed
   var pending_fullscreen:=fullscreen.button_pressed
   var pending_vsync:=vsync.button_pressed
   var pending_fps: int=FPS_OPTIONS[fps.selected]
@@ -401,7 +477,7 @@ func show_av_settings() -> void:
   finish_display_preview=func(confirmed: bool):
    timer.stop()
    finish_display_preview=Callable()
-   var saved:=confirmed and commit_av_settings(pending_volume,pending_fullscreen,window_size,pending_vsync,pending_fps)
+   var saved:=confirmed and commit_av_settings(pending_volume,pending_effects,pending_captions,pending_fullscreen,window_size,pending_vsync,pending_fps)
    if not saved:
     restore_window.call()
     fullscreen.button_pressed=display_fullscreen
@@ -431,6 +507,85 @@ func preview_window_settings(fullscreen: bool, window_size: Vector2i) -> Callabl
   if previous_mode==DisplayServer.WINDOW_MODE_WINDOWED:
    DisplayServer.window_set_size(previous_size)
    DisplayServer.window_set_position(previous_position)
+func apply_hud_settings() -> void:
+ if not is_instance_valid(heading):
+  return
+ var requested_scale:=hud_scale_percent/100.0
+ if is_instance_valid(ability_hud):
+  ability_hud.hud_scale=requested_scale
+  ability_hud.high_contrast=high_contrast_hud
+  ability_hud.language=ui_language
+  ability_hud.ability_key=tutorial_key("ability")
+  ability_hud.device_key=tutorial_key("deploy")
+  ability_hud.grenade_key=tutorial_key("grenade")
+ if is_instance_valid(floor_map):
+  floor_map.high_contrast=high_contrast_hud
+  floor_map.map_key=tutorial_key("map")
+  floor_map.language=ui_language
+ for label in [heading,prompt,crosshair,feedback_label,objective_label,economy_label,wheel_odds_label]:
+  if is_instance_valid(label):
+   label.add_theme_constant_override("outline_size",6 if high_contrast_hud or label!=crosshair else 0)
+   label.add_theme_color_override("font_outline_color",Color.BLACK if high_contrast_hud else Color(0.035,0.055,0.06))
+   if high_contrast_hud:
+    label.add_theme_color_override("font_color",Color.WHITE)
+   else:
+    label.remove_theme_color_override("font_color")
+ if is_instance_valid(feedback_label):
+  feedback_label.modulate=Color.WHITE if high_contrast_hud else hud_status_color
+ layout_hud()
+
+func layout_hud() -> void:
+ if not is_instance_valid(crosshair):
+  return
+ var viewport:=get_viewport().get_visible_rect().size
+ var requested_scale:=hud_scale_percent/100.0
+ var text_scale:=minf(requested_scale,minf(viewport.x/650.0,viewport.y/480.0))
+ var available_heading_width:=viewport.x-64.0
+ var inset:=minf(24.0,viewport.x*0.035)
+ if is_instance_valid(floor_map):
+  var map_size:=floor_map.display_size()
+  var map_top:=16.0+76.0*text_scale
+  var map_scale:=minf(requested_scale,minf((viewport.x*0.31-inset)/map_size.x,(viewport.y*0.70-map_top)/map_size.y))
+  map_scale=maxf(0.01,map_scale)
+  floor_map.scale=Vector2.ONE*map_scale
+  floor_map.position=Vector2(inset,map_top)
+  floor_map.queue_redraw()
+  available_heading_width=viewport.x*0.29-inset
+  layout_run_labels(viewport,text_scale,inset)
+  hud_heading_panel.position=Vector2(inset,16)
+ heading.add_theme_font_size_override("font_size",maxi(1,roundi(16*text_scale)))
+ hud_heading_panel.custom_minimum_size.x=maxf(1.0,minf(560.0*text_scale,available_heading_width))
+ hud_heading_panel.size.x=hud_heading_panel.custom_minimum_size.x
+ prompt.add_theme_font_size_override("font_size",maxi(1,roundi(17*text_scale)))
+ prompt.size.x=maxf(1.0,minf(480.0*text_scale,viewport.x-32.0))
+ prompt.position=Vector2((viewport.x-prompt.size.x)*0.5,viewport.y*0.55)
+ crosshair.add_theme_font_size_override("font_size",maxi(1,roundi(24*text_scale)))
+ crosshair.size=Vector2(36,36)*text_scale
+ crosshair.position=(viewport-crosshair.size)*0.5
+ if is_instance_valid(combat_audio.caption_label):
+  var caption:=combat_audio.caption_label
+  caption.add_theme_font_size_override("font_size",maxi(1,roundi(18*text_scale)))
+  caption.size.x=maxf(1.0,minf(420.0*text_scale,viewport.x-32.0))
+  caption.position=Vector2((viewport.x-caption.size.x)*0.5,viewport.y*0.70)
+ if is_instance_valid(feedback_label):
+  feedback_label.add_theme_font_size_override("font_size",maxi(1,roundi(20*text_scale)))
+  feedback_label.size=Vector2(maxf(1.0,minf(320.0*text_scale,viewport.x-32.0)),56.0*text_scale)
+  feedback_label.position=Vector2((viewport.x-feedback_label.size.x)*0.5,maxf(viewport.y*0.25,objective_label.get_rect().end.y+8.0))
+ if is_instance_valid(ability_hud):
+  ability_hud.queue_redraw()
+
+func layout_run_labels(viewport: Vector2,text_scale: float,inset: float) -> void:
+ var center_width:=viewport.x*0.40
+ objective_label.position=Vector2((viewport.x-center_width)*0.5,16)
+ objective_label.size=Vector2(center_width,104.0*text_scale)
+ objective_label.add_theme_font_size_override("font_size",maxi(1,roundi(18*text_scale)))
+ economy_label.size=Vector2(viewport.x*0.25-inset,76.0*text_scale)
+ economy_label.position=Vector2(viewport.x-inset-economy_label.size.x,16)
+ economy_label.add_theme_font_size_override("font_size",maxi(1,roundi(16*text_scale)))
+ wheel_odds_label.size=Vector2(viewport.x*0.25-inset,210.0*text_scale)
+ wheel_odds_label.position=Vector2(viewport.x-inset-wheel_odds_label.size.x,viewport.y*0.30)
+ wheel_odds_label.add_theme_font_size_override("font_size",maxi(1,roundi(15*text_scale)))
+
 func apply_graphics_settings() -> void:
  if not is_instance_valid(world):
   return
@@ -445,57 +600,92 @@ func apply_graphics_settings() -> void:
   if reduced_motion:
    player.recoil_offset=0.0
    player.camera.rotation.x=player.pitch
+ if is_instance_valid(weapon_view):
+  weapon_view.apply_accessibility(reduced_motion,disable_muzzle_flashes)
+ apply_hud_settings()
 func show_graphics_settings() -> void:
- var panel:=settings_panel("GRAPHICS / ACCESSIBILITY")
+ var panel:=settings_panel(local_text("GRAPHICS / ACCESSIBILITY"))
  var shadows:=CheckButton.new()
- shadows.text="Dynamic shadows"
+ shadows.text=local_text("Dynamic shadows")
  shadows.button_pressed=graphics_shadows
  panel.add_child(shadows)
  var fog:=CheckButton.new()
- fog.text="Forest fog"
+ fog.text=local_text("Forest fog")
  fog.button_pressed=graphics_fog
  panel.add_child(fog)
- var bright_label:=dossier_line(panel,"Ambient brightness: %d%%"%int(graphics_brightness*100),16)
+ var bright_label:=dossier_line(panel,local_text("Ambient brightness: %d%%")%int(graphics_brightness*100),16)
  var brightness:=HSlider.new()
  brightness.min_value=65
  brightness.max_value=150
  brightness.step=5
  brightness.value=graphics_brightness*100
  panel.add_child(brightness)
- brightness.value_changed.connect(func(value: float): bright_label.text="Ambient brightness: %d%%"%int(value))
+ brightness.value_changed.connect(func(value: float): bright_label.text=local_text("Ambient brightness: %d%%")%int(value))
  var motion:=CheckButton.new()
- motion.text="Reduce camera and weapon recoil motion"
+ motion.name="ReduceRecoilMotion"
+ motion.text=local_text("Reduce camera and weapon recoil motion")
  motion.button_pressed=reduced_motion
  panel.add_child(motion)
- var feedback:=Label.new()
- panel.add_child(feedback)
- button(panel,"Restore defaults",func():
+ var flashes:=CheckButton.new()
+ flashes.name="DisableMuzzleFlashes"
+ flashes.text=local_text("Disable muzzle flashes")
+ flashes.button_pressed=disable_muzzle_flashes
+ panel.add_child(flashes)
+ var contrast:=CheckButton.new()
+ contrast.name="HighContrastHud"
+ contrast.text=local_text("High-contrast HUD")
+ contrast.button_pressed=high_contrast_hud
+ panel.add_child(contrast)
+ var scale_label:=dossier_line(panel,local_text("HUD size: %d%%")%hud_scale_percent,16)
+ var size_slider:=HSlider.new()
+ size_slider.name="HudScale"
+ size_slider.min_value=HUD_SCALE_MIN
+ size_slider.max_value=HUD_SCALE_MAX
+ size_slider.step=5
+ size_slider.value=hud_scale_percent
+ panel.add_child(size_slider)
+ size_slider.value_changed.connect(func(value: float): scale_label.text=local_text("HUD size: %d%%")%int(value))
+ var feedback:=dossier_line(panel,"",16)
+ feedback.name="GraphicsFeedback"
+ var reset:=button(panel,local_text("Restore defaults"),func():
   shadows.button_pressed=true
   fog.button_pressed=true
   brightness.value=100
-  motion.button_pressed=false)
- button(panel,"Apply and save",func():
-  var previous: Array=[graphics_shadows,graphics_fog,reduced_motion,graphics_brightness]
+  motion.button_pressed=false
+  flashes.button_pressed=false
+  contrast.button_pressed=false
+  size_slider.value=100)
+ reset.name="ResetGraphics"
+ var apply:=button(panel,local_text("Apply and save"),func():
+  var previous: Array=[graphics_shadows,graphics_fog,reduced_motion,graphics_brightness,disable_muzzle_flashes,high_contrast_hud,hud_scale_percent]
   graphics_shadows=shadows.button_pressed
   graphics_fog=fog.button_pressed
   graphics_brightness=brightness.value/100.0
   reduced_motion=motion.button_pressed
+  disable_muzzle_flashes=flashes.button_pressed
+  high_contrast_hud=contrast.button_pressed
+  hud_scale_percent=int(size_slider.value)
   if save_controls():
    apply_graphics_settings()
-   feedback.text="Settings saved."
+   feedback.text=local_text("Settings saved.")
   else:
    graphics_shadows=previous[0]
    graphics_fog=previous[1]
    reduced_motion=previous[2]
    graphics_brightness=previous[3]
-   feedback.text="Save failed; previous settings retained.")
- button(panel,"Back",show_controls)
+   disable_muzzle_flashes=previous[4]
+   high_contrast_hud=previous[5]
+   hud_scale_percent=previous[6]
+   feedback.text=local_text("Save failed. Previous graphics settings retained."))
+ apply.name="ApplyGraphics"
+ button(panel,local_text("Back"),show_controls)
 func load_controls() -> void:
  var cfg:=ConfigFile.new()
  if cfg.load(settings_path)!=OK:
   return
  var first: Variant=cfg.get_value("onboarding","complete",true)
  if first is bool: first_launch_complete=first
+ ui_language=OnboardingText.normalize(cfg.get_value("accessibility","language","en"))
  var fov: Variant=cfg.get_value("controls","fov",75.0)
  var sensitivity: Variant=cfg.get_value("controls","sensitivity",1.0)
  var invert: Variant=cfg.get_value("controls","invert_y",false)
@@ -516,6 +706,10 @@ func load_controls() -> void:
  var volume: Variant=cfg.get_value("audio","master",1.0)
  if (volume is int or volume is float) and is_finite(float(volume)):
   master_volume=clampf(float(volume),0.0,1.0)
+ var effects: Variant=cfg.get_value("audio","sfx",1.0)
+ sfx_volume=clampf(float(effects),0.0,1.0) if (effects is int or effects is float) and is_finite(float(effects)) else 1.0
+ var captions: Variant=cfg.get_value("accessibility","sound_captions",false)
+ sound_captions=captions is bool and captions
  var fullscreen: Variant=cfg.get_value("display","fullscreen",false)
  var window_size: Variant=cfg.get_value("display","window_size",Vector2i.ZERO)
  var vsync: Variant=cfg.get_value("display","vsync",true)
@@ -533,6 +727,12 @@ func load_controls() -> void:
  if shadows is bool: graphics_shadows=shadows
  if fog is bool: graphics_fog=fog
  if motion is bool: reduced_motion=motion
+ var flashes: Variant=cfg.get_value("accessibility","disable_muzzle_flashes",false)
+ var contrast: Variant=cfg.get_value("accessibility","high_contrast_hud",false)
+ var hud_size: Variant=cfg.get_value("accessibility","hud_scale_percent",100)
+ disable_muzzle_flashes=flashes is bool and flashes
+ high_contrast_hud=contrast is bool and contrast
+ hud_scale_percent=clampi(hud_size,HUD_SCALE_MIN,HUD_SCALE_MAX) if hud_size is int else 100
 func save_controls() -> bool:
  var cfg:=ConfigFile.new()
  cfg.set_value("controls","fov",control_fov)
@@ -543,6 +743,8 @@ func save_controls() -> bool:
  cfg.set_value("controls","toggle_sprint",control_toggle_sprint)
  cfg.set_value("controls","keys",control_keys)
  cfg.set_value("audio","master",master_volume)
+ cfg.set_value("audio","sfx",sfx_volume)
+ cfg.set_value("accessibility","sound_captions",sound_captions)
  cfg.set_value("display","fullscreen",display_fullscreen)
  cfg.set_value("display","window_size",display_window_size)
  cfg.set_value("display","vsync",display_vsync)
@@ -550,8 +752,12 @@ func save_controls() -> bool:
  cfg.set_value("display","shadows",graphics_shadows)
  cfg.set_value("display","fog",graphics_fog)
  cfg.set_value("accessibility","reduced_motion",reduced_motion)
+ cfg.set_value("accessibility","disable_muzzle_flashes",disable_muzzle_flashes)
+ cfg.set_value("accessibility","high_contrast_hud",high_contrast_hud)
+ cfg.set_value("accessibility","hud_scale_percent",hud_scale_percent)
  cfg.set_value("display","ambient_brightness",graphics_brightness)
  cfg.set_value("onboarding","complete",first_launch_complete)
+ cfg.set_value("accessibility","language",ui_language)
  var temp:=settings_path+".tmp"
  if cfg.save(temp)!=OK:
   return false
@@ -585,6 +791,7 @@ var tutorial_run: Run
 var tutorial_shop: Shop
 var tutorial_pedestals: Array[Pedestal]=[]
 var tutorial_research_done: bool=false
+var tutorial_garage_gate: StaticBody3D
 var tutorial_airlock: StaticBody3D
 var tutorial_airlock_open: bool=false
 const TUTORIAL_AIRLOCK:=Vector3(6.9,1.3,8.4)
@@ -617,6 +824,10 @@ var starter_pedestal: Pedestal
 var card_gate_labels: Dictionary={}
 var card_gate_tweens: Dictionary={}
 func _ready() -> void:
+ station_key_pattern.compile("(?<![A-Z])([ET])(?=:| again:| or )")
+ get_viewport().size_changed.connect(layout_hud)
+ combat_audio=CombatAudio.new()
+ add_child(combat_audio)
  can_save = store.load_profile(profile)
  load_controls()
  apply_av_settings()
@@ -627,6 +838,12 @@ func _ready() -> void:
  else:
   show_first_launch()
 func clear_scene() -> void:
+ screen_revision+=1
+ screen_back_action=Callable()
+ pause_cancel_action=Callable()
+ pause_message=null
+ combat_audio.stop()
+ combat_audio.caption_label=null
  if finish_display_preview.is_valid():
   finish_display_preview.call(false)
  binding_capture=""
@@ -640,6 +857,7 @@ func clear_scene() -> void:
  tutorial_shop=null
  tutorial_pedestals.clear()
  tutorial_research_done=false
+ tutorial_garage_gate=null
  tutorial_airlock=null
  tutorial_airlock_open=false
  practice_ids.clear()
@@ -669,8 +887,15 @@ func clear_scene() -> void:
  prompt = null
  crosshair = null
  heading = null
+ hud_heading_panel=null
  ability_hud=null
  feedback_label=null
+ objective_label=null
+ economy_label=null
+ wheel_odds_label=null
+ hud_status_seen=""
+ feedback_priority=0
+ feedback_left=0.0
  stations.clear()
  for tween in card_gate_tweens.values():
   if tween.is_valid():
@@ -767,11 +992,14 @@ func menu_scroll_panel(width: float=440.0) -> VBoxContainer:
  scroll.offset_top=20
  scroll.offset_bottom=-20
  scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+ scroll.follow_focus=true
  var centered:=CenterContainer.new()
  centered.size_flags_horizontal=Control.SIZE_EXPAND_FILL
  scroll.add_child(centered)
  var panel:=VBoxContainer.new()
  panel.custom_minimum_size.x=minf(width,get_viewport().get_visible_rect().size.x-52)
+ scroll.resized.connect(func():
+  panel.custom_minimum_size.x=maxf(1.0,minf(width,scroll.size.x-20.0)))
  panel.add_theme_constant_override("separation",8)
  centered.add_child(panel)
  return panel
@@ -781,9 +1009,11 @@ func show_first_launch() -> void:
  ended=false
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
  var panel:=menu_scroll_panel()
- dossier_line(panel,"WELCOME TO FAULT BELOW",28)
- dossier_line(panel,"Solo is offline. Use the guided range to learn the controls without spending resources or changing your expedition.",16)
- var volume_label:=dossier_line(panel,"Master volume: %d%%"%int(master_volume*100),16)
+ var title:=dossier_line(panel,"",28)
+ var introduction:=dossier_line(panel,"",16)
+ var language_label:=dossier_line(panel,"",16)
+ var language:=language_picker(panel,"FirstLanguage")
+ var volume_label:=dossier_line(panel,"",16)
  var volume:=HSlider.new()
  volume.name="FirstVolume"
  volume.min_value=0
@@ -791,8 +1021,7 @@ func show_first_launch() -> void:
  volume.step=1
  volume.value=master_volume*100
  panel.add_child(volume)
- volume.value_changed.connect(func(value: float): volume_label.text="Master volume: %d%%"%int(value))
- var bright_label:=dossier_line(panel,"Ambient brightness: %d%%"%int(graphics_brightness*100),16)
+ var bright_label:=dossier_line(panel,"",16)
  var brightness:=HSlider.new()
  brightness.name="FirstBrightness"
  brightness.min_value=65
@@ -800,25 +1029,61 @@ func show_first_launch() -> void:
  brightness.step=5
  brightness.value=graphics_brightness*100
  panel.add_child(brightness)
- brightness.value_changed.connect(func(value: float): bright_label.text="Ambient brightness: %d%%"%int(value))
- var notice:=dossier_line(panel,"Safe defaults: windowed, VSync on, FOV 75°. More settings are available in the main menu.",15)
+ var notice:=dossier_line(panel,"",15)
  var finish:=func(training: bool):
-  var old: Array=[master_volume,graphics_brightness,first_launch_complete]
+  var old: Array=[master_volume,graphics_brightness,first_launch_complete,ui_language]
   master_volume=volume.value/100.0
   graphics_brightness=brightness.value/100.0
+  ui_language=OnboardingText.LANGUAGES[language.selected]
   first_launch_complete=true
   if not save_controls():
+   notice.text=local_text("Could not save preferences. Retry, or continue without saving.")
    master_volume=old[0]
    graphics_brightness=old[1]
    first_launch_complete=old[2]
-   notice.text="Could not save preferences. Retry, or continue without saving."
+   ui_language=old[3]
    return
   apply_av_settings()
   if training: open_tutorial()
   else: show_menu()
- button(panel,"Save and start guided training",func(): finish.call(true)).name="FirstTraining"
- button(panel,"Save and skip training",func(): finish.call(false)).name="FirstSkip"
- button(panel,"Continue without saving",show_menu)
+ var train:=button(panel,"",func(): finish.call(true))
+ train.name="FirstTraining"
+ var skip:=button(panel,"",func(): finish.call(false))
+ skip.name="FirstSkip"
+ var unsaved:=button(panel,"",show_menu)
+ unsaved.name="FirstContinue"
+ var refresh:=func():
+  var selected: String=OnboardingText.LANGUAGES[language.selected]
+  title.text=OnboardingText.message(selected,"WELCOME TO FAULT BELOW")
+  introduction.text=OnboardingText.message(selected,"Solo is offline. Use the guided range to learn the controls without spending resources or changing your expedition.")
+  language_label.text=OnboardingText.message(selected,"Language / Язык")
+  volume_label.text=OnboardingText.message(selected,"Master volume: %d%%")%int(volume.value)
+  bright_label.text=OnboardingText.message(selected,"Ambient brightness: %d%%")%int(brightness.value)
+  notice.text=OnboardingText.message(selected,"Safe defaults: windowed, VSync on, FOV 75°. More settings are available in the main menu.")
+  train.text=OnboardingText.message(selected,"Save and start guided training")
+  skip.text=OnboardingText.message(selected,"Save and skip training")
+  unsaved.text=OnboardingText.message(selected,"Continue without saving")
+ language.item_selected.connect(func(_index: int): refresh.call())
+ volume.value_changed.connect(func(value: float):
+  volume_label.text=OnboardingText.message(OnboardingText.LANGUAGES[language.selected],"Master volume: %d%%")%int(value))
+ brightness.value_changed.connect(func(value: float):
+  bright_label.text=OnboardingText.message(OnboardingText.LANGUAGES[language.selected],"Ambient brightness: %d%%")%int(value))
+ refresh.call()
+func show_language_settings(saved: bool=false) -> void:
+ var panel:=settings_panel(local_text("Language"))
+ dossier_line(panel,local_text("Language applies to the main menu, first launch and training. Expedition screens and other settings are in English."),16)
+ var picker:=language_picker(panel,"SettingsLanguage")
+ var feedback:=dossier_line(panel,local_text("Settings saved.") if saved else "",16)
+ var apply:=button(panel,local_text("Apply and save"),func():
+  var previous:=ui_language
+  ui_language=OnboardingText.LANGUAGES[picker.selected]
+  if save_controls():
+   show_language_settings(true)
+  else:
+   ui_language=previous
+   feedback.text=local_text("Save failed; previous settings retained."))
+ apply.name="ApplyLanguage"
+ button(panel,local_text("Back"),show_controls)
 func show_menu(message: String="") -> void:
  clear_scene()
  in_run = false
@@ -830,45 +1095,48 @@ func show_menu(message: String="") -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="0.5d / GRAYBOX"
+ version.text="0.6b / GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
- var info := Label.new()
- info.text = "XP: %d | Blueprints: %d" % [profile.xp,profile.unlocked.size()]
+ dossier_line(panel,local_text("XP: %d | Blueprints: %d")%[profile.xp,profile.unlocked.size()],16)
+ dossier_line(panel,local_text("Solo • Offline"),15)
  if not can_save:
-  info.text += "\n" + store.error
- panel.add_child(info)
+  dossier_line(panel,local_text(store.error),16,Color(0.94,0.65,0.43)).name="ProfileError"
  if not message.is_empty():
-  dossier_line(panel,message,16,Color(0.94,0.65,0.43))
- if not profile.checkpoint.is_empty():
-  var saved:=Label.new()
-  saved.text="Checkpoint: sector %d / %d | Seed %d\n%s"%[profile.checkpoint.sector,SECTORS,profile.checkpoint.seed,"Safe-room snapshot; resumes saved room and transactions." if profile.checkpoint.has("world") else "Resumes at sector entrance; later actions are lost."] if Checkpoint.valid(profile.checkpoint) else "Checkpoint invalid — cannot resume."
-  panel.add_child(saved)
-  if Checkpoint.valid(profile.checkpoint) and can_save:
-   button(panel,"Continue expedition",resume_checkpoint)
-  var replace_button:=button(panel,"New expedition...",func(): show_briefing(false,true))
-  replace_button.name="ReplaceExpedition"
-  replace_button.disabled=not can_save
-  var discard:=Button.new()
-  discard.text="Discard checkpoint..."
-  panel.add_child(discard)
-  discard.pressed.connect(func():
-   discard.disabled=true
-   button(panel,"Confirm discard (no XP)",func():
-    if discard_checkpoint():
-     show_menu.call_deferred()
-    else:
-     discard.text="SAVE FAILED"))
- else:
-  button(panel,"Enter hub",func(): build_world(false))
-  button(panel,"New expedition",func(): show_briefing(false))
- button(panel,"Training range",open_practice)
- button(panel,"Guided training",open_tutorial)
- button(panel,"Challenges",show_challenges)
- button(panel,"Expedition records",show_history)
- button(panel,"Field archive",open_menu_archive)
- button(panel,"Settings",show_controls)
- button(panel,"Quit",func(): get_tree().quit())
+  dossier_line(panel,local_text(message),16,Color(0.94,0.65,0.43))
+ var has_checkpoint:=not profile.checkpoint.is_empty()
+ var valid_checkpoint:=has_checkpoint and Checkpoint.valid(profile.checkpoint)
+ if valid_checkpoint:
+  var cp: Dictionary=profile.checkpoint
+  var checkpoint_type:=local_text("Safe-room snapshot; resumes saved room and transactions.") if cp.has("world") else local_text("Resumes at sector entrance; later actions are lost.")
+  var summary:=local_text("Endless checkpoint: floor %d | Seed %d\n%s")%[cp.depth,cp.seed,checkpoint_type] if cp.get("mode")==RunConfig.ENDLESS else local_text("Checkpoint: sector %d / %d | Seed %d\n%s")%[cp.sector,SECTORS,cp.seed,checkpoint_type]
+  if RunConfig.isolated(cp.get("mode",RunConfig.EXPEDITION)):
+   summary=local_text("%s · Sector %d | Seed %d\n%s")%[run_name(cp.mode,cp.rules),cp.sector,cp.seed,checkpoint_type]
+  dossier_line(panel,summary,16).name="CheckpointSummary"
+ elif has_checkpoint:
+  dossier_line(panel,local_text("Checkpoint invalid — cannot resume."),16).name="CheckpointError"
+ elif can_save:
+  dossier_line(panel,local_text("No saved expedition"),16).name="EmptyCheckpoint"
+ if valid_checkpoint and can_save:
+  var resume:=button(panel,local_text("Continue expedition"),func():
+   begin_menu_transition(local_text("Loading saved expedition…"),resume_checkpoint))
+  resume.name="ContinueExpedition"
+  resume.grab_focus()
+ var begin:=button(panel,local_text("New expedition..." if has_checkpoint else "New expedition"),func(): show_briefing(false,has_checkpoint))
+ begin.name="ReplaceExpedition" if has_checkpoint else "NewExpedition"
+ begin.disabled=not can_save
+ if not valid_checkpoint and not begin.disabled: begin.grab_focus()
+ button(panel,local_text("Enter hub"),func(): build_world(false)).name="EnterHub"
+ if has_checkpoint and can_save:
+  var discard:=button(panel,local_text("Discard checkpoint..."),func(): show_discard_confirmation())
+  discard.name="DiscardExpedition"
+ button(panel,local_text("Training range"),open_practice)
+ button(panel,local_text("Guided training"),open_tutorial).name="GuidedTraining"
+ button(panel,local_text("Challenges"),show_challenges)
+ button(panel,local_text("Expedition records"),show_history).name="OpenRecords"
+ button(panel,local_text("Field archive"),open_menu_archive)
+ button(panel,local_text("Settings"),show_controls).name="MainSettings"
+ button(panel,local_text("Quit"),func(): get_tree().quit())
 func show_controls() -> void:
  var panel:=settings_panel("CONTROLS")
  var fov_label:=Label.new()
@@ -950,8 +1218,13 @@ func show_controls() -> void:
  apply_button.name="ApplyControls"
  button(panel,"Key bindings",show_bindings)
  button(panel,"Audio / display",show_av_settings)
- button(panel,"Graphics / accessibility",show_graphics_settings)
- button(panel,"Back",settings_back)
+ button(panel,local_text("Graphics / accessibility"),show_graphics_settings).name="OpenGraphics"
+ if not paused:
+  var language:=button(panel,local_text("Language"),show_language_settings)
+  language.name="OpenLanguage"
+ if not paused:
+  screen_back_action=show_menu
+ button(panel,local_text("Back"),settings_back)
 func close_pause_settings() -> void:
  if finish_display_preview.is_valid():
   finish_display_preview.call(false)
@@ -972,6 +1245,7 @@ func settings_panel(title_text: String) -> VBoxContainer:
   Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
   var menu_panel:=menu_scroll_panel(880.0)
   dossier_line(menu_panel,title_text,28)
+  screen_back_action=show_controls
   return menu_panel
  close_pause_settings()
  pause_overlay.hide()
@@ -1002,80 +1276,196 @@ func records_panel(title_text: String) -> VBoxContainer:
  in_run=false
  ended=false
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
- var panel:=make_ui()
- screen_backdrop(panel)
- var viewport:=get_viewport().get_visible_rect().size
- var width:=minf(880,viewport.x-48)
- panel.position=Vector2((viewport.x-width)*0.5,32)
- panel.custom_minimum_size.x=width
- dossier_line(panel,title_text,28,Color(0.82,0.91,0.90))
+ var panel:=menu_scroll_panel(760.0)
+ dossier_line(panel,local_text(title_text),28,Color(0.82,0.91,0.90))
  return panel
-func show_briefing(from_hub: bool=false,replace_existing: bool=false) -> void:
- briefing_from_hub=from_hub
+
+func add_screen_back(panel: VBoxContainer,title: String,action: Callable) -> void:
+ screen_back_action=action
+ button(panel,local_text(title),action).name="ScreenBack"
+
+func begin_menu_transition(label: String,action: Callable) -> void:
+ var panel:=records_panel(label)
+ panel.name="LoadingScreen"
+ var revision:=screen_revision
+ # Give the loading panel a rendered frame before generating a sector.
+ await get_tree().process_frame
+ await get_tree().process_frame
+ if revision==screen_revision:
+  action.call()
+
+func show_discard_confirmation() -> void:
+ if in_run or not can_save or profile.checkpoint.is_empty():
+  return
+ var panel:=records_panel("Discard checkpoint...")
+ var notice:=dossier_line(panel,local_text("The saved expedition will be deleted. Research and recorded XP are kept."),17)
+ var confirm:=button(panel,local_text("Confirm discard (no XP)"),func():
+  if discard_checkpoint():
+   show_menu()
+  else:
+   notice.text=local_text("SAVE FAILED"))
+ confirm.name="ConfirmDiscard"
+ add_screen_back(panel,"Cancel",show_menu)
+
+func show_briefing(from_hub: bool=false,replace_existing: bool=false,previous: Dictionary={}) -> void:
  var replacing:=replace_existing and not profile.checkpoint.is_empty()
  var panel:=records_panel("EXPEDITION BRIEFING")
- dossier_line(panel,"Choose class, risk level and seed. Permanent research determines available loot.",17)
+ dossier_line(panel,local_text("Solo expedition • Offline"),18)
+ dossier_line(panel,local_text("Research carries over. Credits, cards and weapons start fresh."),16)
+ var mode:=OptionButton.new()
+ mode.name="ModeChoice"
+ for title in RunConfig.MODE_NAMES: mode.add_item(local_text(title))
+ mode.select(maxi(0,RunConfig.MODES.find(previous.get("mode",RunConfig.EXPEDITION))))
+ panel.add_child(mode)
+ var mode_details:=dossier_line(panel,local_text(RunConfig.MODE_DETAILS[mode.selected]),16)
  var class_select:=OptionButton.new()
  class_select.name="ClassChoice"
- var available: Array[String]=[]
+ var chosen_class: String=previous.get("class",profile.selected_class)
+ if not profile.class_available(chosen_class):
+  chosen_class=profile.selected_class
  for id in Classes.IDS:
-  if profile.class_available(id):
-   available.append(id)
-   class_select.add_item(str(Classes.spec(id)[0]))
- class_select.select(maxi(0,available.find(profile.selected_class)))
+  var title:=local_text(str(Classes.spec(id)[0]))
+  class_select.add_item(title if profile.class_available(id) else title+" / "+local_text("Locked"))
+ class_select.select(maxi(0,Classes.IDS.find(chosen_class)))
  panel.add_child(class_select)
+ var player_preview:=ClassPreview.new()
+ player_preview.name="ClassPreview"
+ panel.add_child(player_preview)
  var class_details:=dossier_line(panel,"",16)
- var update_class:=func():
-  var spec: Array=Classes.spec(available[class_select.selected])
-  class_details.text="%d HP / %d armor / %.1f m/s / %.1fs cooldown\n%s\n%s"%[spec[1],spec[2],spec[3],spec[4],spec[6],spec[7]]
- class_select.item_selected.connect(func(_index: int): update_class.call())
- update_class.call()
+ class_details.name="ClassDetails"
  var risk:=OptionButton.new()
  risk.name="DifficultyChoice"
- for title in RunConfig.NAMES: risk.add_item(title)
- risk.select(0)
+ for title in RunConfig.NAMES: risk.add_item(local_text(title))
+ risk.select(maxi(0,RunConfig.IDS.find(previous.get("difficulty","standard"))))
  panel.add_child(risk)
- var details:=dossier_line(panel,RunConfig.DETAILS[0],16)
- risk.item_selected.connect(func(index: int): details.text=RunConfig.DETAILS[index])
+ var details:=dossier_line(panel,local_text(RunConfig.DETAILS[risk.selected]),16)
+ risk.item_selected.connect(func(index: int): details.text=local_text(RunConfig.DETAILS[index]))
  var seed_field:=LineEdit.new()
  seed_field.name="SeedInput"
- seed_field.placeholder_text="Random seed (blank), or 0–4294967295"
+ seed_field.placeholder_text=local_text("Random seed (blank), or 0–4294967295")
  seed_field.max_length=10
+ if previous.has("seed"):
+  seed_field.text=str(previous.seed)
  panel.add_child(seed_field)
- var notice:=dossier_line(panel,("Your saved expedition will be replaced only after a new checkpoint is successfully saved." if replacing else "Existing checkpoint must be discarded from the main menu.") if not profile.checkpoint.is_empty() else (store.error if not can_save else ""),15,Color(0.94,0.65,0.43))
+ var preset:=OptionButton.new()
+ preset.name="TrialChoice"
+ for trial_id in RunConfig.TRIAL_IDS:
+  preset.add_item(local_text(RunConfig.TRIALS[trial_id].title))
+ var old_rules: Dictionary=previous.get("rules",{})
+ preset.select(maxi(0,RunConfig.TRIAL_IDS.find(old_rules.get("trial",""))))
+ panel.add_child(preset)
+ var trial_details:=dossier_line(panel,"",16)
+ var modifiers:=VBoxContainer.new()
+ panel.add_child(modifiers)
+ dossier_line(modifiers,local_text("Optional modifiers"),17)
+ var modifier_checks: Dictionary={}
+ for modifier_id in RunConfig.MODIFIERS:
+  var option:=CheckButton.new()
+  option.name="Modifier_"+modifier_id
+  option.text=local_text(RunConfig.MODIFIERS[modifier_id][0])
+  option.tooltip_text=local_text(RunConfig.MODIFIERS[modifier_id][1])
+  option.button_pressed=modifier_id in old_rules.get("modifiers",[])
+  modifiers.add_child(option)
+  modifier_checks[modifier_id]=option
+ var refresh_mode:=func():
+  var id: String=RunConfig.MODES[mode.selected]
+  mode_details.text=local_text(RunConfig.MODE_DETAILS[mode.selected])
+  var timed:=id==RunConfig.TRIAL
+  preset.visible=timed
+  trial_details.visible=timed
+  risk.visible=not timed
+  details.visible=not timed
+  seed_field.visible=not timed
+  modifiers.visible=id==RunConfig.CUSTOM
+  if timed:
+   var contract: Dictionary=RunConfig.TRIALS[RunConfig.TRIAL_IDS[preset.selected]]
+   trial_details.text=local_text("Seed %d · %s · Deadline %s")%[contract.seed,local_text(RunConfig.name_for(contract.difficulty)),History.duration(contract.deadline)]
+   for modifier_id in contract.modifiers:
+    trial_details.text+="\n"+local_text(RunConfig.MODIFIERS[modifier_id][1])
+ mode.item_selected.connect(func(_index: int): refresh_mode.call())
+ preset.item_selected.connect(func(_index: int): refresh_mode.call())
+ refresh_mode.call()
+ if previous.has("record_index"):
+  dossier_line(panel,local_text("This uses the current generator and research pool."),15)
+ var notice:=dossier_line(panel,local_text(store.error) if not can_save else "",15,Color(0.94,0.65,0.43))
+ notice.name="BriefingNotice"
  var confirmation: CheckButton
  if replacing:
+  dossier_line(panel,local_text("Your saved expedition will be replaced only after a new checkpoint is successfully saved."),16)
   confirmation=CheckButton.new()
   confirmation.name="ConfirmReplacement"
-  confirmation.text="I understand that the previous expedition will be lost."
+  confirmation.text=local_text("Confirm replacement of the saved expedition")
   panel.add_child(confirmation)
-
+ elif not profile.checkpoint.is_empty():
+  notice.text=local_text("Replace the checkpoint from the main menu.")
  var start:=Button.new()
  start.name="StartExpedition"
- start.text="Replace checkpoint and begin" if replacing else "Begin descent"
+ start.text=local_text("Replace checkpoint and begin" if replacing else "Begin descent")
  start.custom_minimum_size.y=44
- start.disabled=not can_save or not profile.checkpoint.is_empty()
  panel.add_child(start)
+ var refresh:=func():
+  var id: String=Classes.IDS[class_select.selected]
+  var spec: Array=Classes.spec(id)
+  var locked:=not profile.class_available(id)
+  player_preview.present(id,locked)
+  class_details.text=local_text("%d HP / %d armor / %.1f m/s / %.1f s cooldown\nActive: %s\nPassive: %s")%[spec[1],spec[2],spec[3],spec[4],local_text(spec[6]),local_text(spec[7])]
+  if locked:
+   var req: Array=Classes.RESEARCH[id]
+   class_details.text+="\n"+local_text("Locked • Research at the hub: %d XP and %d total blueprints")%[req[0],req[1]]
+  start.disabled=locked or not can_save or (not profile.checkpoint.is_empty() and (not replacing or not confirmation.button_pressed))
+ class_select.item_selected.connect(func(_index: int): refresh.call())
  if replacing:
-  confirmation.toggled.connect(func(checked: bool): start.disabled=not checked or not can_save)
- start.pressed.connect(func():
-  var parsed:=RunConfig.parse_seed(seed_field.text)
-  if parsed==-2:
-   notice.text="Invalid seed: enter a decimal number from 0 to 4294967295."
+  confirmation.toggled.connect(func(_checked: bool): refresh.call())
+ refresh.call()
+ var begin:=func():
+  if start.disabled:
    return
-  var id: String=available[class_select.selected]
-  if not start_configured(id,RunConfig.IDS[risk.selected],parsed,replacing and confirmation.button_pressed):
-   notice.text="Cannot start: invalid configuration, existing checkpoint or save failure.")
- button(panel,"Back",func():
-  if briefing_from_hub: build_world(false)
-  else: show_menu())
-func start_configured(id: String,risk: String,seed_value: int,replace_confirmed: bool=false) -> bool:
- if in_run or not can_save or (not profile.checkpoint.is_empty() and not replace_confirmed) or not RunConfig.valid(risk) or not profile.class_available(id) or seed_value< -1 or seed_value>4294967295:
+  var id: String=Classes.IDS[class_select.selected]
+  var difficulty_id: String=RunConfig.IDS[risk.selected]
+  var chosen_mode: String=RunConfig.MODES[mode.selected]
+  var rules: Dictionary={}
+  var parsed: int
+  if chosen_mode==RunConfig.TRIAL:
+   var trial_id: String=RunConfig.TRIAL_IDS[preset.selected]
+   var contract: Dictionary=RunConfig.TRIALS[trial_id]
+   parsed=contract.seed
+   difficulty_id=contract.difficulty
+   rules={"trial":trial_id}
+  else:
+   parsed=RunConfig.parse_seed(seed_field.text)
+   if parsed==-2:
+    notice.text=local_text("Invalid seed: enter a decimal number from 0 to 4294967295.")
+    seed_field.grab_focus()
+    return
+   if chosen_mode==RunConfig.CUSTOM:
+    var selected: Array[String]=[]
+    for modifier_id in modifier_checks:
+     if modifier_checks[modifier_id].button_pressed:
+      selected.append(modifier_id)
+    selected.sort()
+    rules={"modifiers":selected}
+  var replace_confirmed:=replacing and confirmation.button_pressed
+  begin_menu_transition(local_text("Preparing expedition…"),func():
+   if not start_configured(id,difficulty_id,parsed,replace_confirmed,chosen_mode,rules) and is_instance_valid(ui) and ui.find_child("LoadingScreen",true,false)!=null:
+    show_menu("Cannot start the expedition. Check the configuration and saved profile."))
+ start.pressed.connect(begin)
+ seed_field.text_submitted.connect(func(_text: String): begin.call())
+ if not replacing:
+  button(panel,local_text("Guided training"),open_tutorial).name="BriefingTraining"
+ var back:=func():
+  if from_hub: build_world(false)
+  elif previous.has("record_index"): show_record(int(previous.record_index))
+  else: show_menu()
+ add_screen_back(panel,"Back",back)
+ class_select.grab_focus()
+
+func start_configured(id: String,risk: String,seed_value: int,replace_confirmed: bool=false,mode: String=RunConfig.EXPEDITION,rules: Dictionary={}) -> bool:
+ if in_run or not can_save or (not profile.checkpoint.is_empty() and not replace_confirmed) or not RunConfig.valid(risk) or not RunConfig.valid_mode(mode) or not RunConfig.valid_rules(mode,rules,seed_value,risk) or not profile.class_available(id) or seed_value< -1 or seed_value>4294967295:
   return false
  var old_class:=profile.selected_class
  var old_checkpoint:=profile.checkpoint.duplicate(true)
  profile.selected_class=id
- build_world(true,seed_value,false,{},risk)
+ build_world(true,seed_value,false,{},risk,false,mode,rules)
  if not in_run or not last_world_checkpoint_saved:
   profile.selected_class=old_class
   profile.checkpoint=old_checkpoint
@@ -1132,14 +1522,28 @@ func archive_entries(category: String) -> Array[Dictionary]:
     var id: String=Devices.IDS[i]
     var d: Array=Devices.spec(id)
     entries.append({"known":profile.grenade_level>=Devices.UNLOCK_LEVELS[i],"title":d[0],"detail":"%d CR / %.0f s / %s / J deploy"%[d[1],d[2],Devices.description(id)]})
+  "events":
+   for i in range(WorldEvent.IDS.size()):
+    entries.append({"known":known.has(WorldEvent.IDS[i]),"title":WorldEvent.NAMES[i],"detail":WorldEvent.EventCatalog.NOTES[i]})
+  "documents":
+   entries.append({"known":true,"title":"Field protocol: safe checkpoints","detail":"Use the pause menu in a safe room. Exiting from combat restores the previous checkpoint and loses later actions."})
+   entries.append({"known":true,"title":"Field protocol: blueprint replacement","detail":"Buying a weapon blueprint equips it immediately. Permanent research adds blueprints to the future loot pool."})
+   entries.append({"known":profile.discoveries.get("biomes",{}).has(Discoveries.BIOMES[1]),"title":"Maintenance dispatch","detail":"A maintenance key unlocks its vault. Climb down from the terminal before saving."})
+   entries.append({"known":profile.discoveries.get("biomes",{}).has(Discoveries.BIOMES[2]),"title":"Forest dispatch","detail":"The path leaves the facility. Take cover before engaging groups across the open ground."})
+  "challenges":
+   for id in Challenges.DATA:
+    var data: Array=Challenges.DATA[id]
+    var count:=int(profile.challenge_progress.get(id,0))
+    entries.append({"known":not Challenges.SECRET_REWARDS.has(id) or count>=int(data[1]),"title":data[0],"detail":"%d / %d · %d XP"%[count,data[1],data[2]]})
  return entries
 func show_archive(category: String="weapons") -> void:
  var panel:=records_panel("FIELD ARCHIVE")
  var tabs:=HFlowContainer.new()
  panel.add_child(tabs)
- for id in ["weapons","cards","curses","classes","enemies","bosses","biomes","grenades","devices"]:
+ var categories:={"weapons":"Weapons","cards":"Cards","curses":"Curses","classes":"Classes","enemies":"Enemies","bosses":"Bosses","biomes":"Biomes","grenades":"Grenades","devices":"Devices","events":"Anomalies","documents":"Documents","challenges":"Challenges"}
+ for id in categories:
   var tab:=Button.new()
-  tab.text=id.capitalize()
+  tab.text=local_text(categories[id])
   tab.disabled=id==category
   tab.pressed.connect(show_archive.bind(id))
   tabs.add_child(tab)
@@ -1147,76 +1551,159 @@ func show_archive(category: String="weapons") -> void:
  var count:=0
  for entry in entries:
   if entry.known: count+=1
- dossier_line(panel,"%s / %d of %d discovered"%[category.to_upper(),count,entries.size()],18)
- var scroll:=ScrollContainer.new()
- scroll.custom_minimum_size=Vector2(panel.custom_minimum_size.x,minf(420,get_viewport().get_visible_rect().size.y*0.52))
- panel.add_child(scroll)
- var rows:=VBoxContainer.new()
- rows.size_flags_horizontal=Control.SIZE_EXPAND_FILL
- scroll.add_child(rows)
+ dossier_line(panel,local_text("%s / %d of %d discovered")%[local_text(categories.get(category,category)),count,entries.size()],18)
  for entry in entries:
-  dossier_line(rows,str(entry.title) if entry.known else "Unknown entry",18,Color(0.82,0.91,0.90) if entry.known else Color(0.50,0.56,0.56))
-  if entry.known: dossier_line(rows,str(entry.detail),15)
-  rows.add_child(HSeparator.new())
- button(panel,"Back",exit_archive)
+  dossier_line(panel,local_text(str(entry.title) if entry.known else "Unknown entry"),18,Color(0.82,0.91,0.90) if entry.known else Color(0.50,0.56,0.56))
+  if entry.known: dossier_line(panel,local_text(str(entry.detail)),15)
+  panel.add_child(HSeparator.new())
+ add_screen_back(panel,"Back",exit_archive)
+
 func show_history() -> void:
  var panel:=records_panel("EXPEDITION RECORDS")
  var totals:=History.totals(profile.history)
- dossier_line(panel,"LAST %d RUNS  /  %d WINS  /  %d XP EARNED"%[totals.runs,totals.wins,totals.xp],19,Color(0.62,0.81,0.79))
- dossier_line(panel,"Eliminations %d   |   Accuracy %s   |   Time %s"%[totals.kills,History.accuracy(totals.shots,totals.hits),History.duration(totals.time)],17)
+ dossier_line(panel,local_text("LAST %d RUNS  /  %d WINS  /  %d XP EARNED")%[totals.runs,totals.wins,totals.xp],19,Color(0.62,0.81,0.79))
+ dossier_line(panel,local_text("Eliminations %d   |   Accuracy %s   |   Time %s")%[totals.kills,History.accuracy(totals.shots,totals.hits),History.duration(totals.time)],17)
  var favorite_class:=History.favorite(totals.classes)
  var favorite_weapon:=History.favorite(totals.weapons)
- dossier_line(panel,"Damage dealt %d   |   Damage received %d"%[totals.dealt,totals.received],17)
- dossier_line(panel,"Most played: %s   |   Most fired: %s"%[Classes.spec(favorite_class)[0] if not favorite_class.is_empty() else "—",Weapon.DATA[favorite_weapon][0] if not favorite_weapon.is_empty() else "—"],16)
+ dossier_line(panel,local_text("Damage dealt %d   |   Damage received %d")%[totals.dealt,totals.received],17)
+ dossier_line(panel,local_text("Most played: %s   |   Most fired: %s")%[local_text(Classes.spec(favorite_class)[0]) if not favorite_class.is_empty() else "—",Weapon.DATA[favorite_weapon][0] if not favorite_weapon.is_empty() else "—"],16)
+ if totals.endless_best>0:
+  dossier_line(panel,local_text("Deepest endless descent · %d floors cleared")%totals.endless_best,16)
+ for trial_id in RunConfig.TRIAL_IDS:
+  if totals.trial_best.has(trial_id):
+   dossier_line(panel,local_text("%s · Best time %s")%[local_text(RunConfig.TRIALS[trial_id].title),History.duration(totals.trial_best[trial_id])],16)
  if totals.partial>0:
-  dossier_line(panel,"Some legacy checkpoints contain only partial damage/room telemetry.",15,Color(0.92,0.72,0.45))
- var scroll:=ScrollContainer.new()
- scroll.custom_minimum_size=Vector2(panel.custom_minimum_size.x,minf(350,get_viewport().get_visible_rect().size.y*0.45))
- panel.add_child(scroll)
+  dossier_line(panel,local_text("Some legacy checkpoints contain only partial damage/room telemetry."),15,Color(0.92,0.72,0.45))
+ var filters:=HFlowContainer.new()
+ panel.add_child(filters)
+ var outcome:=OptionButton.new()
+ outcome.name="JournalOutcome"
+ for title in ["All outcomes","Evacuated or extracted","Failed or abandoned"]:
+  outcome.add_item(local_text(title))
+ outcome.select(journal_outcome)
+ filters.add_child(outcome)
+ var risk:=OptionButton.new()
+ risk.name="JournalDifficulty"
+ risk.add_item(local_text("All difficulties"))
+ for title in RunConfig.NAMES: risk.add_item(local_text(title))
+ risk.select(journal_difficulty)
+ filters.add_child(risk)
+ var mode:=OptionButton.new()
+ mode.name="JournalMode"
+ mode.add_item(local_text("All modes"))
+ for title in RunConfig.MODE_NAMES: mode.add_item(local_text(title))
+ mode.select(journal_mode)
+ filters.add_child(mode)
+ var query:=LineEdit.new()
+ query.name="JournalSeed"
+ query.placeholder_text=local_text("Find seed")
+ query.max_length=19
+ query.text=journal_seed
+ filters.add_child(query)
  var rows:=VBoxContainer.new()
- rows.size_flags_horizontal=Control.SIZE_EXPAND_FILL
- scroll.add_child(rows)
- if profile.history.is_empty():
-  dossier_line(rows,"No completed expeditions recorded yet.",18)
- for i in range(profile.history.size()):
-  var record: Dictionary=profile.history[i]
-  var b:=Button.new()
-  b.text="%s   |   %s   |   %d/3 sectors   |   %s   |   +%d XP"%[History.reason_name(record.reason),Classes.spec(record["class"])[0],record.sectors,History.duration(record.time),record.xp]
-  b.custom_minimum_size.y=44
-  b.alignment=HORIZONTAL_ALIGNMENT_LEFT
-  b.pressed.connect(show_record.bind(i))
-  rows.add_child(b)
- button(panel,"Back",show_menu)
+ rows.name="JournalEntries"
+ panel.add_child(rows)
+ var pager:=HBoxContainer.new()
+ panel.add_child(pager)
+ var earlier:=Button.new()
+ earlier.name="JournalPrevious"
+ earlier.text=local_text("Previous page")
+ pager.add_child(earlier)
+ var position_label:=dossier_line(pager,"",16)
+ var later:=Button.new()
+ later.name="JournalNext"
+ later.text=local_text("Next page")
+ pager.add_child(later)
+ var refresh:=func():
+  for child in rows.get_children():
+   rows.remove_child(child)
+   child.queue_free()
+  var matching:=History.matching_indices(profile.history,journal_seed,journal_outcome,RunConfig.IDS[journal_difficulty-1] if journal_difficulty>0 else "",RunConfig.MODES[journal_mode-1] if journal_mode>0 else "")
+  var last:=maxi(0,ceili(float(matching.size())/JOURNAL_PAGE_SIZE)-1)
+  journal_page=clampi(journal_page,0,last)
+  earlier.disabled=journal_page==0
+  later.disabled=journal_page==last
+  position_label.text=local_text("Page %d / %d")%[journal_page+1,last+1]
+  if matching.is_empty():
+   dossier_line(rows,local_text("No completed expeditions recorded yet." if profile.history.is_empty() else "No expeditions match the filters."),17)
+  for offset in range(journal_page*JOURNAL_PAGE_SIZE,mini(matching.size(),(journal_page+1)*JOURNAL_PAGE_SIZE)):
+   var index: int=matching[offset]
+   var record: Dictionary=profile.history[index]
+   var outcome_text:=local_text(History.reason_name(record.reason))
+   var role:=local_text(Classes.spec(record["class"])[0])
+   var duration:=History.duration(record.time)
+   var summary:=local_text("#%d · Endless · %s · %d cleared · %s")%[record.seed,outcome_text,record.sectors,duration] if record.get("mode")==RunConfig.ENDLESS else local_text("#%d · %s · %s · %d/3 sectors · %s")%[record.seed,outcome_text,role,record.sectors,duration]
+   if RunConfig.isolated(record.get("mode",RunConfig.EXPEDITION)):
+    summary=local_text("#%d · %s · %s · %s")%[record.seed,run_name(record.mode,record.rules),outcome_text,duration]
+   var open:=button(rows,summary,show_record.bind(index))
+   open.name="JournalRecord%d"%index
+   open.alignment=HORIZONTAL_ALIGNMENT_LEFT
+   open.clip_text=true
+   open.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+ earlier.pressed.connect(func():
+  journal_page-=1
+  refresh.call())
+ later.pressed.connect(func():
+  journal_page+=1
+  refresh.call())
+ outcome.item_selected.connect(func(index: int):
+  journal_outcome=index
+  journal_page=0
+  refresh.call())
+ risk.item_selected.connect(func(index: int):
+  journal_difficulty=index
+  journal_page=0
+  refresh.call())
+ mode.item_selected.connect(func(index: int):
+  journal_mode=index
+  journal_page=0
+  refresh.call())
+ query.text_changed.connect(func(value: String):
+  journal_seed=value
+  journal_page=0
+  refresh.call())
+ refresh.call()
+ add_screen_back(panel,"Back",show_menu)
+
 func show_record(index: int) -> void:
  if index<0 or index>=profile.history.size():
+  show_history()
   return
  var r: Dictionary=profile.history[index]
- var panel:=records_panel(History.reason_name(r.reason).to_upper())
- dossier_line(panel,"SEED %d  /  GENERATOR %d  /  +%d XP"%[r.seed,r.generator,r.xp],16,Color(0.62,0.81,0.79))
- dossier_line(panel,"%s  |  %s  |  Sector %d/3  |  %s"%[Classes.spec(r["class"])[0],Weapon.DATA[r.weapon][0],r.sector,History.duration(r.time)],19)
- dossier_line(panel,"Difficulty: "+RunConfig.name_for(r.get("difficulty","standard")),16)
- dossier_line(panel,"%d sectors completed  /  %d eliminations  /  %s accuracy (%d/%d)"%[r.sectors,r.kills,History.accuracy(r.shots,r.hits),r.hits,r.shots],17)
- dossier_line(panel,"Dealt %d  /  Received %d  /  Rooms visited %d  /  Rooms cleared %d  /  Bosses %d"%[r.metrics.totals.dealt,r.metrics.totals.received,r.metrics.totals.visited,r.metrics.totals.cleared,r.metrics.totals.bosses],16)
+ var panel:=records_panel(History.reason_name(r.reason))
+ dossier_line(panel,local_text("SEED %d  /  GENERATOR %d  /  +%d XP")%[r.seed,r.generator,r.xp],16,Color(0.62,0.81,0.79)).name="RecordSeed"
+ var class_title:=local_text(Classes.spec(r["class"])[0])
+ var endless: bool=r.get("mode")==RunConfig.ENDLESS
+ if endless:
+  dossier_line(panel,local_text("Endless descent · Floor %d · %s")%[r.depth,History.duration(r.time)],19)
+  dossier_line(panel,"%s · %s"%[class_title,Weapon.DATA[r.weapon][0]],16)
+ else:
+  dossier_line(panel,local_text("%s  |  %s  |  Sector %d/%d  |  %s")%[class_title,Weapon.DATA[r.weapon][0],r.sector,RunConfig.max_depth(r.get("mode",RunConfig.EXPEDITION)),History.duration(r.time)],19)
+ if RunConfig.isolated(r.get("mode",RunConfig.EXPEDITION)):
+  dossier_line(panel,run_name(r.mode,r.rules),18)
+  if r.mode==RunConfig.CUSTOM:
+   for id in r.rules.modifiers:
+    dossier_line(panel,local_text(RunConfig.MODIFIERS[id][0]),15)
+ dossier_line(panel,local_text("Difficulty: %s")%local_text(RunConfig.name_for(r.get("difficulty","standard"))),16)
+ dossier_line(panel,local_text("%d floors cleared  /  %d eliminations  /  %s accuracy (%d/%d)" if endless else "%d sectors completed  /  %d eliminations  /  %s accuracy (%d/%d)")%[r.sectors,r.kills,History.accuracy(r.shots,r.hits),r.hits,r.shots],17)
+ dossier_line(panel,local_text("Dealt %d  /  Received %d  /  Rooms visited %d  /  Rooms cleared %d  /  Bosses %d")%[r.metrics.totals.dealt,r.metrics.totals.received,r.metrics.totals.visited,r.metrics.totals.cleared,r.metrics.totals.bosses],16)
  if not r.metrics.complete:
-  dossier_line(panel,"Partial telemetry: restored from a legacy checkpoint.",15,Color(0.92,0.72,0.45))
+  dossier_line(panel,local_text("Partial telemetry: restored from a legacy checkpoint."),15,Color(0.92,0.72,0.45))
+ if RunConfig.parse_seed(str(r.seed))>=0 and can_save:
+  var params:={"seed":r.seed,"class":r["class"],"difficulty":r.get("difficulty","standard"),"mode":r.get("mode",RunConfig.EXPEDITION),"rules":r.get("rules",{}).duplicate(true),"record_index":index}
+  button(panel,local_text("Set up another run with this seed"),func(): show_briefing(false,not profile.checkpoint.is_empty(),params)).name="ReplaySeed"
  panel.add_child(HSeparator.new())
- dossier_line(panel,"FINAL BUILD",19,Color(0.62,0.81,0.79))
- var scroll:=ScrollContainer.new()
- scroll.custom_minimum_size=Vector2(panel.custom_minimum_size.x,minf(280,get_viewport().get_visible_rect().size.y*0.38))
- panel.add_child(scroll)
- var rows:=VBoxContainer.new()
- rows.size_flags_horizontal=Control.SIZE_EXPAND_FILL
- scroll.add_child(rows)
+ dossier_line(panel,local_text("FINAL BUILD"),19,Color(0.62,0.81,0.79))
  for id in r.cards:
-  dossier_line(rows,"%s ×%d — %s"%[Catalog.DATA[id][0],r.cards[id],Catalog.DATA[id][1]],16)
+  dossier_line(panel,"%s ×%d — %s"%[Catalog.DATA[id][0],r.cards[id],Catalog.DATA[id][1]],16)
  for id in r.curses:
-  dossier_line(rows,"%s ×%d — %s"%[Effects.CURSES[id][0],r.curses[id],Effects.CURSES[id][1]],16,Color(0.95,0.56,0.48))
+  dossier_line(panel,"%s ×%d — %s"%[Effects.CURSES[id][0],r.curses[id],Effects.CURSES[id][1]],16,Color(0.95,0.56,0.48))
  if r.cards.is_empty() and r.curses.is_empty():
-  dossier_line(rows,"No modifiers collected.",16)
- rows.add_child(HSeparator.new())
- dossier_line(rows,"NEW DISCOVERIES",18,Color(0.62,0.81,0.79))
+  dossier_line(panel,local_text("No modifiers collected."),16)
+ panel.add_child(HSeparator.new())
+ dossier_line(panel,local_text("NEW DISCOVERIES"),18,Color(0.62,0.81,0.79))
  var additions: Dictionary=r.get("discoveries",{})
- if additions.is_empty(): dossier_line(rows,"No new discoveries recorded.",15)
+ if additions.is_empty(): dossier_line(panel,local_text("No new discoveries recorded."),15)
  for kind in additions:
   for id in additions[kind]:
    var title: String=str(id).replace("_"," ").capitalize()
@@ -1224,8 +1711,10 @@ func show_record(index: int) -> void:
    elif kind=="cards": title=Catalog.DATA[id][0]
    elif kind=="curses": title=Effects.CURSES[id][0]
    elif kind in ["bosses","bosses_defeated"]: title=BossRules.NAMES[Discoveries.BOSSES.find(id)]
-   dossier_line(rows,str(kind).replace("_"," ").capitalize()+" / "+title,15)
- button(panel,"Back to records",show_history)
+   elif kind=="events": title=WorldEvent.NAMES[WorldEvent.IDS.find(id)]
+   dossier_line(panel,local_text(str(kind).replace("_"," ").capitalize())+" / "+local_text(title),15)
+ add_screen_back(panel,"Back to records",show_history)
+
 func claim_challenge(id: String) -> bool:
  if in_run or not can_save:
   return false
@@ -1239,46 +1728,33 @@ func claim_challenge(id: String) -> bool:
   return false
  return true
 func show_challenges() -> void:
- clear_scene()
- in_run=false
- ended=false
- Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
- var panel:=make_ui()
- screen_backdrop(panel)
- var title:=Label.new()
- title.text="FIELD CHALLENGES  /  XP %d"%profile.xp
- title.add_theme_font_size_override("font_size",26)
- panel.add_child(title)
- var scroll:=ScrollContainer.new()
- scroll.custom_minimum_size=Vector2(650,420)
- panel.add_child(scroll)
- var rows:=VBoxContainer.new()
- scroll.add_child(rows)
+ var rows:=records_panel("FIELD CHALLENGES")
+ dossier_line(rows,local_text("Available XP: %d")%profile.xp,16)
+ var play_contracts:=button(rows,local_text("Play challenge contracts"),func(): show_briefing(false,not profile.checkpoint.is_empty(),{"mode":RunConfig.TRIAL}))
+ play_contracts.name="OpenContracts"
+ play_contracts.disabled=not can_save
  for id in Challenges.DATA:
   var data: Array=Challenges.DATA[id]
   var count:=int(profile.challenge_progress.get(id,0))
   if Challenges.SECRET_REWARDS.has(id) and count<int(data[1]):
    continue
-  var row:=HBoxContainer.new()
+  var row:=VBoxContainer.new()
   rows.add_child(row)
-  var label:=Label.new()
-  label.custom_minimum_size.x=420
-  label.text="%s   %d/%d"%[data[0],count,data[1]]
+  var label:=dossier_line(row,"%s   %d/%d"%[local_text(data[0]),count,data[1]],16)
   if Challenges.SECRET_REWARDS.has(id):
    label.text+="\nSecret discovery: "+str(Classes.spec(Challenges.SECRET_REWARDS[id])[0])
-  row.add_child(label)
   var claim:=Button.new()
-  claim.text="CLAIM %d XP"%data[2] if not id in profile.challenge_claims else "CLAIMED"
+  claim.text=local_text("CLAIM %d XP")%data[2] if not id in profile.challenge_claims else local_text("CLAIMED")
   if Challenges.SECRET_REWARDS.has(id) and not id in profile.challenge_claims:
-   claim.text+=" + CLASS"
+   claim.text+=local_text(" + CLASS")
   claim.disabled=not can_save or id in profile.challenge_claims or count<int(data[1])
   row.add_child(claim)
   claim.pressed.connect(func():
    if claim_challenge(id):
     show_challenges.call_deferred()
    else:
-    claim.text="SAVE FAILED")
- button(panel,"Back",show_menu)
+    claim.text=local_text("SAVE FAILED"))
+ add_screen_back(rows,"Back",show_menu)
 func box_at(pos: Vector3,size: Vector3,color: Color) -> StaticBody3D:
  var body := StaticBody3D.new()
  world.add_child(body)
@@ -1322,7 +1798,7 @@ func resume_checkpoint() -> void:
   return
  build_world(true,-1,false,profile.checkpoint.duplicate(true))
 func save_sector_checkpoint() -> bool:
- if not in_run or ended or not can_save or visited.size()!=1 or remaining!=6 or current_room!=0:
+ if not in_run or ended or not can_save or visited.size()!=1 or remaining!=initial_threat_count() or current_room!=0:
   return false
  var old:=profile.checkpoint
  profile.checkpoint=Checkpoint.capture(self)
@@ -1359,7 +1835,7 @@ func save_safe_checkpoint() -> bool:
   status=reason
   return false
  var snapshot:=Checkpoint.capture(self)
- snapshot.version=Checkpoint.SAFE_VERSION
+ snapshot.version=Checkpoint.safe_version(run_mode)
  snapshot["world"]=SectorSnapshot.capture(self)
  if not Checkpoint.valid(snapshot):
   status="Snapshot validation failed"
@@ -1375,14 +1851,14 @@ func save_safe_checkpoint() -> bool:
 func save_and_exit() -> void:
  if save_safe_checkpoint():
   show_menu.call_deferred()
- else:
-  if is_instance_valid(pause_overlay):
-   var message:=Label.new()
-   message.text=status
-   pause_overlay.get_child(0).add_child(message)
+ elif is_instance_valid(pause_message):
+  pause_message.text=local_text(status)
 func restore_sector_checkpoint(d: Dictionary) -> void:
  run_state=Checkpoint.decode_run(d)
  sector=d.sector
+ run_mode=d.get("mode",RunConfig.EXPEDITION)
+ run_rules=d.get("rules",{}).duplicate(true)
+ endless_depth=int(d.get("depth",1))
  completed_sectors=d.completed
  run_seed=d.seed
  elapsed=d.elapsed
@@ -1411,15 +1887,31 @@ func restore_sector_checkpoint(d: Dictionary) -> void:
  weapon.clear_left=d.clear_left
  weapon.equip_left=d.equip_left
  weapon.jammed=d.jammed
-func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, restored: Dictionary={},requested_difficulty: String="standard",training: bool=false) -> void:
+func run_name(mode: String,rules: Dictionary) -> String:
+ return local_text(RunConfig.TRIALS[rules.trial].title) if mode==RunConfig.TRIAL else local_text(RunConfig.mode_name(mode))
+
+func mode_health_scale() -> float:
+ var scale:=RunConfig.health_scale(run_mode,floor_depth())
+ return scale*1.5 if RunConfig.has_modifier(run_mode,run_rules,"armored") else scale
+
+func floor_depth() -> int:
+ return endless_depth if run_mode==RunConfig.ENDLESS else sector
+
+func initial_threat_count() -> int:
+ var counts:=RunConfig.threat_counts(run_mode,floor_depth())
+ return counts[1]+counts[2]+counts[3]
+
+func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, restored: Dictionary={},requested_difficulty: String="standard",training: bool=false,requested_mode: String=RunConfig.EXPEDITION,requested_rules: Dictionary={}) -> void:
  if training and (run or continuing or not restored.is_empty()):
   return
  last_world_checkpoint_saved=false
  var resuming:=run and not restored.is_empty()
- if not RunConfig.valid(requested_difficulty) or (resuming and (continuing or not Checkpoint.valid(restored))):
+ if not RunConfig.valid(requested_difficulty) or not RunConfig.valid_mode(requested_mode) or (resuming and (continuing or not Checkpoint.valid(restored))):
   return
- var keep := run and continuing and in_run and ended and run_state!=null and sector<SECTORS and completed_sectors==sector
+ var keep := run and continuing and in_run and ended and run_state!=null and floor_depth()<RunConfig.max_depth(run_mode) and completed_sectors==floor_depth()
  if continuing and not keep:
+  return
+ if run and not resuming and not keep and not RunConfig.valid_rules(requested_mode,requested_rules,requested_seed,requested_difficulty):
   return
  var previous_run: Run=run_state if keep else null
  var event_count: int=int(restored.get("event_count",0)) if resuming else (layout.event_count if keep else 2)
@@ -1427,7 +1919,11 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
  var encounter_version: int=int(restored.get("boss_version",1)) if resuming else (boss_version if keep else 2)
  var chosen_geometry: int=int(restored.get("geometry_version",1)) if resuming else (geometry_version if keep else CURRENT_GEOMETRY_VERSION)
  var chosen_difficulty: String=restored.get("difficulty","standard") if resuming else (difficulty if keep else requested_difficulty)
+ var chosen_mode: String=restored.get("mode",RunConfig.EXPEDITION) if resuming else (run_mode if keep else requested_mode)
+ var chosen_rules: Dictionary=restored.get("rules",{}) if resuming else (run_rules if keep else requested_rules)
  clear_scene()
+ run_mode=chosen_mode if run else RunConfig.EXPEDITION
+ run_rules=chosen_rules.duplicate(true) if run else {}
  difficulty=chosen_difficulty
  geometry_version=chosen_geometry
  event_catalog=catalog_version
@@ -1440,12 +1936,18 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
  remaining=0
  hit_timer=0.0
  if keep:
-  sector+=1
+  if run_mode==RunConfig.ENDLESS:
+   endless_depth+=1
+   sector=RunConfig.biome(endless_depth)
+   previous_run.sold.clear()
+  else:
+   sector+=1
   run_state=previous_run
   ability.leave_sector()
   shield=0
  else:
-  sector=1 if run else 0
+  sector=int(restored.sector) if resuming else (1 if run else 0)
+  endless_depth=int(restored.get("depth",1)) if resuming else 1
   completed_sectors=0
   run_seed=(randi() if requested_seed<0 else requested_seed) if run else 0
   elapsed=0.0
@@ -1505,10 +2007,14 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
    run_state.portable_unlocked=profile.grenade_level>=3
    run_state.portable_tier=Devices.tier_for(profile.grenade_level)
    run_state.credits=profile.starting_credits()
+   if RunConfig.has_modifier(run_mode,run_rules,"scarcity"):
+    run_state.credits=profile.starting_credits() >> 1
+    weapon.reserve=weapon.reserve >> 1
    run_state.events.publish("weapon_equipped",{"weapon":"p9"})
    if difficulty=="anomaly": Effects.add_curse(run_state,RunConfig.starting_curse(run_seed))
+   if RunConfig.has_modifier(run_mode,run_rules,"marked"): Effects.add_curse(run_state,"mirror")
   rule_cache_enabled=bool(restored.get("rule_cache_enabled",false)) if resuming else Catalog.count(run_state.cards,"hoarder")>0
-  var seed_value := run_seed+(sector-1)*100003
+  var seed_value:=RunConfig.floor_seed(run_seed,floor_depth())
   shot_rng.seed=seed_value
   card_events=CardEvents.new(seed_value+719)
   var world_save: Dictionary=restored.get("world",{}) if resuming else {}
@@ -1516,7 +2022,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   if not resuming:
    run_state.events.publish("sector_generated",{"sector":sector,"seed":seed_value,"rooms":layout.rooms.size()})
   build_floor()
-  shop=Shop.new(run_state,seed_value,sector)
+  shop=Shop.new(run_state,seed_value,floor_depth())
   var shop_center := layout.center(5)
   for i in range(shop.offers.size()):
    var pedestal := Pedestal.new()
@@ -1559,7 +2065,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
    extra_cache.position=layout.center(8)+Vector3(0,0,-3)
    extra_cache.set_meta("stage",-24)
    stations.append(extra_cache)
-  if sector==1 and run_state.location_level>=6 and not run_state.starter_claimed:
+  if floor_depth()==1 and run_state.location_level>=6 and not run_state.starter_claimed:
    var candidates: Array[String]=[]
    for id in run_state.allowed:
     if id!="p9" and Weapon.DATA.has(id):
@@ -1596,23 +2102,23 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   add_service("ammo",shop_center+Vector3(-4.5,0.7,-1.2))
   add_service("armor",shop_center+Vector3(4.5,0.7,-1.2))
   add_service("grenades",shop_center+Vector3(4.5,0.7,1.2))
-  station(layout.center(4)+Vector3(3,0.7,-3.0),"Next sector" if sector<SECTORS else "Evacuation",-2)
+  var exit_name: String=local_text("Descent / Extraction") if run_mode==RunConfig.ENDLESS else ("Next sector" if floor_depth()<RunConfig.max_depth(run_mode) else "Evacuation")
+  station(layout.center(4)+Vector3(3,0.7,-3.0),exit_name,-2)
   cleanse_index=0
-  room_enemies={1:2,2:3,3:1}
-  remaining=6
+  room_enemies=RunConfig.threat_counts(run_mode,floor_depth())
+  remaining=initial_threat_count()
   visited[0]=true
   current_room=0
   if not world_save.is_empty():
    SectorSnapshot.restore(self,world_save)
   apply_effects()
-  status="Sector %d / %d: %s" % [sector,SECTORS,SECTOR_NAMES[sector-1]]
   if resuming:
-   status+=" | CHECKPOINT RESTORED"
+   status="Checkpoint restored"
   elif save_sector_checkpoint():
    last_world_checkpoint_saved=true
-   status+=" | CHECKPOINT SAVED"
+   status="Checkpoint saved"
   else:
-   status+=" | CHECKPOINT SAVE FAILED"
+   status="Checkpoint save failed"
  elif practice_mode:
   build_practice_room()
  else:
@@ -1650,9 +2156,23 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   station(Vector3(0,0.7,-3.6),"Field archive",107)
   station(Vector3(0,0.7,5.5),"Training range",108)
   class_index=Classes.IDS.find(profile.selected_class)
- var panel := make_ui()
- heading = Label.new()
- panel.add_child(heading)
+ hud_heading_panel=make_ui()
+ hud_heading_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ heading=Label.new()
+ heading.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ heading.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ hud_heading_panel.add_child(heading)
+ if run or practice_mode:
+  var caption:=Label.new()
+  caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+  caption.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+  caption.mouse_filter=Control.MOUSE_FILTER_IGNORE
+  caption.add_theme_color_override("font_color",Color.WHITE)
+  caption.add_theme_color_override("font_outline_color",Color.BLACK)
+  caption.add_theme_constant_override("outline_size",7)
+  caption.hide()
+  ui.add_child(caption)
+  combat_audio.caption_label=caption
  prompt = Label.new()
  prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  prompt.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -1669,7 +2189,6 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
  crosshair.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
  crosshair.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
  ui.add_child(crosshair)
- crosshair.position = get_viewport().get_visible_rect().size/2.0-crosshair.size/2.0
  if run:
   weapon_view=WeaponView.new()
   player.camera.add_child(weapon_view)
@@ -1678,11 +2197,11 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   weapon_view.position=Vector3(0.23,-0.21,-0.38)
   ability_hud=AbilityHud.new()
   ui.add_child(ability_hud)
-  feedback_label=Label.new()
-  feedback_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-  feedback_label.add_theme_font_size_override("font_size",20)
-  feedback_label.modulate=Color(0.65,0.88,0.9)
-  ui.add_child(feedback_label)
+  feedback_label=create_hud_label("RunFeedback",HORIZONTAL_ALIGNMENT_CENTER,2)
+  objective_label=create_hud_label("RunObjective",HORIZONTAL_ALIGNMENT_CENTER,4)
+  economy_label=create_hud_label("RunEconomy",HORIZONTAL_ALIGNMENT_RIGHT,3)
+  wheel_odds_label=create_hud_label("WheelOdds",HORIZONTAL_ALIGNMENT_RIGHT,10)
+  wheel_odds_label.hide()
   floor_map=FloorMap.new()
   floor_map.layout=layout
   floor_map.visited=visited
@@ -1694,14 +2213,53 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   floor_map.player_position=player.position
   floor_map.player_yaw=player.rotation.y
   ui.add_child(floor_map)
-  floor_map.position=Vector2(get_viewport().get_visible_rect().size.x-190,16)
+  floor_map.visible=Effects.count(run_state,"oblivion")==0
  if practice_mode:
   weapon_view=WeaponView.new()
   player.camera.add_child(weapon_view)
   weapon_view.equip(weapon.id)
   weapon_view.scale=Vector3.ONE*0.8
   weapon_view.position=Vector3(0.23,-0.21,-0.38)
+ apply_graphics_settings()
  Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+func create_hud_label(node_name: String,alignment: HorizontalAlignment,max_lines: int) -> Label:
+ var label:=Label.new()
+ label.name=node_name
+ label.horizontal_alignment=alignment
+ label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ label.max_lines_visible=max_lines
+ label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+ label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ ui.add_child(label)
+ return label
+
+func run_feedback(message: String,priority: int=1,color: Color=Color(0.65,0.88,0.9)) -> void:
+ if message.strip_edges().is_empty() or not is_instance_valid(feedback_label) or not in_run or ended:
+  return
+ if feedback_left>0.0 and priority<feedback_priority:
+  return
+ feedback_priority=priority
+ feedback_left=1.8
+ hud_status_color=color
+ feedback_label.text=message.strip_edges().get_slice("\n",0)
+ feedback_label.modulate=Color.WHITE if high_contrast_hud else color
+ feedback_label.show()
+
+func show_wheel_odds(model: Fortune) -> void:
+ if not is_instance_valid(wheel_odds_label):
+  return
+ if model.hidden:
+  wheel_odds_label.hide()
+  return
+ model.refresh()
+ var total:=model.total_weight()
+ if total<=0: return
+ var lines:=PackedStringArray([local_text("Wheel odds")])
+ for i in range(Fortune.NAMES.size()):
+  lines.append("%s   %.1f%%"%[local_text(Fortune.NAMES[i]),model.weights[i]/total*100.0])
+ wheel_odds_label.text="\n".join(lines)
+ wheel_odds_label.show()
+
 func open_tutorial() -> void:
  if in_run: return
  open_practice()
@@ -1709,24 +2267,24 @@ func open_tutorial() -> void:
  tutorial_step=0
  tutorial_origin=player.position
  tutorial_reloads=0
- status="Guided training — no resources or progression consumed"
+ status=local_text("Guided training — no resources or progression consumed")
  build_tutorial_shop()
  build_tutorial_airlock()
 func tutorial_key(action: String) -> String:
  return binding_label(int(control_keys.get(action,DEFAULT_KEYS.get(action,KEY_NONE))))
 func tutorial_hint() -> String:
  match tutorial_step:
-  0: return "%s / %s / %s / %s — move two metres"%[tutorial_key("forward"),tutorial_key("left"),tutorial_key("back"),tutorial_key("right")]
-  1: return tutorial_key("aim")+" aim / "+tutorial_key("fire")+" fire — hit a training target"
-  2: return tutorial_key("reload")+" — reload after hitting a target"
-  3: return tutorial_key("flashlight")+" — turn on the flashlight"
-  4: return "East lane: cross START, jump, crouch, climb the ramp and reach FINISH"
-  5: return "Return to the refill station at spawn and press "+tutorial_key("interact")
-  6: return "Buy Calibration at the gold training pedestal (+15% damage)"
-  7: return "Use the mock research terminal to unlock a training blueprint"
-  8: return "Buy the blue blueprint; it replaces your active weapon"
-  9: return ("Walk through the training airlock" if tutorial_airlock_open else "Open the training airlock with "+tutorial_key("interact"))
- return "Training complete. Use the exit station or Esc to return."
+  0: return local_text("%s / %s / %s / %s — move two metres")%[tutorial_key("forward"),tutorial_key("left"),tutorial_key("back"),tutorial_key("right")]
+  1: return local_text("%s aim / %s fire — hit a training target")%[tutorial_key("aim"),tutorial_key("fire")]
+  2: return local_text("%s — reload after hitting a target")%tutorial_key("reload")
+  3: return local_text("%s — turn on the flashlight")%tutorial_key("flashlight")
+  4: return local_text("East lane: cross START, jump, crouch, climb the ramp and reach FINISH")
+  5: return local_text("Return to the refill station at spawn and press %s")%tutorial_key("interact")
+  6: return local_text("Buy Calibration at the gold training pedestal (+15% damage)")
+  7: return local_text("Use the mock research terminal to open the blueprint garage")
+  8: return local_text("Buy the blue blueprint in the open garage; it replaces your active weapon")
+  9: return local_text("Walk through the training airlock") if tutorial_airlock_open else local_text("Open the training airlock with %s")%tutorial_key("interact")
+ return local_text("Training complete. Use the exit station or Esc to return.")
 func update_tutorial() -> void:
  if not tutorial_active or tutorial_step>=TUTORIAL_TOTAL:
   return
@@ -1742,21 +2300,22 @@ func update_tutorial() -> void:
    done=tutorial_airlock_open and player.is_on_floor() and absf(offset.x)<1.2 and offset.z>1.0 and offset.z<3.4
  if done:
   tutorial_step+=1
-  status="Guided training complete — no XP awarded" if tutorial_step==TUTORIAL_TOTAL else "Training step %d/%d complete"%[tutorial_step,TUTORIAL_TOTAL]
+  status=local_text("Guided training complete — no XP awarded") if tutorial_step==TUTORIAL_TOTAL else local_text("Training step %d/%d complete")%[tutorial_step,TUTORIAL_TOTAL]
 func build_tutorial_airlock() -> void:
  var steel:=Color(0.34,0.42,0.43)
  for side in [-1,1]:
   box_at(TUTORIAL_AIRLOCK+Vector3(1.55*side,0.2,1.8),Vector3(0.3,3.0,3.6),steel)
  box_at(TUTORIAL_AIRLOCK+Vector3(0,1.45,0),Vector3(2.8,0.3,0.4),steel)
  tutorial_airlock=box_at(TUTORIAL_AIRLOCK,Vector3(2.8,2.6,0.26),Color(0.26,0.44,0.47))
- course_sign(TUTORIAL_AIRLOCK+Vector3(0,1.95,0),"TRAINING AIRLOCK")
- station(Vector3(TUTORIAL_AIRLOCK.x,0.7,11.3),"Training exit",109)
+ course_sign(TUTORIAL_AIRLOCK+Vector3(0,1.95,0),local_text("TRAINING AIRLOCK"))
+ station(Vector3(TUTORIAL_AIRLOCK.x,0.7,11.3),local_text("Training exit"),109)
 func open_tutorial_airlock() -> bool:
  if not tutorial_active or tutorial_step!=9 or tutorial_airlock_open or not is_instance_valid(tutorial_airlock):
   return false
  tutorial_airlock_open=true
  tutorial_airlock.position.y=4.2
- status="Airlock open — proceed through the doorway"
+ report_sound("gate")
+ status=local_text("Airlock open — proceed through the doorway")
  return true
 func build_tutorial_shop() -> void:
  # Deliberately isolated: never use the permanent profile or active expedition state.
@@ -1773,24 +2332,38 @@ func build_tutorial_shop() -> void:
   world.add_child(pedestal)
   pedestal.position=Vector3(-3.2 if i==0 else 3.2,0,6.0)
   tutorial_pedestals.append(pedestal)
- station(Vector3(0,0.7,9.5),"Training research / no permanent XP",112)
+ # Three walls and a lifting door enclose the blueprint pedestal.
+ var steel:=Color(0.34,0.42,0.43)
+ for side in [-1,1]:
+  box_at(Vector3(3.2+1.4*side,1.3,5.8),Vector3(0.2,2.6,2.6),steel)
+ box_at(Vector3(3.2,1.3,4.5),Vector3(2.8,2.6,0.2),steel)
+ tutorial_garage_gate=box_at(Vector3(3.2,1.3,7.1),Vector3(2.6,2.6,0.2),steel.darkened(0.15))
+ course_sign(Vector3(3.2,2.9,7.1),local_text("TRAINING GARAGE"))
+ station(Vector3(0,0.7,9.5),local_text("Training research / no permanent XP"),112)
  update_tutorial_shop()
 func update_tutorial_shop() -> void:
  if tutorial_shop==null:
   return
  for i in range(tutorial_pedestals.size()):
   var offer: Dictionary=tutorial_shop.offers[i]
-  var text:=tutorial_shop.describe(i)
-  if i==1 and not tutorial_research_done:
-   text="LOCKED BLUEPRINT / Training research required"
-  tutorial_pedestals[i].present(text,"empty" if offer.sold or (i==1 and not tutorial_research_done) else offer.kind)
+  tutorial_pedestals[i].present(tutorial_offer_text(i),"empty" if offer.sold or (i==1 and not tutorial_research_done) else offer.kind)
+func tutorial_offer_text(index: int) -> String:
+ var offer: Dictionary=tutorial_shop.offers[index]
+ if offer.sold:
+  return local_text("SOLD")
+ if index==1 and not tutorial_research_done:
+  return local_text("LOCKED BLUEPRINT / Training research required")
+ var title: String=local_text("Calibration / +15%% damage / %d CR") if index==0 else local_text("Compact SMG blueprint / %d CR")
+ return title%int(offer.price)
 func tutorial_research() -> bool:
  if not tutorial_active or tutorial_step!=7 or tutorial_research_done:
   return false
  tutorial_run.allowed.append("compact_smg")
  tutorial_research_done=true
+ tutorial_garage_gate.position.y=4.2
+ report_sound("gate")
  tutorial_step=8
- status="Training blueprint unlocked — no permanent XP used"
+ status=local_text("Training blueprint unlocked — no permanent XP used")
  update_tutorial_shop()
  return true
 func tutorial_purchase(index: int) -> bool:
@@ -1802,13 +2375,13 @@ func tutorial_purchase(index: int) -> bool:
   return false
  if index==0:
   tutorial_step=7
-  status="Calibration purchased — training weapon damage increased"
+  status=local_text("Calibration purchased — training weapon damage increased")
  else:
   if tutorial_run.weapon not in practice_ids:
    practice_ids.append(tutorial_run.weapon)
   practice_reset(tutorial_run.weapon)
   tutorial_step=9
-  status="Blueprint equipped — proceed to the training airlock"
+  status=local_text("Blueprint equipped — proceed to the training airlock")
  update_tutorial_shop()
  return true
 func open_practice() -> void:
@@ -1830,19 +2403,19 @@ func build_practice_room() -> void:
  for p in [Vector3(0,0,-6),Vector3(-3,0,-12),Vector3(3,0,-18)]:
   var dummy:=Enemy.new()
   dummy.hp=1000000
-  dummy.objective_name="TRAINING TARGET"
+  dummy.objective_name=local_text("TRAINING TARGET")
   world.add_child(dummy)
   dummy.position=p
   dummy.set_physics_process(false)
-  dummy.label.text="TRAINING TARGET / %.0f m"%player.position.distance_to(p)
+  dummy.label.text=local_text("TRAINING TARGET / %.0f m")%player.position.distance_to(p)
   dummy.damaged.connect(practice_hit.bind(dummy))
   practice_targets.append(dummy)
- station(Vector3(-3,0.7,2),"T / E: Weapon selection",110)
- station(Vector3(3,0.7,2),"Reset ammunition / metrics",111)
- station(Vector3(0,0.7,7),"Return to main menu",109)
+ station(Vector3(-3,0.7,2),local_text("%s / %s: Weapon selection")%[tutorial_key("cycle"),tutorial_key("interact")],110)
+ station(Vector3(3,0.7,2),local_text("Reset ammunition / metrics"),111)
+ station(Vector3(0,0.7,7),local_text("Return to main menu"),109)
  build_practice_course()
  build_vertical_training()
- status="Practice only: no XP, discoveries or run progress"
+ status=local_text("Practice only: no XP, discoveries or run progress")
 
 func stair_flight(start: Vector3,count: int,rise: float,tread: float,width: float,color: Color,z_direction: float=-1.0) -> Array[StaticBody3D]:
  var steps: Array[StaticBody3D]=[]
@@ -1891,21 +2464,21 @@ func build_practice_course() -> void:
  var safety:=Color(0.65,0.43,0.18)
  # Separate movement lane from the shooting lanes; enter from the south.
  box_at(Vector3(4.95,1.35,-10.5),Vector3(0.25,2.7,23),metal)
- course_marker(3.0,"MOVEMENT / START")
+ course_marker(3.0,local_text("MOVEMENT / START"))
  box_at(Vector3(COURSE_X,0.18,-1),Vector3(2.8,0.36,0.6),safety)
- course_sign(Vector3(COURSE_X,2.4,-1),"SPACE / JUMP")
+ course_sign(Vector3(COURSE_X,2.4,-1),local_text("%s / JUMP")%tutorial_key("jump"))
  for side in [-1,1]:
   box_at(Vector3(COURSE_X+side*1.35,0.675,-5),Vector3(0.24,1.35,3.0),metal)
  box_at(Vector3(COURSE_X,1.48,-5),Vector3(2.9,0.26,3.0),metal)
- course_sign(Vector3(COURSE_X,2.4,-4),"CTRL / CROUCH")
+ course_sign(Vector3(COURSE_X,2.4,-4),local_text("%s / CROUCH")%tutorial_key("crouch"))
  var ascent:=box_at(Vector3(COURSE_X,0.50,-11.5),Vector3(2.8,0.22,sqrt(17.44)),metal)
  ascent.rotation.x=atan2(1.2,4.0)
  box_at(Vector3(COURSE_X,0.6,-15),Vector3(2.8,1.2,3.0),metal)
- course_sign(Vector3(COURSE_X,3.2,-14.5),"RAMP / HIGH PLATFORM")
+ course_sign(Vector3(COURSE_X,3.2,-14.5),local_text("RAMP / HIGH PLATFORM"))
  var descent:=box_at(Vector3(COURSE_X,0.50,-18),Vector3(2.8,0.22,sqrt(10.44)),metal)
  descent.rotation.x=-atan2(1.2,3.0)
- course_marker(-21,"FINISH")
- course_sign(Vector3(COURSE_X,2.4,-22),"Return to start to retry")
+ course_marker(-21,local_text("FINISH"))
+ course_sign(Vector3(COURSE_X,2.4,-22),local_text("Return to start to retry"))
 
 func update_practice_course(delta: float) -> void:
  var p: Vector3=player.global_position
@@ -1934,14 +2507,15 @@ func update_practice_course(delta: float) -> void:
    if p.z<=-20.6 and p.y<0.2 and player.is_on_floor():
     course_step=5
     if course_best<=0.0 or course_time<course_best: course_best=course_time
-    status="Movement course complete — %.2fs"%course_time
+    status=local_text("Movement course complete — %.2fs")%course_time
 
 func practice_hit(event: Dictionary,dummy: Enemy) -> void:
  if not practice_mode or not is_instance_valid(dummy): return
  practice_damage+=int(event.get("amount",0))
  dummy.hp=dummy.max_hp
- dummy.label.text="TRAINING TARGET / HIT %d"%int(event.get("amount",0))
+ dummy.label.text=local_text("TRAINING TARGET / HIT %d")%int(event.get("amount",0))
  hit_timer=0.15
+ report_sound("hit")
 
 func practice_reset(next_weapon: String) -> bool:
  if not practice_mode or next_weapon not in practice_ids or has_live_pulse():
@@ -1954,7 +2528,7 @@ func practice_reset(next_weapon: String) -> bool:
  practice_damage=0
  practice_elapsed=0.0
  fire_blocked=true
- status="Ready — training metrics reset"
+ status=local_text("Ready — training metrics reset")
  return true
 
 func practice_fire() -> bool:
@@ -1983,6 +2557,7 @@ func practice_fire() -> bool:
  if hit_shot: shots_hit+=1
  player.add_recoil(0.0 if reduced_motion else (0.018 if bool(spec[6]) else 0.035))
  weapon_view.shot(0.0 if reduced_motion else (0.025 if bool(spec[6]) else 0.045))
+ report_sound("fire")
  return true
 
 func tick_practice(delta: float) -> void:
@@ -1992,63 +2567,65 @@ func tick_practice(delta: float) -> void:
  if fire_blocked and not Input.is_action_pressed("fire"): fire_blocked=false
  if Input.is_action_just_pressed("reload"):
   var before_reload: float=weapon.reload_left
-  weapon.reload()
+  if weapon.reload():
+   report_sound("reload")
   if tutorial_active and tutorial_step==2 and before_reload<=0 and weapon.reload_left>0:
    tutorial_reloads+=1
  var spec: Array=weapon.spec()
  var wants_fire:=Input.is_action_pressed("fire") if bool(spec[6]) else Input.is_action_just_pressed("fire")
  if wants_fire and not fire_blocked: practice_fire()
  weapon_view.update(delta,player.aiming,weapon.reload_left>0 or weapon.equip_left>0)
- heading.text="TRAINING / NO PROGRESSION\n%s | %d / %d %s | %s\nShots %d | Hits %d | Damage %d | Avg DPS %.1f\n%s fire / %s aim / %s reload / %s stations\n%s"%[spec[0],weapon.magazine,weapon.reserve,weapon.ammo_type(),weapon.state_name(),shots_fired,shots_hit,practice_damage,practice_damage/maxf(0.1,practice_elapsed),tutorial_key("fire"),tutorial_key("aim"),tutorial_key("reload"),tutorial_key("interact"),status]
- heading.text+="\nMovement: %s | %.2fs | Best %s"%[COURSE_NAMES[course_step],course_time,("%.2fs"%course_best if course_best>0 else "—")]
+ heading.text=local_text("TRAINING / NO PROGRESSION\n%s | %d / %d %s | %s\nShots %d | Hits %d | Damage %d | Avg DPS %.1f\n%s fire / %s aim / %s reload / %s stations\n%s")%[spec[0],weapon.magazine,weapon.reserve,weapon.ammo_type(),weapon.state_name(),shots_fired,shots_hit,practice_damage,practice_damage/maxf(0.1,practice_elapsed),tutorial_key("fire"),tutorial_key("aim"),tutorial_key("reload"),tutorial_key("interact"),status]
+ heading.text+=local_text("\nMovement: %s | %.2fs | Best %s")%[local_text(COURSE_NAMES[course_step]),course_time,("%.2fs"%course_best if course_best>0 else "—")]
  update_tutorial()
  if tutorial_active:
-  heading.text+="\nGUIDED TRAINING %d/%d — %s"%[tutorial_step,TUTORIAL_TOTAL,tutorial_hint()]
-  if tutorial_run!=null: heading.text+="\nTraining credits: %d / Cards: %d"%[tutorial_run.credits,tutorial_run.cards.size()]
+  heading.text+=local_text("\nGUIDED TRAINING %d/%d — %s")%[tutorial_step,TUTORIAL_TOTAL,tutorial_hint()]
+  if tutorial_run!=null: heading.text+=local_text("\nTraining credits: %d / Cards: %d")%[tutorial_run.credits,tutorial_run.cards.size()]
  prompt.text=""
- prompt.position=Vector2(get_viewport().get_visible_rect().size.x*0.5-240,get_viewport().get_visible_rect().size.y*0.55)
- prompt.size.x=480
  if is_instance_valid(player.ladder):
-  prompt.text="%s / %s climb | %s / %s detach"%[tutorial_key("forward"),tutorial_key("back"),tutorial_key("interact"),tutorial_key("jump")]
+  prompt.text=local_text("%s / %s climb | %s / %s detach")%[tutorial_key("forward"),tutorial_key("back"),tutorial_key("interact"),tutorial_key("jump")]
   return
  if player.nearby_ladder()!=null:
-  prompt.text=tutorial_key("interact")+": Mount ladder"
+  prompt.text=tutorial_key("interact")+": "+local_text("Mount ladder")
   return
  var hit:=ray(2.5)
  if hit.is_empty(): return
+ if tutorial_active and hit.collider==tutorial_garage_gate:
+  prompt.text=local_text("LOCKED BLUEPRINT / Training research required")
+  return
  if tutorial_active and hit.collider==tutorial_airlock:
-  prompt.text=tutorial_key("interact")+": Open training airlock" if tutorial_step==9 else "Training airlock locked until the blueprint lesson is complete"
+  prompt.text=tutorial_key("interact")+": "+local_text("Open training airlock") if tutorial_step==9 else local_text("Training airlock locked until the blueprint lesson is complete")
   if Input.is_action_just_pressed("interact"):
    open_tutorial_airlock()
   return
  if tutorial_active and hit.collider is Pedestal and hit.collider in tutorial_pedestals:
   var index:=tutorial_pedestals.find(hit.collider)
-  prompt.text=tutorial_key("interact")+": "+("LOCKED BLUEPRINT / Training research required" if index==1 and not tutorial_research_done else tutorial_shop.describe(index))
+  prompt.text=tutorial_key("interact")+": "+tutorial_offer_text(index)
   if Input.is_action_just_pressed("interact") and not tutorial_purchase(index):
-   status="Follow the current training step / offer unavailable"
+   status=local_text("Follow the current training step / offer unavailable")
   return
  if not hit.collider in stations: return
  var stage: int=hit.collider.get_meta("stage")
  match stage:
   112:
-   prompt.text=tutorial_key("interact")+": Unlock training blueprint"
+   prompt.text=tutorial_key("interact")+": "+local_text("Unlock training blueprint")
    if Input.is_action_just_pressed("interact") and not tutorial_research():
-    status="Training research locked or already completed"
+    status=local_text("Training research locked or already completed")
   109:
-   prompt.text=tutorial_key("interact")+": Return to main menu"
+   prompt.text=tutorial_key("interact")+": "+local_text("Return to main menu")
    if Input.is_action_just_pressed("interact"): show_menu.call_deferred()
   110:
    var next: String=practice_ids[posmod(practice_ids.find(weapon.id)+1,practice_ids.size())]
-   prompt.text="E / T: Next researched blueprint — "+str(Weapon.DATA[next][0])
+   prompt.text=local_text("%s / %s: Next researched blueprint — %s")%[tutorial_key("interact"),tutorial_key("cycle"),Weapon.DATA[next][0]]
    if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("cycle"):
-    if not practice_reset(next): status="Wait for projectile to settle"
+    if not practice_reset(next): status=local_text("Wait for projectile to settle")
   111:
-   prompt.text="E: Refill ammunition and clear metrics"
+   prompt.text=tutorial_key("interact")+": "+local_text("Refill ammunition and clear metrics")
    if Input.is_action_just_pressed("interact"):
-    if not practice_reset(weapon.id): status="Wait for projectile to settle"
+    if not practice_reset(weapon.id): status=local_text("Wait for projectile to settle")
     elif tutorial_active and tutorial_step==5:
      tutorial_step=6
-     status="Refill complete — visit the gold card pedestal"
+     status=local_text("Refill complete — visit the gold card pedestal")
 
 func wall(center: Vector3,direction: Vector2i,opening: bool,half: Vector2,height: float,color: Color) -> void:
  var normal:=Vector3(direction.x,0,direction.y)
@@ -2221,13 +2798,13 @@ func discover_room() -> void:
  if visited.has(id):
   return
  visited[id]=true
- run_state.events.publish("room_entered",{"room":id,"sector":sector})
+ run_state.events.publish("room_entered",{"room":id,"sector":sector,"event_id":world_events[id].kind if world_events.has(id) else ""})
  var kind: String=layout.rooms[id].kind
  status="Entered "+kind
  if not room_enemies.has(id):
   return
  var center := layout.center(id)
- var offsets := [Vector3(-3,0.1,-2),Vector3(3,0.1,-2),Vector3(0,0.1,3)]
+ var offsets := [Vector3(-3,0.1,-2),Vector3(3,0.1,-2),Vector3(0,0.1,3),Vector3(-4.3,0.1,-4.3)]
  for i in range(int(room_enemies[id])):
   var foe := Enemy.new()
   foe.target=player
@@ -2236,7 +2813,7 @@ func discover_room() -> void:
   foe.navigation=navigation_rooms.get(id)
   foe.boss=kind=="boss"
   if foe.boss:
-   foe.hp=360+120*(sector-1)
+   foe.hp=roundi((360+120*(sector-1))*mode_health_scale())
    foe.boss_name=["WARDEN","OVERSEER","NULL GUARD"][sector-1]
    foe.boss_style=sector
    if boss_version==2:
@@ -2244,9 +2821,11 @@ func discover_room() -> void:
     foe.boss_rules=BossRules.new(sector,foe.hp)
   else:
    var types: Array=Encounters.roster(sector,id,difficulty)
-   foe.configure(types[i],sector)
+   foe.configure(types[posmod(i,types.size())],sector)
    if geometry_version>=3 and sector==3: foe.vision_range=9.5
    foe.set_elite(Encounters.elite(sector,id,i,layout.seed_value,difficulty))
+   foe.hp=roundi(foe.hp*mode_health_scale())
+  foe.strike_multiplier=RunConfig.strike_scale(run_mode,floor_depth())
   world.add_child(foe)
   foe.position=center+(Vector3(0,0.1,0) if foe.boss else offsets[i])
   foe.damaged.connect(on_enemy_damage)
@@ -2375,6 +2954,8 @@ func on_pulse_impact(success: bool) -> void:
  if success:
   shots_hit+=1
   hit_timer=0.15
+  report_sound("hit")
+  run_feedback(local_text("Hit confirmed"),1)
  else:
   missed_shot()
 func missed_shot() -> void:
@@ -2385,6 +2966,7 @@ func missed_shot() -> void:
   hp=maxi(0,hp-cost)
   regen_delay=5.0
   run_state.events.publish("damage_received",{"amount":old_hp-hp,"source":"curse"})
+  run_feedback(local_text("Curse backlash · −%d HP")%(old_hp-hp),4,Color(1,0.56,0.46))
   resolve_lethal("curse")
 func resolve_lethal(reason: String="combat") -> void:
  if hp>0 or ended:
@@ -2464,9 +3046,10 @@ func on_kill(room_id: int,foe: Enemy) -> void:
   run_state.events.publish("room_cleared",{"room":room_id,"sector":sector})
   run_state.credits+=30 if room_id!=3 else 100
   status="Room cleared — reward cache available"
+  run_feedback(local_text(status),3)
   if room_id!=3:
    ability.refill_grenades(Catalog.count(run_state.cards,"replenish"))
-  spawn_cache.call_deferred(room_id,sector)
+  spawn_cache.call_deferred(room_id,floor_depth())
   if room_id!=3 and cleared.has(1) and cleared.has(2) and is_instance_valid(boss_gate):
    boss_gate.set_deferred("position",boss_gate.position+Vector3.UP*4.0)
   if room_id==3:
@@ -2475,8 +3058,8 @@ func on_kill(room_id: int,foe: Enemy) -> void:
    status="Guardian defeated. Find sector exit."
  if remaining==0:
   status="Sector cleared. Find exit."
-func spawn_cache(room_id: int,expected_sector: int) -> void:
- if not in_run or ended or sector!=expected_sector or caches.has(room_id):
+func spawn_cache(room_id: int,expected_depth: int) -> void:
+ if not in_run or ended or floor_depth()!=expected_depth or caches.has(room_id):
   return
  var cache:=Cache.new()
  cache.room_id=room_id
@@ -2548,12 +3131,16 @@ func on_damage(amount: int,source: String="combat") -> void:
  shield=int(result.shield)
  armor=int(result.armor)
  hp=maxi(0,hp-int(result.hp_loss))
- run_state.events.publish("damage_received",{"amount":old_total-hp-armor-shield})
+ var absorbed:=old_total-hp-armor-shield
+ run_state.events.publish("damage_received",{"amount":absorbed})
+ if absorbed>0:
+  report_sound("damage")
+  run_feedback(local_text("Damage taken · %d")%absorbed,4,Color(1,0.56,0.46))
  regen_delay=5.0
  regen_clock=0.0
  ability.cooldown=maxf(0.0,ability.cooldown-0.1*amount*Catalog.count(run_state.cards,"absorption"))
  resolve_lethal(source)
-func request_exit() -> bool:
+func request_exit(extract: bool=false) -> bool:
  if not in_run or ended or remaining!=0 or not cleared.has(3):
   return false
  if wheel_pending() or has_live_grenade() or has_live_pulse():
@@ -2562,11 +3149,15 @@ func request_exit() -> bool:
  for id in world_events:
   if world_events[id].state=="active":
    apply_world_event(id,world_events[id].resolve(run_state,false))
- if completed_sectors>=sector:
+ var depth:=floor_depth()
+ if ended or completed_sectors>=depth:
   return false
- completed_sectors=sector
+ completed_sectors=depth
  ended=true
- if sector<SECTORS:
+ var endless:=run_mode==RunConfig.ENDLESS
+ if endless and (extract or depth>=RunConfig.MAX_ENDLESS_DEPTH):
+  call_deferred("finish_run",false,"extracted")
+ elif depth<RunConfig.max_depth(run_mode):
   call_deferred("build_world",true,-1,true)
  else:
   call_deferred("finish_run",true)
@@ -2575,20 +3166,26 @@ func finish_run(won: bool,reason: String="failed") -> void:
  if results_shown or not in_run:
   return
  results_shown=true
- won=won and completed_sectors==SECTORS
- reason="evacuated" if won else (reason if reason!="evacuated" else "failed")
+ var endless:=run_mode==RunConfig.ENDLESS
+ var isolated:=RunConfig.isolated(run_mode)
+ won=not endless and won and completed_sectors==RunConfig.max_depth(run_mode)
+ if not won and reason=="extracted" and (not endless or not ended or remaining!=0 or not cleared.has(3) or completed_sectors!=floor_depth()):
+  reason="failed"
+ reason="evacuated" if won else ("failed" if reason=="evacuated" else reason)
  ended = true
  player.active = false
  world.process_mode = Node.PROCESS_MODE_DISABLED
  Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+ combat_audio.stop()
  remove_child(ui)
  ui.queue_free()
- var panel := make_ui()
- screen_backdrop(panel)
- var result := Label.new()
- result.add_theme_font_size_override("font_size",20)
+ var panel:=menu_scroll_panel(760.0)
+ dossier_line(panel,local_text("EXPEDITION SUMMARY"),28)
+ var result:=dossier_line(panel,"",20)
  var reward := 0
- var earned := RunConfig.xp(completed_sectors,won,difficulty)
+ var earned:=0
+ if not isolated:
+  earned=RunConfig.endless_xp(completed_sectors,reason,difficulty) if endless else RunConfig.xp(completed_sectors,won,difficulty)
  run_state.events.publish("run_finished",{"won":won,"class":ability.class_id,"sectors":completed_sectors})
  var record:=History.capture(self,won,reason,earned)
  var saved_progress:=false
@@ -2598,11 +3195,13 @@ func finish_run(won: bool,reason: String="failed") -> void:
   var old_checkpoint:=profile.checkpoint
   var old_history: Array[Dictionary]=profile.history.duplicate(true)
   var old_discoveries:=profile.discoveries.duplicate(true)
-  record["discoveries"]=Discoveries.difference(old_discoveries,run_state.discoveries.seen)
-  new_discoveries=Discoveries.merge(profile.discoveries,run_state.discoveries.seen)
+  if not isolated:
+   record["discoveries"]=Discoveries.difference(old_discoveries,run_state.discoveries.seen)
+   new_discoveries=Discoveries.merge(profile.discoveries,run_state.discoveries.seen)
   profile.checkpoint={}
   History.append(profile.history,record)
-  profile.merge_challenges(run_state.challenges.progress)
+  if not endless and not isolated:
+   profile.merge_challenges(run_state.challenges.progress)
   profile.xp+=earned
   if store.save_profile(profile):
    reward=earned
@@ -2614,20 +3213,24 @@ func finish_run(won: bool,reason: String="failed") -> void:
    profile.history.assign(old_history)
    profile.discoveries=old_discoveries
    new_discoveries=0
- result.text="%s\nSectors: %d/%d | Kills: %d | Time: %s\nSaved XP: +%d" % [History.reason_name(reason),completed_sectors,SECTORS,kills,History.duration(elapsed),reward]
+ if endless:
+  result.text=local_text("%s\nFloors cleared: %d | Kills: %d | Time: %s\nSaved XP: +%d")%[local_text(History.reason_name(reason)),completed_sectors,kills,History.duration(elapsed),reward]
+ else:
+  result.text=local_text("%s\nSectors: %d/%d | Kills: %d | Time: %s\nSaved XP: +%d") % [local_text(History.reason_name(reason)),completed_sectors,RunConfig.max_depth(run_mode),kills,History.duration(elapsed),reward]
+ if isolated:
+  result.text+="\n"+run_name(run_mode,run_rules)+" · "+local_text("Journal only: no permanent progression")
  if not saved_progress:
-  result.text += "\nProfile write failed or disabled; XP/challenges not saved."
- result.text+="\nShots: %d | Hit shots: %d | Accuracy %s"%[shots_fired,shots_hit,History.accuracy(shots_fired,shots_hit)]
- result.text+="\nDamage %d dealt / %d received"%[record.metrics.totals.dealt,record.metrics.totals.received]
- result.text+="\nSeed %d | %s | %s"%[run_seed,Classes.spec(ability.class_id)[0],Weapon.DATA[weapon.id][0]]
- result.text+="\n%s difficulty | Rooms %d/%d visited/cleared | Bosses %d"%[RunConfig.name_for(difficulty),record.metrics.totals.visited,record.metrics.totals.cleared,record.metrics.totals.bosses]
- result.text+="\nNew archive discoveries: %d"%new_discoveries
- panel.add_child(result)
+  result.text += local_text("\nProfile write failed or disabled; XP/challenges not saved.")
+ result.text+=local_text("\nShots: %d | Hit shots: %d | Accuracy %s")%[shots_fired,shots_hit,History.accuracy(shots_fired,shots_hit)]
+ result.text+=local_text("\nDamage %d dealt / %d received")%[record.metrics.totals.dealt,record.metrics.totals.received]
+ result.text+=local_text("\nSeed %d | %s | %s")%[run_seed,local_text(Classes.spec(ability.class_id)[0]),Weapon.DATA[weapon.id][0]]
+ result.text+=local_text("\n%s difficulty | Rooms %d/%d visited/cleared | Bosses %d")%[local_text(RunConfig.name_for(difficulty)),record.metrics.totals.visited,record.metrics.totals.cleared,record.metrics.totals.bosses]
+ result.text+=local_text("\nNew archive discoveries: %d")%new_discoveries
  if saved_progress:
-  button(panel,"View full expedition record",func(): show_record(0))
+  button(panel,local_text("View full expedition record"),func(): show_record(0))
  if saved_progress or profile.checkpoint.is_empty():
-  button(panel,"Return to hub",func(): build_world(false))
- button(panel,"Main menu",show_menu)
+  button(panel,local_text("Return to hub"),func(): build_world(false))
+ add_screen_back(panel,"Main menu",show_menu)
 func research(stage: int) -> void:
  if not can_save:
   status = store.error
@@ -2876,7 +3479,7 @@ func exploration_interaction(item: Node3D) -> bool:
    run_state.events.publish("world_event",{"room":exploration.room,"kind":"vault","state":"success"})
  return true
 func build_event_room(id: int,seed_value: int,index: int) -> void:
- var event:=WorldEvent.new(WorldEvent.kind_for(run_seed,sector,index,event_catalog),run_state,seed_value+id*233)
+ var event:=WorldEvent.new(WorldEvent.kind_for(run_seed,floor_depth(),index,event_catalog),run_state,seed_value+id*233)
  world_events[id]=event
  station(layout.center(id)+Vector3(3,0.7,-3),WorldEvent.NAMES[WorldEvent.IDS.find(event.kind)],-800-id)
  var body: Node3D=stations.back()
@@ -3021,7 +3624,7 @@ func event_interaction(item: Node3D,stage: int) -> bool:
 func build_bonus_room(id: int,seed_value: int) -> void:
  var center:=layout.center(id)
  if layout.rooms[id].kind=="shop":
-  var model:=Shop.new(run_state,seed_value+id*17011,sector*100+id)
+  var model:=Shop.new(run_state,seed_value+id*17011,floor_depth()*100+id)
   bonus_shops[id]=model
   var stands: Array[Pedestal]=[]
   for i in range(model.offers.size()):
@@ -3070,7 +3673,7 @@ func claim_choice(index: int) -> bool:
  apply_effects()
  return true
 func claim_starter_blueprint() -> bool:
- if not in_run or ended or sector!=1 or not is_instance_valid(starter_pedestal) or not Weapon.DATA.has(starter_offer) or not run_state.claim_starter(starter_offer):
+ if not in_run or ended or floor_depth()!=1 or not is_instance_valid(starter_pedestal) or not Weapon.DATA.has(starter_offer) or not run_state.claim_starter(starter_offer):
   return false
  weapon.equip(run_state.weapon)
  weapon_view.equip(weapon.id)
@@ -3115,6 +3718,7 @@ func buy_offer(index: int,model: Shop=null) -> bool:
  var acquired: String=model.offers[index].id
  if not model.buy(index,model.revision,{"hp":hp,"max_hp":max_hp}):
   status = "Unavailable or insufficient credits"
+  run_feedback(local_text(status),3,Color(1,0.72,0.50))
   return false
  if weapon.id != run_state.weapon:
   weapon.equip(run_state.weapon)
@@ -3127,6 +3731,7 @@ func buy_offer(index: int,model: Shop=null) -> bool:
   heal(25)
  apply_effects()
  status = "Purchased supplies" if kind=="bundle" else ("Discovered: "+str(Catalog.DATA[acquired][0]) if kind=="mystery" else "Purchased")
+ run_feedback(local_text(status),3)
  return true
 func wheel_pending() -> bool:
  if fortune!=null and fortune.pending>=0:
@@ -3175,7 +3780,10 @@ func update_regeneration(delta: float) -> void:
   heal(copies)
 func heal(amount: int) -> void:
  if amount>0:
+  var before:=hp
   hp=mini(max_hp,hp+roundi(amount*float(stats.get("healing",1.0))))
+  if hp>before:
+   run_feedback(local_text("Healed · +%d HP")%(hp-before),2,Color(0.56,0.94,0.71))
 func select_class(id: String) -> bool:
  if in_run or not can_save or not profile.class_available(id):
   return false
@@ -3235,9 +3843,7 @@ func discharge_targets() -> Array[Enemy]:
   targets.resize(3)
  return targets
 func ability_feedback(message: String) -> void:
- feedback_left=1.6
- if is_instance_valid(feedback_label):
-  feedback_label.text=message
+ run_feedback(local_text(message),2)
 func activate_ability() -> bool:
  if not in_run or ended or not ability.can_activate():
   return false
@@ -3472,9 +4078,7 @@ func bonus_interaction(item: Node3D,stage: int) -> bool:
    if model.hidden:
     prompt.text+=" | Hidden sectors"
    else:
-    model.refresh()
-    for i in range(Fortune.NAMES.size()):
-     prompt.text+=("\n" if i%2==0 else "  |  ")+"%s %.1f%%"%[Fortune.NAMES[i],model.weights[i]/model.total_weight()*100.0]
+    show_wheel_odds(model)
    if Input.is_action_just_pressed("interact"):
     start_spin(model,bonus_wheels[id])
   return true
@@ -3520,14 +4124,20 @@ func _physics_process(delta: float) -> void:
  confirmation_left=maxf(0.0,confirmation_left-delta)
  if confirmation_left<=0:
   clear_confirmation()
- crosshair.position = get_viewport().get_visible_rect().size/2.0-crosshair.size/2.0
- hit_timer = maxf(0.0,hit_timer-delta)
- crosshair.modulate = Color(1,0.5,0.3) if hit_timer > 0.0 else Color.WHITE
+ hit_timer=maxf(0.0,hit_timer-delta)
+ crosshair.text="×" if hit_timer>0.0 else "+"
+ crosshair.modulate=Color(1,0.5,0.3) if hit_timer>0.0 and not high_contrast_hud else Color.WHITE
  if practice_mode:
   tick_practice(delta)
   return
  if in_run:
-  elapsed += delta
+  elapsed+=delta
+  if run_mode==RunConfig.TRIAL:
+   var limit:=RunConfig.deadline(run_mode,run_rules)
+   if elapsed>=limit:
+    elapsed=limit
+    finish_run(false,"time_limit")
+    return
   discover_room()
   update_world_events(delta)
   for zone in electrical_zones:
@@ -3537,13 +4147,15 @@ func _physics_process(delta: float) -> void:
   if ended: return
   update_service_labels()
   update_regeneration(delta)
-  if Input.is_action_just_pressed("map"):
-   floor_map.expanded=not floor_map.expanded
+  var map_visibility:=Effects.count(run_state,"oblivion")==0
+  var map_toggled:=Input.is_action_just_pressed("map")
+  if map_toggled or map_visibility!=floor_map.visible:
+   if map_toggled: floor_map.expanded=not floor_map.expanded
+   floor_map.visible=map_visibility
+   layout_hud()
   floor_map.current=current_room
   floor_map.player_position=player.global_position
   floor_map.player_yaw=player.rotation.y
-  floor_map.visible=Effects.count(run_state,"oblivion")==0
-  floor_map.position=Vector2(get_viewport().get_visible_rect().size.x-(314 if floor_map.expanded else 190),16)
   floor_map.queue_redraw()
   advance_wheel(delta)
   if ability.tick(delta):
@@ -3570,6 +4182,8 @@ func _physics_process(delta: float) -> void:
    if weapon.reload():
     if weapon.jammed:
      status="Clearing jam"
+    else:
+     report_sound("reload")
    elif weapon.magazine<weapon.capacity() and weapon.reserve<=0 and not weapon.jammed:
     status="No reserve ammunition"
   var spec: Array = weapon.spec()
@@ -3578,7 +4192,9 @@ func _physics_process(delta: float) -> void:
    wants_fire=false
   if wants_fire and weapon.can_fire() and Effects.jam_chance(run_state)>0 and weapon.try_jam(Effects.jam_chance(run_state),shot_rng.randf()):
    status="Weapon jammed — R to clear"
+   run_feedback(local_text("Weapon jammed · %s to clear")%tutorial_key("reload"),3,Color(1,0.72,0.50))
   if wants_fire and weapon.magazine<=0 and weapon.reload_left<=0 and dry_timer<=0:
+   report_sound("empty")
    status="Empty — R to reload" if weapon.reserve>0 else "Out of ammunition"
    dry_timer=0.45
   if wants_fire and weapon.fire():
@@ -3607,47 +4223,83 @@ func _physics_process(delta: float) -> void:
        hit_shot=true
    if hit_shot:
     shots_hit+=1
+    report_sound("hit")
+    run_feedback(local_text("Hit confirmed"),1)
    elif weapon.id!="pulse":
     missed_shot()
    player.add_recoil(0.0 if reduced_motion else (0.018 if bool(spec[6]) else 0.035))
    weapon_view.shot(0.0 if reduced_motion else (0.025 if bool(spec[6]) else 0.045))
+   report_sound("fire")
   weapon_view.update(delta,player.aiming,weapon.reload_left>0 or weapon.clear_left>0 or weapon.equip_left>0)
-  heading.text="SECTOR %d/%d   |   CR %d   |   Threats %d\n%s\nLuck %+d | Curses %d | Tech x%.2f" % [sector,SECTORS,run_state.credits,remaining,"Find exit" if cleared.has(3) else ("Defeat guardian" if cleared.has(1) and cleared.has(2) else "Clear two combat rooms"),shop.luck(),Effects.total_curses(run_state),float(stats.technology)]
-  ability_hud.snapshot=stats
-  ability_hud.health=hp
-  ability_hud.armor=armor
-  ability_hud.shield=shield
-  ability_hud.ability_name=str(Classes.spec(ability.class_id)[0])
-  ability_hud.time_left=ability.cooldown
-  ability_hud.active_left=ability.active_left
-  ability_hud.cooldown_total=float(Classes.spec(ability.class_id)[4])*float(stats.cooldown)
-  ability_hud.charges=ability.grenades
-  ability_hud.devices=run_state.portable_charges
-  ability_hud.device_name=str(Devices.spec(run_state.portable_id)[6]) if run_state.portable_charges>0 else "—"
-  ability_hud.grenade_name=str(Grenades.spec(grenade_kind)[0])
-  ability_hud.gun_name=str(spec[0])
-  ability_hud.ammo="%d / %d  %s" % [weapon.magazine,weapon.reserve,weapon.ammo_type()]
-  if weapon.jammed or weapon.clear_left>0:
-   ability_hud.gun_name+=" / "+weapon.state_name()
-  elif weapon.reload_left>0:
-   ability_hud.gun_name+=" / RELOAD"
-  ability_hud.queue_redraw()
-  feedback_left=maxf(0,feedback_left-delta)
-  feedback_label.visible=feedback_left>0
-  feedback_label.position=Vector2(get_viewport().get_visible_rect().size.x*0.5-160,get_viewport().get_visible_rect().size.y*0.18)
-  feedback_label.size.x=320
+  update_run_hud(spec,delta)
  else:
-  heading.text = "HUB | XP %d | Blueprints %d | Cards %d/%d | Class: %s" % [profile.xp,profile.unlocked.size(),profile.card_pool().size(),Catalog.DATA.size(),Classes.spec(profile.selected_class)[0]]
- if in_run:
-  if current_room==3 and is_instance_valid(boss_encounter) and not boss_encounter.stopped:
-   heading.text+="\n"+boss_encounter.description()
-  heading.text+="\n"+RunConfig.name_for(difficulty)+" | "+str(layout.rooms[current_room].kind).capitalize()+"  |  E interact / M map / Esc pause" if current_room>=0 else "\nE interact / M map / Esc pause"
- else:
-  heading.text+="\nWASD / mouse / T browse / E select\nWeapons: north / Card workshops: south\nEconomy: west / Locations: east"
- heading.text+="\n"+status
+  heading.text="HUB | XP %d | Blueprints %d | Cards %d/%d | Class: %s"%[profile.xp,profile.unlocked.size(),profile.card_pool().size(),Catalog.DATA.size(),Classes.spec(profile.selected_class)[0]]
+  heading.text+="\nWASD / mouse / T browse / E select\nWeapons: north / Card workshops: south\nEconomy: west / Locations: east\n"+status
+ update_world_prompt()
+ if (control_keys.interact!=KEY_E or control_keys.cycle!=KEY_T) and station_key_pattern.search(prompt.text)!=null:
+  var interaction_label:=tutorial_key("interact")
+  var cycle_label:=tutorial_key("cycle")
+  var source:=prompt.text
+  # Rebuild from right to left so a longer binding cannot shift later offsets.
+  var matches:=station_key_pattern.search_all(source)
+  for i in range(matches.size()-1,-1,-1):
+   var match_key:=matches[i]
+   var offset:=match_key.get_start(1)
+   var replacement:=interaction_label if match_key.get_string(1)=="E" else cycle_label
+   source=source.substr(0,offset)+replacement+source.substr(offset+1)
+  prompt.text=source
+
+func update_run_hud(spec: Array,delta: float) -> void:
+ heading.text=local_text("Floor %d · %s")%[endless_depth,local_text(SECTOR_NAMES[sector-1])] if run_mode==RunConfig.ENDLESS else local_text("Sector %d/%d · %s")%[sector,RunConfig.max_depth(run_mode),local_text(SECTOR_NAMES[sector-1])]
+ heading.text+="\n"+local_text(RunConfig.name_for(difficulty))+" · "+local_text("%s map")%tutorial_key("map")
+ if not floor_map.visible:
+  heading.text+="\n"+local_text("Map hidden by Oblivion")
+ objective_label.text=local_text(floor_map.objective())
+ if current_room==3 and is_instance_valid(boss_encounter) and not boss_encounter.stopped:
+  objective_label.text+="\n"+boss_encounter.description()
+ var clock:=History.duration(ceilf(maxf(0.0,RunConfig.deadline(run_mode,run_rules)-elapsed))) if run_mode==RunConfig.TRIAL else History.duration(elapsed)
+ economy_label.text=local_text("%d CR · %s left" if run_mode==RunConfig.TRIAL else "%d CR · %s")%[run_state.credits,clock]
+ economy_label.text+="\n"+local_text("Threats %d")%remaining
+ ability_hud.snapshot=stats
+ ability_hud.health=hp
+ ability_hud.armor=armor
+ ability_hud.ability_name=local_text(Classes.spec(ability.class_id)[0])
+ ability_hud.time_left=ability.cooldown
+ ability_hud.active_left=ability.active_left
+ ability_hud.cooldown_total=float(Classes.spec(ability.class_id)[4])*float(stats.cooldown)
+ ability_hud.charges=ability.grenades
+ ability_hud.devices=run_state.portable_charges
+ ability_hud.device_name=str(Devices.spec(run_state.portable_id)[6]) if run_state.portable_charges>0 else "—"
+ ability_hud.grenade_name=str(Grenades.spec(grenade_kind)[0])
+ ability_hud.gun_name=str(spec[0])
+ ability_hud.ammo="%d / %d  %s" % [weapon.magazine,weapon.reserve,weapon.ammo_type()]
+ ability_hud.low_health=hp*4<=max_hp
+ ability_hud.ability_blocked=Effects.count(run_state,"faceless")>0
+ ability_hud.health_status=local_text("Shield %d · Curses %d")%[shield,Effects.total_curses(run_state)]
+ if ability_hud.low_health:
+  ability_hud.health_status+=" · "+local_text("Low HP")
+ ability_hud.weapon_status=""
+ if weapon.clear_left>0:
+  ability_hud.weapon_status=local_text("Clearing jam · %.1f s")%weapon.clear_left
+ elif weapon.jammed:
+  ability_hud.weapon_status=local_text("Weapon jammed · %s to clear")%tutorial_key("reload")
+ elif weapon.reload_left>0:
+  ability_hud.weapon_status=local_text("Reloading · %.1f s")%weapon.reload_left
+ elif weapon.magazine<=0:
+  ability_hud.weapon_status=local_text("Empty · %s to reload")%tutorial_key("reload") if weapon.reserve>0 else local_text("Out of ammunition")
+ ability_hud.queue_redraw()
+ feedback_left=maxf(0.0,feedback_left-delta)
+ if feedback_left<=0.0:
+  feedback_label.hide()
+ if status!=hud_status_seen:
+  hud_status_seen=status
+  if not status.begins_with("Entered ") and not status.begins_with("Press E again"):
+   run_feedback(local_text(status),1)
+
+func update_world_prompt() -> void:
+ if is_instance_valid(wheel_odds_label):
+  wheel_odds_label.hide()
  prompt.text=""
- prompt.position=Vector2(get_viewport().get_visible_rect().size.x*0.5-240,get_viewport().get_visible_rect().size.y*0.55)
- prompt.size.x=480
  if is_instance_valid(player.ladder):
   prompt.text="%s / %s climb | %s / %s detach"%[tutorial_key("forward"),tutorial_key("back"),tutorial_key("interact"),tutorial_key("jump")]
   clear_confirmation()
@@ -3741,9 +4393,7 @@ func _physics_process(delta: float) -> void:
    if fortune.hidden:
     prompt.text += " | Hidden sectors"
    else:
-    fortune.refresh()
-    for i in range(Fortune.NAMES.size()):
-     prompt.text += ("\n" if i%2==0 else "  |  ")+"%s %.1f%%" % [Fortune.NAMES[i],fortune.weights[i]/fortune.total_weight()*100.0]
+    show_wheel_odds(fortune)
  elif stage == -5:
   if Input.is_action_just_pressed("cycle"):
    cleanse_index+=1
@@ -3785,11 +4435,29 @@ func _physics_process(delta: float) -> void:
   prompt.text += "\nSupply cache empty" if supply_used else "\nE: take 30 HP and 36 reserve ammo"
  elif stage == -1:
   prompt.text += "\nE: Prepare expedition"
- else:
-  prompt.text += ("\nE: Next sector" if sector<SECTORS else "\nE: Evacuate") if remaining == 0 else "\nEliminate remaining enemies"
+ elif stage==-2:
+  if remaining>0:
+   prompt.text+="\n"+local_text("Eliminate remaining enemies")
+  elif run_mode==RunConfig.ENDLESS:
+   if endless_depth>=RunConfig.MAX_ENDLESS_DEPTH:
+    prompt.text+="\n"+local_text("E: Extract")
+   else:
+    prompt.text+="\n"+local_text("E: Descend · T: Extract")
+    if confirmation_stage==stage and confirmation_terms=="endless_extract":
+     prompt.text+="\n"+local_text("T again: confirm extraction")
+    if Input.is_action_just_pressed("cycle"):
+     if confirmation_stage==stage and confirmation_terms=="endless_extract" and confirmation_left>0:
+      clear_confirmation()
+      request_exit(true)
+     else:
+      confirmation_stage=stage
+      confirmation_terms="endless_extract"
+      confirmation_left=4.0
+  else:
+   prompt.text+=("\nE: Next sector" if floor_depth()<RunConfig.max_depth(run_mode) else "\nE: Evacuate")
  if Input.is_action_just_pressed("interact"):
   if stage == -1:
-   show_briefing.call_deferred(true)
+   show_briefing.call_deferred(true,not profile.checkpoint.is_empty())
   elif stage == -2:
    request_exit()
   elif stage<=-30 and stage>=-39:
@@ -3850,8 +4518,32 @@ func dossier_line(parent: Control,text: String,size: int,color: Color=Color(0.85
  label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  parent.add_child(label)
  return label
+func overlay_content(overlay: Control,width: float) -> VBoxContainer:
+ ui.add_child(overlay)
+ overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ var scroll:=ScrollContainer.new()
+ overlay.add_child(scroll)
+ scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ scroll.offset_left=20
+ scroll.offset_right=-20
+ scroll.offset_top=22
+ scroll.offset_bottom=-22
+ scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+ scroll.follow_focus=true
+ var centered:=CenterContainer.new()
+ centered.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ scroll.add_child(centered)
+ var panel:=VBoxContainer.new()
+ panel.add_theme_constant_override("separation",10)
+ centered.add_child(panel)
+ var resize:=func(): panel.custom_minimum_size.x=maxf(1.0,minf(width,scroll.size.x-20.0))
+ scroll.resized.connect(resize)
+ resize.call()
+ return panel
+
 func toggle_build() -> void:
  if is_instance_valid(build_overlay):
+  build_overlay.hide()
   build_overlay.queue_free()
   build_overlay=null
   set_paused(false)
@@ -3864,134 +4556,137 @@ func toggle_build() -> void:
  pause_overlay.hide()
  build_overlay=ColorRect.new()
  build_overlay.color=Color(0.055,0.08,0.085)
- ui.add_child(build_overlay)
- build_overlay.size=get_viewport().get_visible_rect().size
- var box:=VBoxContainer.new()
- build_overlay.add_child(box)
- box.position=Vector2(36,24)
- box.size=build_overlay.size-Vector2(72,48)
- box.add_theme_constant_override("separation",10)
- dossier_line(box,"FIELD DOSSIER  /  BUILD",28,Color.WHITE)
- dossier_line(box,"%s  |  %s  |  %d CR     •     TAB / ESC to close" % [Classes.spec(ability.class_id)[0],weapon.spec()[0],run_state.credits],16)
- box.add_child(HSeparator.new())
- var columns:=HBoxContainer.new()
- columns.add_theme_constant_override("separation",32)
- columns.custom_minimum_size.y=maxf(160,build_overlay.size.y-200)
- columns.size_flags_vertical=Control.SIZE_EXPAND_FILL
- box.add_child(columns)
- var left:=VBoxContainer.new()
- left.size_flags_horizontal=Control.SIZE_EXPAND_FILL
- columns.add_child(left)
- dossier_line(left,"CARDS  /  %d TYPES"%run_state.cards.size(),20,Color(0.62,0.81,0.79))
- var scroll:=ScrollContainer.new()
- scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
- left.add_child(scroll)
+ var panel:=overlay_content(build_overlay,820.0)
+ dossier_line(panel,local_text("FIELD DOSSIER"),28,Color.WHITE)
+ dossier_line(panel,"%s · %s · %d CR"%[local_text(Classes.spec(ability.class_id)[0]),weapon.spec()[0],run_state.credits],16)
+ var tabs:=TabBar.new()
+ tabs.name="DossierTabs"
+ for title in ["Weapon and stats","Cards","Curses","Modifier sources"]:
+  tabs.add_tab(local_text(title))
+ panel.add_child(tabs)
  var rows:=VBoxContainer.new()
- rows.size_flags_horizontal=Control.SIZE_EXPAND_FILL
- rows.add_theme_constant_override("separation",8)
- scroll.add_child(rows)
- for id in run_state.cards:
-  if Catalog.DATA.has(id):
-   var d: Array=Catalog.DATA[id]
-   var entry:=VBoxContainer.new()
-   rows.add_child(entry)
-   dossier_line(entry,"%s  ×%d  /  %s"%[d[0],run_state.cards[id],Catalog.RARITIES[d[3]]],17,Pedestal.RARITY_COLORS[d[3]])
-   dossier_line(entry,str(d[1]),15)
-   entry.add_child(HSeparator.new())
- if run_state.cards.is_empty():
-  dossier_line(rows,"No cards collected yet.",16)
- var right:=VBoxContainer.new()
- right.custom_minimum_size.x=minf(390.0,build_overlay.size.x*0.34)
- columns.add_child(right)
- dossier_line(right,"CURRENT STATS",20,Color(0.62,0.81,0.79))
- for line_text in ["HP %d / %d    ARMOR %d / %d"%[hp,max_hp,armor,max_armor],"Damage x%.2f    Technology x%.2f"%[float(stats.damage),float(stats.technology)],"Rate x%.2f    Reload x%.2f"%[float(stats.cadence),float(stats.reload)],"Crit %.0f%%    Resist %.0f%%"%[100*float(stats.critical_chance),100*float(stats.resistance)],"Luck %+d    Grenades %d/%d"%[int(stats.luck),ability.grenades,ability.grenade_capacity]]:
-  dossier_line(right,line_text,16)
- right.add_child(HSeparator.new())
- dossier_line(right,"CURSES  /  %d"%Effects.total_curses(run_state),20,Color(0.95,0.56,0.48))
- var curse_scroll:=ScrollContainer.new()
- curse_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
- right.add_child(curse_scroll)
- var curses_box:=VBoxContainer.new()
- curses_box.size_flags_horizontal=Control.SIZE_EXPAND_FILL
- curse_scroll.add_child(curses_box)
- for id in Effects.curse_choices(run_state):
-  dossier_line(curses_box,"%s ×%d"%[Effects.CURSES[id][0],Effects.count(run_state,id)],17,Color(1.0,0.57,0.5))
-  dossier_line(curses_box,str(Effects.CURSES[id][1]),15)
- if run_state.curses.is_empty():
-  dossier_line(curses_box,"No active curses.",16)
- var close_row:=HBoxContainer.new()
- close_row.alignment=BoxContainer.ALIGNMENT_END
- box.add_child(close_row)
- var close_button:=Button.new()
- close_button.text="Return to expedition"
- close_button.custom_minimum_size=Vector2(240,42)
- close_row.add_child(close_button)
- close_button.pressed.connect(toggle_build)
+ rows.name="DossierRows"
+ panel.add_child(rows)
+ tabs.tab_changed.connect(func(tab: int): populate_build_page(rows,tab))
+ populate_build_page(rows,0)
+ button(panel,local_text("Return to expedition"),toggle_build).name="CloseDossier"
+ tabs.grab_focus()
+
+func populate_build_page(rows: VBoxContainer,tab: int) -> void:
+ for child in rows.get_children():
+  rows.remove_child(child)
+  child.queue_free()
+ match tab:
+  0:
+   var spec:=weapon.spec()
+   dossier_line(rows,local_text("%d / %d loaded · %d reserve · %s")%[weapon.magazine,weapon.capacity(),weapon.reserve,weapon.ammo_type()],18)
+   dossier_line(rows,local_text("Base shot: %d × %d · Base RPM: %d · Base reload: %.1f s")%[spec[1],spec[7],spec[2],spec[5]],16)
+   dossier_line(rows,local_text("Conditional effects such as critical hits are applied during combat."),15)
+   var values:=BuildTrace.values(ability.class_id,run_state,ability.active_left>0)
+   for key in BuildTrace.DISPLAY:
+    dossier_line(rows,local_text(BuildTrace.DISPLAY[key][0])+" · "+local_text(BuildTrace.display_value(key,values[key])),16)
+  1:
+   if run_state.cards.is_empty():
+    dossier_line(rows,local_text("No cards collected yet."),16)
+   var ids:=run_state.cards.keys()
+   ids.sort()
+   for id in ids:
+    var card: Array=Catalog.DATA[id]
+    dossier_line(rows,"%s ×%d · %s"%[local_text(card[0]),run_state.cards[id],local_text(Catalog.RARITIES[card[3]])],17,Pedestal.RARITY_COLORS[card[3]])
+    dossier_line(rows,local_text(card[1]),15)
+    rows.add_child(HSeparator.new())
+  2:
+   if run_state.curses.is_empty():
+    dossier_line(rows,local_text("No active curses."),16)
+   for id in Effects.curse_choices(run_state):
+    dossier_line(rows,"%s ×%d"%[local_text(Effects.CURSES[id][0]),Effects.count(run_state,id)],17,Color(1.0,0.57,0.5))
+    dossier_line(rows,local_text(Effects.CURSES[id][1]),15)
+    rows.add_child(HSeparator.new())
+  3:
+   var trace:=BuildTrace.inspect(ability.class_id,run_state,ability.active_left>0)
+   dossier_line(rows,local_text("Base values include class passives. Each line shows the value without that source; the changes do not add together."),15)
+   var changed:=false
+   for key in BuildTrace.DISPLAY:
+    var stat: Dictionary=trace[key]
+    if stat.sources.is_empty():
+     if is_equal_approx(float(stat.base),float(stat.current)):
+      continue
+    changed=true
+    var description:=local_text("%s · base %s → current %s")%[local_text(BuildTrace.DISPLAY[key][0]),local_text(BuildTrace.display_value(key,stat.base)),local_text(BuildTrace.display_value(key,stat.current))]
+    dossier_line(rows,description,17,Color(0.62,0.81,0.79))
+    for source in stat.sources:
+     dossier_line(rows,local_text("Without %s: %s")%[local_text(source.label),local_text(BuildTrace.display_value(key,source.without))],15)
+   if not changed:
+    dossier_line(rows,local_text("No current stat changes. Conditional effects are listed on the Cards and Curses tabs."),16)
+
+func show_pause_confirmation(actions: VBoxContainer,notice: VBoxContainer,title: String,warning: String,action: Callable) -> void:
+ for child in notice.get_children():
+  notice.remove_child(child)
+  child.queue_free()
+ actions.hide()
+ notice.show()
+ dossier_line(notice,local_text(title),21)
+ dossier_line(notice,local_text(warning),16)
+ button(notice,local_text("Confirm"),action).name="ConfirmPauseAction"
+ pause_cancel_action=func():
+  pause_cancel_action=Callable()
+  notice.hide()
+  actions.show()
+  actions.get_child(0).grab_focus()
+ var cancel:=button(notice,local_text("Cancel"),pause_cancel_action)
+ cancel.name="CancelPauseAction"
+ cancel.grab_focus()
+
 func set_paused(value: bool) -> void:
  if ended or not is_instance_valid(world) or paused==value:
   return
  paused=value
+ pause_cancel_action=Callable()
  clear_confirmation()
  if paused:
+  combat_audio.stop()
   world.process_mode=Node.PROCESS_MODE_DISABLED
   player.active=false
   Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
   pause_overlay=ColorRect.new()
-  pause_overlay.color=Color(0.025,0.04,0.045,0.9)
-  pause_overlay.size=get_viewport().get_visible_rect().size
-  ui.add_child(pause_overlay)
-  var panel:=VBoxContainer.new()
-  panel.position=pause_overlay.size*0.5-Vector2(150,90)
-  panel.custom_minimum_size=Vector2(300,0)
-  pause_overlay.add_child(panel)
-  var title:=Label.new()
-  title.text="PAUSED"
-  title.add_theme_font_size_override("font_size",28)
-  panel.add_child(title)
-  button(panel,"Resume",func(): set_paused(false))
-  button(panel,"Settings",show_controls)
+  pause_overlay.color=Color(0.025,0.04,0.045,0.94)
+  var panel:=overlay_content(pause_overlay,480.0)
+  dossier_line(panel,local_text("PAUSED"),28)
+  var actions:=VBoxContainer.new()
+  panel.add_child(actions)
+  var notice:=VBoxContainer.new()
+  panel.add_child(notice)
+  notice.hide()
+  var resume:=button(actions,local_text("Resume"),func(): set_paused(false))
+  resume.grab_focus()
+  button(actions,local_text("Settings"),show_controls)
   if in_run:
-   var save_button:=Button.new()
-   save_button.text="Save safe room and exit"
+   var save_button:=button(actions,local_text("Save safe room and exit"),save_and_exit)
    save_button.modulate=Color(0.75,0.95,0.85)
    var reason:=safe_save_reason()
    save_button.disabled=not reason.is_empty()
-   panel.add_child(save_button)
-   save_button.pressed.connect(save_and_exit)
-   if not reason.is_empty():
-    var unavailable:=Label.new()
-    unavailable.text=reason
-    panel.add_child(unavailable)
-   var exit_save:=Button.new()
-   exit_save.text="Exit to previous checkpoint..."
+   pause_message=dossier_line(actions,local_text(reason),15,Color(0.95,0.73,0.49))
+   var exit_save:=button(actions,local_text("Exit to previous checkpoint..."),func():
+    show_pause_confirmation(actions,notice,"Exit to previous checkpoint...","Resume from the previous checkpoint. All subsequent actions will be lost.",show_menu))
    exit_save.disabled=not can_save or profile.checkpoint.is_empty()
-   panel.add_child(exit_save)
-   exit_save.pressed.connect(func():
-    exit_save.disabled=true
-    var note:=Label.new()
-    note.text="Resume from the previous checkpoint.\nAll subsequent actions will be lost."
-    panel.add_child(note)
-    button(panel,"Confirm exit to menu",show_menu))
-   var confirm:=Button.new()
-   confirm.text="Abandon expedition..."
-   confirm.modulate=Color(1.0,0.68,0.62)
-   panel.add_child(confirm)
-   confirm.pressed.connect(func():
-    confirm.disabled=true
-    var warning:=Label.new()
-    warning.text="Current sector progress is lost.\nCompleted sector XP is retained."
-    panel.add_child(warning)
-    button(panel,"Confirm abandon",func():
+   exit_save.name="ExitPreviousCheckpoint"
+   var abandon:=button(actions,local_text("Abandon expedition..."),func():
+    var warning: String="The run is recorded without XP." if run_mode!=RunConfig.EXPEDITION else "Current sector progress is lost. Completed sector XP is retained."
+    show_pause_confirmation(actions,notice,"Abandon expedition...",warning,func():
      set_paused(false)
      ended=true
      finish_run(false,"abandoned")))
+   abandon.name="AbandonExpedition"
+   abandon.modulate=Color(1.0,0.68,0.62)
   else:
-   button(panel,"Main menu",show_menu)
+   button(actions,local_text("Main menu"),show_menu)
  else:
   close_pause_settings()
   if is_instance_valid(pause_overlay):
+   pause_overlay.hide()
    pause_overlay.queue_free()
   pause_overlay=null
+  pause_message=null
   player.active=true
   world.process_mode=Node.PROCESS_MODE_INHERIT
   fire_blocked=true
@@ -4003,6 +4698,10 @@ func _input(event: InputEvent) -> void:
   return
  if capture_binding(event):
   get_viewport().set_input_as_handled()
+  return
+ if screen_back_action.is_valid() and event is InputEventKey and event.pressed and not event.echo and (event.keycode==KEY_ESCAPE or event.physical_keycode==KEY_ESCAPE):
+  get_viewport().set_input_as_handled()
+  screen_back_action.call_deferred()
   return
  if not is_instance_valid(player) or ended or not event.is_pressed() or event.is_echo():
   return
@@ -4022,5 +4721,7 @@ func _input(event: InputEvent) -> void:
   get_viewport().set_input_as_handled()
   if is_instance_valid(build_overlay):
    toggle_build()
+  elif pause_cancel_action.is_valid():
+   pause_cancel_action.call()
   else:
    set_paused(not paused)

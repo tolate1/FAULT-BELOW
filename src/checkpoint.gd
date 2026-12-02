@@ -14,6 +14,13 @@ const Config=preload("res://src/run_config.gd")
 const Devices=preload("res://src/device_catalog.gd")
 const VERSION=1
 const SAFE_VERSION=2
+const ENDLESS_VERSION=3
+const ENDLESS_SAFE_VERSION=4
+const SCENARIO_VERSION=5
+const SCENARIO_SAFE_VERSION=6
+static func safe_version(mode: String) -> int:
+ if Config.isolated(mode): return SCENARIO_SAFE_VERSION
+ return ENDLESS_SAFE_VERSION if mode==Config.ENDLESS else SAFE_VERSION
 static func integer(d: Dictionary,key: String,lo: int,hi: int) -> bool:
  var v: Variant=d.get(key)
  return typeof(v)==TYPE_INT and v>=lo and v<=hi
@@ -58,11 +65,26 @@ static func valid(d: Variant) -> bool:
   return false
  if d.is_empty():
   return true
- if not integer(d,"version",VERSION,SAFE_VERSION) or not integer(d,"seed",0,9223372036854475807) or not integer(d,"sector",1,3):
+ var mode: Variant=d.get("mode",Config.EXPEDITION)
+ if not Config.valid_mode(mode) or not integer(d,"sector",1,3):
+  return false
+ var depth: Variant=d.get("depth",d.sector)
+ if not integer(d,"version",VERSION,SCENARIO_SAFE_VERSION) or typeof(depth)!=TYPE_INT or depth<1 or depth>Config.max_depth(mode) or d.sector!=Config.biome(depth):
+  return false
+ if mode==Config.ENDLESS:
+  if d.version not in [ENDLESS_VERSION,ENDLESS_SAFE_VERSION] or not d.has("depth") or not integer(d,"seed",0,4294967295) or not d.has("metrics"):
+   return false
+ elif Config.isolated(mode):
+  if d.version not in [SCENARIO_VERSION,SCENARIO_SAFE_VERSION] or not integer(d,"seed",0,4294967295) or not d.has("metrics"):
+   return false
+ elif d.version not in [VERSION,SAFE_VERSION] or not integer(d,"seed",0,9223372036854475807):
   return false
  if typeof(d.get("rule_cache_enabled",false))!=TYPE_BOOL:
   return false
- if not Config.valid(d.get("difficulty","standard")):
+ var difficulty: Variant=d.get("difficulty","standard")
+ if not Config.valid(difficulty) or not Config.valid_rules(mode,d.get("rules",{}),d.seed,difficulty):
+  return false
+ if mode==Config.TRIAL and (not number(d,"elapsed",0,Config.deadline(mode,d.rules)) or float(d.elapsed)>=Config.deadline(mode,d.rules)):
   return false
  if d.has("geometry_version") and not integer(d,"geometry_version",1,10):
   return false
@@ -72,7 +94,7 @@ static func valid(d: Variant) -> bool:
   return false
  if d.has("event_count") and (not integer(d,"event_count",0,2) or not d.event_count in [0,2]):
   return false
- if not integer(d,"completed",0,2) or d.completed!=d.sector-1:
+ if not integer(d,"completed",0,Config.max_depth(mode)-1) or d.completed!=depth-1:
   return false
  if not ids_valid(d.get("allowed"),Weapon.DATA.keys()) or not "p9" in d.allowed or not ids_valid(d.get("allowed_cards"),Catalog.DATA.keys()) or not ids_valid(d.get("grenade_options"),Grenades.IDS):
   return false
@@ -110,18 +132,18 @@ static func valid(d: Variant) -> bool:
    return false
  if not Discoveries.valid(d.get("discoveries",{}),Effects.CURSE_IDS):
   return false
- if d.has("metrics") and not Metrics.valid(d.metrics):
+ if d.has("metrics") and not Metrics.valid(d.metrics,mode):
   return false
  var r:=decode_run(d)
  var stats:=Stats.snapshot(d["class"],r,false)
  var capacity:=maxi(1,roundi(float(Weapon.DATA[d.weapon][3])*float(stats.magazine)))
  if not (integer(d,"hp",1,int(stats.max_hp)) and integer(d,"armor",0,int(stats.max_armor)) and integer(d,"magazine",0,capacity) and integer(d,"grenades",0,2+Catalog.count(r.cards,"reserve"))):
   return false
- return Sector.valid(d.get("world"),d,r) if d.version==SAFE_VERSION else not d.has("world")
+ return Sector.valid(d.get("world"),d,r) if d.version==safe_version(mode) else not d.has("world")
 static func capture(scene: Node) -> Dictionary:
  var r: Run=scene.run_state
  var w: Weapon=scene.weapon
- return {"version":VERSION,"seed":scene.run_seed,"sector":scene.sector,"completed":scene.completed_sectors,"event_count":scene.layout.event_count,"event_catalog":scene.event_catalog,"boss_version":scene.boss_version,"geometry_version":scene.geometry_version,"difficulty":scene.difficulty,"rule_cache_enabled":scene.rule_cache_enabled,
+ var snapshot: Dictionary={"version":VERSION,"seed":scene.run_seed,"sector":scene.sector,"completed":scene.completed_sectors,"event_count":scene.layout.event_count,"event_catalog":scene.event_catalog,"boss_version":scene.boss_version,"geometry_version":scene.geometry_version,"difficulty":scene.difficulty,"rule_cache_enabled":scene.rule_cache_enabled,
  "credits":r.credits,"weapon":r.weapon,"allowed":r.allowed.duplicate(),"allowed_cards":r.allowed_cards.duplicate(),
  "sold":r.sold.duplicate(true),"cards":r.cards.duplicate(true),"curses":r.curses.duplicate(true),
  "second_wind_used":r.second_wind_used,"location_level":r.location_level,"starter_claimed":r.starter_claimed,
@@ -129,3 +151,12 @@ static func capture(scene: Node) -> Dictionary:
  "class":scene.ability.class_id,"ability_cooldown":scene.ability.cooldown,"grenades":scene.ability.grenades,"grenade":scene.grenade_kind,"grenade_options":scene.grenade_options.duplicate(),
  "hp":scene.hp,"armor":scene.armor,"magazine":w.magazine,"reserve":w.reserve,"cooldown":w.cooldown,"reload_left":w.reload_left,"clear_left":w.clear_left,"equip_left":w.equip_left,"jammed":w.jammed,
  "elapsed":scene.elapsed,"kills":scene.kills,"shots":scene.shots_fired,"hits":scene.shots_hit}
+ if scene.run_mode==Config.ENDLESS:
+  snapshot.version=ENDLESS_VERSION
+  snapshot.mode=Config.ENDLESS
+  snapshot.depth=scene.endless_depth
+ elif Config.isolated(scene.run_mode):
+  snapshot.version=SCENARIO_VERSION
+  snapshot.mode=scene.run_mode
+  snapshot.rules=scene.run_rules.duplicate(true)
+ return snapshot

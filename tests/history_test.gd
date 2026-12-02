@@ -18,6 +18,47 @@ func _initialize() -> void:
  r.events.publish("room_cleared",{"room":1})
  var record: Dictionary={"seed":42,"generator":1,"sector":1,"sectors":0,"won":false,"reason":"combat","time":31.5,"class":"operator","weapon":"p9","kills":1,"shots":1,"hits":1,"xp":0,"cards":{"damage":1},"curses":{},"metrics":r.metrics.snapshot()}
  check(History.valid_record(record) and record.metrics.totals.dealt==24 and record.metrics.totals.received==7 and record.metrics.totals.visited==2,"Real event metrics")
+ var won:=record.duplicate(true)
+ won.seed=1242
+ won.won=true
+ won.difficulty="high"
+ won.reason="evacuated"
+ won.xp=281
+ won.sector=3
+ won.sectors=3
+ check(History.matching_indices([record,won],"42",0,"")==[0,1] and History.matching_indices([record,won]," 42 ",2,"standard")==[0],"Journal matches seed, outcome and legacy standard difficulty")
+ check(History.matching_indices([record,won],"42",1,"high")==[1] and History.matching_indices([record,won],"439",0,"").is_empty(),"Journal handles matching wins and empty filters")
+ var extracted:=record.duplicate(true)
+ extracted.mode="endless"
+ extracted.depth=4
+ extracted.sectors=4
+ extracted.reason="extracted"
+ extracted.xp=80
+ check(History.valid_record(extracted) and History.totals([extracted]).endless_best==4 and History.totals([extracted]).wins==0,"Endless extraction separate from expedition victories")
+ check(History.matching_indices([record,extracted],"42",0,"","endless")==[1] and History.matching_indices([record,extracted],"42",1,"")==[1],"Endless filter and successful extraction")
+ extracted.won=true
+ check(not History.valid_record(extracted),"Endless does not award expedition victories")
+ var cleared:=record.duplicate(true)
+ cleared.mode="trial"
+ cleared.rules={"trial":"rapid_clear"}
+ cleared.reason="evacuated"
+ cleared.won=true
+ cleared.sectors=1
+ check(History.valid_record(cleared) and History.totals([cleared]).trial_best.rapid_clear==31.5 and History.totals([cleared]).wins==0,"Trial winner records time without campaign win")
+ cleared.xp=25
+ check(not History.valid_record(cleared),"Trial results cannot award XP")
+ cleared.xp=0
+ cleared.time=180.0
+ check(not History.valid_record(cleared),"Trial winner must finish before the deadline")
+ cleared.reason="time_limit"
+ cleared.won=false
+ cleared.sectors=0
+ check(History.valid_record(cleared),"Trial timeout is recorded")
+ cleared.mode="custom"
+ cleared.rules={"modifiers":["marked"]}
+ check(not History.valid_record(cleared),"Custom modes cannot record a trial timeout")
+ cleared.reason="abandoned"
+ check(History.valid_record(cleared),"Custom results retain optional modifiers")
  var latest_geometry_record:=record.duplicate(true)
  latest_geometry_record.geometry_version=10
  check(History.valid_record(latest_geometry_record),"V10 geometry history record")

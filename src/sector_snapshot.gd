@@ -12,7 +12,7 @@ const Wheel=preload("res://src/wheel.gd")
 const Services=preload("res://src/service_station.gd")
 const Cache=preload("res://src/reward_cache.gd")
 const Devices=preload("res://src/device_catalog.gd")
-const ROOM_COUNTS={1:2,2:3,3:1}
+const Config=preload("res://src/run_config.gd")
 static func integer(d: Dictionary,key: String,lo: int,hi: int) -> bool:
  var v: Variant=d.get(key)
  return typeof(v)==TYPE_INT and v>=lo and v<=hi
@@ -154,11 +154,12 @@ static func capture(scene: Node) -> Dictionary:
 static func valid(d: Variant,root: Dictionary,r: Run) -> bool:
  if not d is Dictionary or not integer(d,"extra_shops",0,2) or not integer(d,"extra_wheels",0,2):
   return false
- var layout:=Layout.new(root.seed+(root.sector-1)*100003,d.extra_shops,d.extra_wheels,int(root.get("event_count",0)),int(root.get("geometry_version",1)),root.sector)
+ var depth: int=root.get("depth",root.sector)
+ var layout:=Layout.new(Config.floor_seed(root.seed,depth),d.extra_shops,d.extra_wheels,int(root.get("event_count",0)),int(root.get("geometry_version",1)),root.sector)
  var ids: Array=range(layout.rooms.size())
  if not flag_map(d.get("visited"),ids) or not flag_map(d.get("cleared"),[1,2,3]) or not d.visited.has(0):
   return false
- for id in ROOM_COUNTS:
+ for id in [1,2,3]:
   if d.visited.has(id)!=d.cleared.has(id):
    return false
  if d.cleared.has(3) and not (d.cleared.has(1) and d.cleared.has(2)):
@@ -189,13 +190,13 @@ static func valid(d: Variant,root: Dictionary,r: Run) -> bool:
  if not events is Dictionary or events.size()!=expected_events.size():
   return false
  for i in range(expected_events.size()):
-  if not WorldEvent.valid(events.get(expected_events[i]),r,WorldEvent.kind_for(root.seed,root.sector,i,int(root.get("event_catalog",1)))):
+  if not WorldEvent.valid(events.get(expected_events[i]),r,WorldEvent.kind_for(root.seed,depth,i,int(root.get("event_catalog",1)))):
    return false
  if d.shops.size()!=expected_shops.size() or d.wheels.size()!=expected_wheels.size():
   return false
  var pending_count:=0
  for id in expected_shops:
-  if not valid_stock(d.shops.get(id),r,root.sector if id==5 else root.sector*100+id):
+  if not valid_stock(d.shops.get(id),r,depth if id==5 else depth*100+id):
    return false
  for id in expected_wheels:
   if not valid_wheel(d.wheels.get(id),r):
@@ -254,11 +255,10 @@ static func restore(scene: Node,d: Dictionary) -> void:
  scene.visited=d.visited.duplicate(true)
  scene.cleared=d.cleared.duplicate(true)
  scene.current_room=d.room
- scene.remaining=6
  for id in scene.cleared:
+  scene.remaining-=int(scene.room_enemies[id])
   scene.room_enemies[id]=0
-  scene.remaining-=int(ROOM_COUNTS[id])
-  scene.spawn_cache(id,scene.sector)
+  scene.spawn_cache(id,scene.floor_depth())
   restore_cache(scene.caches[id],d.caches[id])
   if scene.bonus_caches.has(id):
    restore_cache(scene.bonus_caches[id],d.bonus_caches[id])

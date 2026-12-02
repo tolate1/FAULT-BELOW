@@ -1,5 +1,6 @@
 extends Control
 const Layout=preload("res://src/floor_layout.gd")
+const Text=preload("res://src/onboarding_text.gd")
 const SYMBOLS={"start":"S","combat":"C","boss":"B","exit":"X","shop":"$","wheel":"W","cleanser":"P","supply":"+","event":"!","explore":"K"}
 var layout: Layout
 var visited: Dictionary={}
@@ -9,6 +10,9 @@ var exploration: RefCounted
 var exit_locked: bool=true
 var current: int=-1
 var expanded: bool=false
+var high_contrast: bool=false
+var map_key: String="M"
+var language: String="en"
 var player_position: Vector3=Vector3.ZERO
 var player_yaw: float=0
 func _ready() -> void:
@@ -27,12 +31,30 @@ func objective() -> String:
  if cleared.has(3): return "Reach exit"
  if cleared.has(1) and cleared.has(2): return "Defeat guardian"
  return "Clear combat rooms"
+func objectives_in(known: Dictionary) -> Array[int]:
+ var targets: Array[int]=[]
+ if cleared.has(3):
+  targets.append(4)
+ elif cleared.has(1) and cleared.has(2):
+  targets.append(3)
+ else:
+  for id in [1,2]:
+   if not cleared.has(id): targets.append(id)
+ for i in range(targets.size()-1,-1,-1):
+  if not known.has(targets[i]): targets.remove_at(i)
+ return targets
+func display_size() -> Vector2:
+ return Vector2(300,368) if expanded else Vector2(176,212)
 func _draw() -> void:
  if layout==null: return
- var side:=300.0 if expanded else 176.0
- var footer:=68.0 if expanded else 36.0
- draw_rect(Rect2(0,0,side,side+footer),Color(0.06,0.09,0.10,0.88))
+ var panel:=Rect2(Vector2.ZERO,display_size())
+ var side:=panel.size.x
+ var caption_color:=Color.WHITE if high_contrast else Color(0.78,0.84,0.83)
+ draw_rect(panel,Color(0.0,0.015,0.02,0.98) if high_contrast else Color(0.06,0.09,0.10,0.88))
+ if high_contrast:
+  draw_rect(panel,Color(0.9,0.97,1.0),false,1.5)
  var known:=visible_rooms()
+ var targets:=objectives_in(known)
  if known.is_empty(): return
  var lo:=Vector2(999,999)
  var hi:=Vector2(-999,-999)
@@ -71,7 +93,20 @@ func _draw() -> void:
      "failed","declined": color=Color(0.29,0.31,0.32)
   var rect:=Rect2(p-Vector2.ONE*marker_size*0.5,Vector2.ONE*marker_size)
   draw_rect(rect,color)
-  draw_rect(rect,Color(0.85,0.89,0.85) if current==id else Color(0.47,0.57,0.57),false,1.5)
+  if high_contrast:
+   draw_rect(rect,Color.WHITE if current==id else Color(0.74,0.85,0.9),false,2.0 if current==id else 1.0)
+   if cleared.has(id):
+    var badge:=p+Vector2(marker_size*0.5,-marker_size*0.5)
+    draw_circle(badge,4,Color.BLACK)
+    draw_polyline(PackedVector2Array([badge+Vector2(-2,0),badge+Vector2(-0.5,1.5),badge+Vector2(2.5,-2)]),Color.WHITE,1.4,true)
+  else:
+   draw_rect(rect,Color(0.85,0.89,0.85) if current==id else Color(0.47,0.57,0.57),false,1.5)
+  if id in targets:
+   var target:=p+Vector2(-marker_size*0.5,-marker_size*0.5)
+   var icon:=PackedVector2Array([target+Vector2(0,-4),target+Vector2(4,0),target+Vector2(0,4),target+Vector2(-4,0)])
+   draw_colored_polygon(icon,Color(1.0,0.89,0.46))
+   icon.append(icon[0])
+   draw_polyline(icon,Color.BLACK,1.0,true)
   var symbol: String=SYMBOLS.get(layout.rooms[id].kind,"?") if visited.has(id) else "?"
   var text_size:=font.get_string_size(symbol,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size)
   draw_string(font,p+Vector2(-text_size.x*0.5,font_size*0.35),symbol,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,Color.WHITE)
@@ -83,8 +118,8 @@ func _draw() -> void:
   draw_colored_polygon(arrow,Color(0.97,0.90,0.58))
   arrow.append(arrow[0])
   draw_polyline(arrow,Color(0.07,0.10,0.11),1.5,true)
- draw_string(font,Vector2(8,side+14),"M: map | "+str(visited.size())+"/"+str(layout.rooms.size()),HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color(0.78,0.84,0.83))
- draw_string(font,Vector2(8,side+30),objective(),HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color(0.78,0.84,0.83))
+ draw_string(font,Vector2(8,side+14),Text.message(language,"%s: map · %d/%d")%[map_key,visited.size(),layout.rooms.size()],HORIZONTAL_ALIGNMENT_LEFT,-1,12,caption_color)
+ draw_string(font,Vector2(8,side+30),Text.message(language,objective()),HORIZONTAL_ALIGNMENT_LEFT,-1,12,caption_color)
  if expanded:
-  draw_string(font,Vector2(8,side+45),"S Start  C Combat  B Boss  X Exit  $ Shop",HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color(0.78,0.84,0.83))
-  draw_string(font,Vector2(8,side+59),"W Wheel  P Cleanser  + Supply  ! Event  K Key vault",HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color(0.78,0.84,0.83))
+  draw_string(font,Vector2(8,side+45),Text.message(language,"◆ Objective  S Start  C Combat  B Boss  X Exit"),HORIZONTAL_ALIGNMENT_LEFT,-1,11,caption_color)
+  draw_string(font,Vector2(8,side+59),Text.message(language,"$ Shop  W Wheel  P Cleanser  + Supply  ! Event  K Vault"),HORIZONTAL_ALIGNMENT_LEFT,-1,11,caption_color)

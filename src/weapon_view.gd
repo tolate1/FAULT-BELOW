@@ -2,6 +2,7 @@ extends Node3D
 var weapon_id: String=""
 var kick: float=0.0
 var flash_left: float=0.0
+var muzzle_flash_enabled: bool=true
 var flash: MeshInstance3D
 var reload_amount: float=0.0
 func block(size: Vector3,pos: Vector3,color: Color) -> MeshInstance3D:
@@ -21,6 +22,7 @@ func equip(id: String) -> void:
  if id==weapon_id:
   return
  weapon_id=id
+ flash_left=0.0
  for child in get_children():
   remove_child(child)
   child.queue_free()
@@ -38,7 +40,15 @@ func equip(id: String) -> void:
  flash.visible=false
 func shot(strength: float) -> void:
  kick=minf(0.09,kick+strength)
- flash_left=0.045
+ flash_left=0.045 if muzzle_flash_enabled else 0.0
+func apply_accessibility(reduce_motion: bool, disable_flashes: bool) -> void:
+ muzzle_flash_enabled=not disable_flashes
+ if disable_flashes:
+  flash_left=0.0
+  if is_instance_valid(flash):
+   flash.hide()
+ if reduce_motion:
+  kick=0.0
 func update(delta: float,aim: bool,reloading: bool) -> void:
  kick=move_toward(kick,0,delta*0.32)
  flash_left=maxf(0,flash_left-delta)
