@@ -68,6 +68,6 @@ func decline() -> Dictionary:
  if resolved:
   return {}
  resolved=true
- var reward:=20*Catalog.count(state.cards,"recycler")
+ var reward:=Economy.RECYCLER_DECLINE_CREDITS_PER_COPY*Catalog.count(state.cards,"recycler")
  state.credits+=reward
  return {"text":"Card group declined"+(" / +%d CR"%reward if reward>0 else "")}
