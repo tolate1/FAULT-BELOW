@@ -2,6 +2,7 @@ extends RefCounted
 const Catalog=preload("res://src/card_catalog.gd")
 const Effects=preload("res://src/effects.gd")
 const Run=preload("res://src/run_state.gd")
+const Economy=preload("res://src/economy_rules.gd")
 const IDS=["reactor","power","treasure","anomaly","salvage","hazard","defense","hunt","anomaly_path","time_trial","unknown_cache"]
 const NAMES=["Reactor stabilization","Power routing","Sealed treasury","Anomaly bargain","Salvage exchange","Hazardous salvage","Device defense","Elite hunt","Anomalous route","Timed route","Unknown cache"]
 const CHANNELS=["A","B","C"]
@@ -29,22 +30,22 @@ static func kind_for(seed_value: int,sector: int,index: int,catalog_version: int
 func route() -> Array[int]:
  return [target,(target+1)%3,(target+2)%3]
 func unknown_text() -> String:
- return ["+75 CR","+30 ammo and +20 HP","Electrical trap: 18 incoming damage"][target]
+ return ["+%d CR"%Economy.EVENT_UNKNOWN_CACHE_CREDITS,"+%d ammo and +%d HP"%[Economy.EVENT_UNKNOWN_CACHE_AMMO,Economy.EVENT_UNKNOWN_CACHE_HEAL],"Electrical trap: %d incoming damage"%Economy.EVENT_UNKNOWN_CACHE_DAMAGE][target]
 func reveal_information(r: Run) -> void:
  if kind=="unknown_cache" and Catalog.count(r.cards,"magnifier")>0:
   revealed=true
 func choices(r: Run) -> Array[String]:
  match kind:
-  "reactor": return ["Stabilize: remain within 2.5 m for 5 seconds / +80 CR","Decline"]
+  "reactor": return ["Stabilize: remain within 2.5 m for 5 seconds / +%d CR"%Economy.EVENT_REACTOR_CREDITS,"Decline"]
   "power": return ["Route channel A","Route channel B","Route channel C","Decline"]
-  "treasure": return ["Take 65 CR","Take 36 reserve ammo + 20 HP","Decline"]
+  "treasure": return ["Take %d CR"%Economy.EVENT_TREASURE_CREDITS,"Take %d reserve ammo + %d HP"%[Economy.EVENT_TREASURE_AMMO,Economy.EVENT_TREASURE_HEAL],"Decline"]
   "anomaly": return ["Accept "+(Catalog.describe(card) if Catalog.DATA.has(card) else "unavailable")+" / Curse: "+str(Effects.CURSES[curse][0]),"Decline"]
-  "salvage": return ["Trade %d CR for 48 reserve ammo + 15 HP"%Effects.price(r,25),"Decline"]
-  "hazard": return ["Accept 100 CR and 22 incoming damage","Decline"]
-  "defense": return ["Defend device / eliminate 2 hostiles in 22s / +100 CR","Decline"]
-  "hunt": return ["Eliminate elite within 20s / +110 CR","Decline"]
-  "anomaly_path": return ["Traverse pads in indicated order within 16s / +90 CR","Decline"]
-  "time_trial": return ["Reach TURN pad and return here in 12s / +80 CR","Decline"]
+  "salvage": return ["Trade %d CR for %d reserve ammo + %d HP"%[Effects.price(r,Economy.EVENT_SALVAGE_COST),Economy.EVENT_SALVAGE_AMMO,Economy.EVENT_SALVAGE_HEAL],"Decline"]
+  "hazard": return ["Accept %d CR and %d incoming damage"%[Economy.EVENT_HAZARD_CREDITS,Economy.EVENT_HAZARD_DAMAGE],"Decline"]
+  "defense": return ["Defend device / eliminate 2 hostiles in 22s / +%d CR"%Economy.EVENT_DEFENSE_CREDITS,"Decline"]
+  "hunt": return ["Eliminate elite within 20s / +%d CR"%Economy.EVENT_HUNT_CREDITS,"Decline"]
+  "anomaly_path": return ["Traverse pads in indicated order within 16s / +%d CR"%Economy.EVENT_ANOMALY_PATH_CREDITS,"Decline"]
+  "time_trial": return ["Reach TURN pad and return here in 12s / +%d CR"%Economy.EVENT_TIME_TRIAL_CREDITS,"Decline"]
   "unknown_cache": return ["Open cache: "+(unknown_text() if revealed else "UNKNOWN / may contain a trap"),"Decline"]
  return ["Decline"]
 func describe(r: Run) -> String:
@@ -82,9 +83,9 @@ func interact(r: Run) -> Dictionary:
    remaining=5.0
    return result()
   "power":
-   return resolve(r,selection==target,70 if selection==target else 0)
+   return resolve(r,selection==target,Economy.EVENT_POWER_CREDITS if selection==target else 0)
   "treasure":
-   return resolve(r,true,65 if selection==0 else 0,36 if selection==1 else 0,20 if selection==1 else 0)
+   return resolve(r,true,Economy.EVENT_TREASURE_CREDITS if selection==0 else 0,Economy.EVENT_TREASURE_AMMO if selection==1 else 0,Economy.EVENT_TREASURE_HEAL if selection==1 else 0)
   "anomaly":
    if not card in r.allowed_cards or Catalog.count(r.cards,card)>=int(Catalog.DATA[card][4]) or Effects.count(r,curse)>=20:
     return {}
@@ -92,10 +93,10 @@ func interact(r: Run) -> Dictionary:
    Effects.add_curse(r,curse)
    return resolve(r,true)
   "salvage":
-   var price:=Effects.price(r,25)
+   var price:=Effects.price(r,Economy.EVENT_SALVAGE_COST)
    if r.credits<price: return {}
-   return resolve(r,true,-price,48,15)
-  "hazard": return resolve(r,true,100,0,0,22)
+   return resolve(r,true,-price,Economy.EVENT_SALVAGE_AMMO,Economy.EVENT_SALVAGE_HEAL)
+  "hazard": return resolve(r,true,Economy.EVENT_HAZARD_CREDITS,0,0,Economy.EVENT_HAZARD_DAMAGE)
   "defense","hunt","anomaly_path","time_trial":
    state="active"
    remaining=22.0 if kind=="defense" else (20.0 if kind=="hunt" else (16.0 if kind=="anomaly_path" else 12.0))
@@ -105,7 +106,7 @@ func interact(r: Run) -> Dictionary:
    return result()
   "unknown_cache":
    revealed=true
-   return resolve(r,true,75 if target==0 else 0,30 if target==1 else 0,20 if target==1 else 0,18 if target==2 else 0)
+   return resolve(r,true,Economy.EVENT_UNKNOWN_CACHE_CREDITS if target==0 else 0,Economy.EVENT_UNKNOWN_CACHE_AMMO if target==1 else 0,Economy.EVENT_UNKNOWN_CACHE_HEAL if target==1 else 0,Economy.EVENT_UNKNOWN_CACHE_DAMAGE if target==2 else 0)
  return {}
 func tick(r: Run,delta: float,near: bool,inside: bool=true,marker: int=-1,alive: int=0,pressure: int=0) -> Dictionary:
  if state!="active": return {}
@@ -113,23 +114,23 @@ func tick(r: Run,delta: float,near: bool,inside: bool=true,marker: int=-1,alive:
  var dt:=maxf(0,delta)
  remaining=maxf(0,remaining-dt)
  if kind=="reactor":
-  return resolve(r,true,80) if remaining<=0 else {}
+  return resolve(r,true,Economy.EVENT_REACTOR_CREDITS) if remaining<=0 else {}
  if kind in ["defense","hunt"]:
   progress=maxi(0,alive)
   if kind=="defense":
    integrity=maxf(0,integrity-dt*14.0*maxi(0,pressure))
    if integrity<=0: return resolve(r,false)
-  if progress==0: return resolve(r,true,100 if kind=="defense" else 110)
+  if progress==0: return resolve(r,true,Economy.EVENT_DEFENSE_CREDITS if kind=="defense" else Economy.EVENT_HUNT_CREDITS)
  elif kind=="time_trial":
   if progress==0 and marker==0:
    progress=1
   elif progress==1 and near:
-   return resolve(r,true,80)
+   return resolve(r,true,Economy.EVENT_TIME_TRIAL_CREDITS)
  elif kind=="anomaly_path":
   if marker>=0 and marker!=last_marker:
    if marker!=route()[progress]: return resolve(r,false)
    progress+=1
-   if progress==3: return resolve(r,true,90)
+   if progress==3: return resolve(r,true,Economy.EVENT_ANOMALY_PATH_CREDITS)
   last_marker=marker
  return resolve(r,false) if remaining<=0 else {}
 func snapshot() -> Dictionary:
