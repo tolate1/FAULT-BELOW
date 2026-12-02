@@ -11,3 +11,7 @@ func spawn_reward_pickup(kind: String,amount: int,_origin: Vector3,healing: int=
 
 func grant_profile_xp_reward(amount: int) -> void:
  profile.xp+=amount
+
+# The production pickup scene covers the combat XP split and its persistence.
+func drop_combat_xp(_foe: Enemy,_room: int,_slot: int) -> void:
+ pass

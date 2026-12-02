@@ -54,6 +54,21 @@ static func decode_run(d: Dictionary) -> Run:
  else:
   r.metrics.complete=false
  return r
+static func valid_combat_xp(value: Variant) -> bool:
+ if not value is Dictionary or value.size()>42:
+  return false
+ var totals: Dictionary={}
+ for id in value:
+  if not id is Vector3i or id.x<1 or id.x>3 or id.y<1 or id.y>14 or id.z<0 or id.z>3:
+   return false
+  var reward: Variant=value[id]
+  if not reward is Dictionary or not integer(reward,"amount",1,7) or not reward.get("collected") is bool or not RewardPickup.valid_position(reward.get("position")):
+   return false
+  totals[id.x]=totals.get(id.x,0)+reward.amount
+  if totals[id.x]>25:
+   return false
+ return true
+
 static func valid(d: Variant) -> bool:
  if not d is Dictionary:
   return false
@@ -118,14 +133,14 @@ static func valid(d: Variant) -> bool:
  var capacity:=maxi(1,roundi(float(Weapon.DATA[d.weapon][3])*float(stats.magazine)))
  if not (integer(d,"hp",1,int(stats.max_hp)) and integer(d,"armor",0,int(stats.max_armor)) and integer(d,"magazine",0,capacity) and integer(d,"grenades",0,2+Catalog.count(r.cards,"reserve"))):
   return false
- if not RewardPickup.valid_run_rewards(d.get("pickups",[])):
+ if not RewardPickup.valid_run_rewards(d.get("pickups",[])) or not valid_combat_xp(d.get("combat_xp",{})):
   return false
  return Sector.valid(d.get("world"),d,r) if d.version==SAFE_VERSION else not d.has("world")
 static func capture(scene: Node) -> Dictionary:
  var r: Run=scene.run_state
  var w: Weapon=scene.weapon
  return {"version":VERSION,"seed":scene.run_seed,"sector":scene.sector,"completed":scene.completed_sectors,"event_count":scene.layout.event_count,"event_catalog":scene.event_catalog,"boss_version":scene.boss_version,"geometry_version":scene.geometry_version,"difficulty":scene.difficulty,"rule_cache_enabled":scene.rule_cache_enabled,
- "pickups":scene.reward_snapshot(),"credits":r.credits,"weapon":r.weapon,"allowed":r.allowed.duplicate(),"allowed_cards":r.allowed_cards.duplicate(),
+ "pickups":scene.reward_snapshot(),"combat_xp":scene.combat_xp.duplicate(true),"credits":r.credits,"weapon":r.weapon,"allowed":r.allowed.duplicate(),"allowed_cards":r.allowed_cards.duplicate(),
  "sold":r.sold.duplicate(true),"cards":r.cards.duplicate(true),"curses":r.curses.duplicate(true),
  "second_wind_used":r.second_wind_used,"location_level":r.location_level,"starter_claimed":r.starter_claimed,
  "portable_unlocked":r.portable_unlocked,"portable_charges":r.portable_charges,"portable_tier":r.portable_tier,"portable_id":r.portable_id,"challenges":r.challenges.progress.duplicate(true),"event_serial":r.events.serial,"metrics":r.metrics.snapshot(),"discoveries":r.discoveries.seen.duplicate(true),

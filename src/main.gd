@@ -734,6 +734,9 @@ func _exit_tree() -> void:
  if ui_translation!=null:
   TranslationServer.remove_translation(ui_translation)
 var reward_pickups: Array[RewardPickup]=[]
+var combat_xp: Dictionary={}
+var has_run_checkpoint:=false
+var combat_xp_retry:=0.0
 func reward_snapshot() -> Array[Dictionary]:
  var snapshot: Array[Dictionary]=[]
  for pickup in reward_pickups:
@@ -769,13 +772,67 @@ func collect_profile_xp(amount: int) -> bool:
  profile.xp-=amount
  return false
 
+func uncollected_combat_xp(rewards: Dictionary) -> int:
+ var amount:=0
+ for reward in rewards.values():
+  if not reward.collected:
+   amount+=int(reward.amount)
+ return amount
+
+func spawn_combat_xp(id: Vector3i,origin: Vector3) -> void:
+ spawn_reward_pickup("xp",combat_xp[id].amount,origin)
+ var parcel: RewardPickup=reward_pickups.back()
+ parcel.combat_id=id
+
+func drop_combat_xp(foe: Enemy,room: int,slot: int) -> void:
+ if not can_save:
+  return
+ var id:=Vector3i(sector,room,slot)
+ if combat_xp.has(id):
+  return
+ var amount:=7 if foe.boss else (1 if foe.elite.is_empty() else 2)
+ var origin:=foe.global_position+Vector3(0,0.83,0)
+ if not RewardPickup.valid_position(origin):
+  origin=foe.room_center+Vector3.UP*0.83
+ combat_xp[id]={"amount":amount,"position":origin,"collected":false}
+ spawn_combat_xp(id,origin)
+ if not save_combat_xp():
+  status="XP save failed — pickup retained"
+
+# XP is permanent even when Continue rolls combat back to an older snapshot.
+# Keep issuance and collection in the checkpoint without rewriting its world.
+func save_combat_xp() -> bool:
+ if not has_run_checkpoint:
+  return false
+ var old:=profile.checkpoint
+ profile.checkpoint=old.duplicate()
+ profile.checkpoint["combat_xp"]=combat_xp.duplicate(true)
+ if store.save_profile(profile):
+  return true
+ profile.checkpoint=old
+ combat_xp_retry=1.0
+ return false
+
+func collect_combat_xp(pickup: RewardPickup) -> bool:
+ var reward: Dictionary=combat_xp[pickup.combat_id]
+ if reward.collected:
+  return true
+ reward.collected=true
+ profile.xp+=pickup.amount
+ if save_combat_xp():
+  return true
+ reward.collected=false
+ profile.xp-=pickup.amount
+ return false
+
 func settle_reward_pickup(pickup: RewardPickup) -> bool:
  match pickup.kind:
   "cr":
    run_state.credits+=pickup.amount
    status="+%d CR collected"%pickup.amount
   "xp":
-   if not collect_profile_xp(pickup.amount):
+   var collected:=collect_combat_xp(pickup) if pickup.combat_id.x>0 else collect_profile_xp(pickup.amount)
+   if not collected:
     status="XP save failed — pickup retained"
     return false
    status="+%d XP saved"%pickup.amount
@@ -802,6 +859,10 @@ func settle_reward_pickup(pickup: RewardPickup) -> bool:
  return true
 
 func tick_reward_pickups(delta: float) -> void:
+ if in_run and combat_xp_retry>0:
+  combat_xp_retry=maxf(0.0,combat_xp_retry-delta)
+  if combat_xp_retry==0 and combat_xp!=profile.checkpoint.get("combat_xp",{}):
+   save_combat_xp()
  for index in range(reward_pickups.size()-1,-1,-1):
   var pickup:=reward_pickups[index]
   if not pickup.approaches(player,delta):
@@ -1093,7 +1154,7 @@ func show_menu(message: String="") -> void:
   dossier_line(panel,message,16,Color(0.94,0.65,0.43))
  if not profile.checkpoint.is_empty():
   var saved:=Label.new()
-  saved.text=loc("Checkpoint: sector %d / %d | Seed %d\n%s")%[profile.checkpoint.sector,SECTORS,profile.checkpoint.seed,loc("Safe-room snapshot; resumes saved room and transactions.") if profile.checkpoint.has("world") else loc("Resumes at sector entrance; later actions are lost.")] if Checkpoint.valid(profile.checkpoint) else loc("Checkpoint invalid — cannot resume.")
+  saved.text=loc("Checkpoint: sector %d / %d | Seed %d\n%s")%[profile.checkpoint.sector,SECTORS,profile.checkpoint.seed,loc("Safe-room snapshot; resumes saved room and transactions.") if profile.checkpoint.has("world") else loc("Resumes at sector entrance. Combat XP is retained.")] if Checkpoint.valid(profile.checkpoint) else loc("Checkpoint invalid — cannot resume.")
   panel.add_child(saved)
   if Checkpoint.valid(profile.checkpoint) and can_save:
    button(panel,"Continue expedition",resume_checkpoint)
@@ -1105,7 +1166,7 @@ func show_menu(message: String="") -> void:
   panel.add_child(discard)
   discard.pressed.connect(func():
    discard.disabled=true
-   button(panel,"Confirm discard (no XP)",func():
+   button(panel,"Confirm discard",func():
     if discard_checkpoint():
      show_menu.call_deferred()
     else:
@@ -1566,8 +1627,11 @@ func discard_checkpoint() -> bool:
  if in_run or not can_save:
   return false
  var old:=profile.checkpoint.duplicate(true)
+ var waiting:=uncollected_combat_xp(old.get("combat_xp",{}))
+ profile.pending_xp+=waiting
  profile.checkpoint={}
  if not store.save_profile(profile):
+  profile.pending_xp-=waiting
   profile.checkpoint=old
   return false
  return true
@@ -1578,11 +1642,18 @@ func resume_checkpoint() -> void:
 func save_sector_checkpoint() -> bool:
  if not in_run or ended or not can_save or visited.size()!=1 or remaining!=6 or current_room!=0:
   return false
+ return write_run_checkpoint(Checkpoint.capture(self))
+
+func write_run_checkpoint(snapshot: Dictionary) -> bool:
  var old:=profile.checkpoint
- profile.checkpoint=Checkpoint.capture(self)
+ var waiting:=0 if has_run_checkpoint else uncollected_combat_xp(old.get("combat_xp",{}))
+ profile.pending_xp+=waiting
+ profile.checkpoint=snapshot
  if not store.save_profile(profile):
+  profile.pending_xp-=waiting
   profile.checkpoint=old
   return false
+ has_run_checkpoint=true
  return true
 func safe_save_reason() -> String:
  if not in_run or ended or not can_save or not is_instance_valid(player) or layout==null:
@@ -1618,10 +1689,7 @@ func save_safe_checkpoint() -> bool:
  if not Checkpoint.valid(snapshot):
   status="Snapshot validation failed"
   return false
- var old:=profile.checkpoint
- profile.checkpoint=snapshot
- if not store.save_profile(profile):
-  profile.checkpoint=old
+ if not write_run_checkpoint(snapshot):
   status="Save failed; previous checkpoint retained"
   return false
  status="Safe-room checkpoint saved"
@@ -1685,6 +1753,10 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
  var chosen_geometry: int=int(restored.get("geometry_version",1)) if resuming else (geometry_version if keep else CURRENT_GEOMETRY_VERSION)
  var chosen_difficulty: String=restored.get("difficulty","standard") if resuming else (difficulty if keep else requested_difficulty)
  clear_scene()
+ if not keep:
+  combat_xp=restored.get("combat_xp",{}).duplicate(true)
+  has_run_checkpoint=resuming
+ combat_xp_retry=0.0
  difficulty=chosen_difficulty
  geometry_version=chosen_geometry
  event_catalog=catalog_version
@@ -1881,6 +1953,10 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
      spawn_reward_pickup(reward.kind,reward.amount,layout.center(0)+Vector3(0,0.38,0),0,reward.item,reward.token)
    spawn_reward_pickup("cr",credits_waiting,layout.center(0)+Vector3(-1.8,0.38,0))
    spawn_reward_pickup("supplies",ammo_waiting,layout.center(0)+Vector3(1.8,0.38,0),healing_waiting)
+  for id: Vector3i in combat_xp:
+   var reward: Dictionary=combat_xp[id]
+   if not reward.collected:
+    spawn_combat_xp(id,reward.position if id.x==sector else layout.center(0)+Vector3(0,0.83,0))
   apply_effects()
   status=loc("Sector %d / %d: %s")%[sector,SECTORS,loc(SECTOR_NAMES[sector-1])]
   if resuming:
@@ -2532,7 +2608,7 @@ func discover_room() -> void:
   world.add_child(foe)
   foe.position=center+(Vector3(0,0.1,0) if foe.boss else offsets[i])
   foe.damaged.connect(on_enemy_damage)
-  foe.defeated.connect(on_kill.bind(id,foe))
+  foe.defeated.connect(on_kill.bind(id,foe,i))
   foe.strike.connect(on_damage)
   run_state.events.publish("enemy_seen",{"enemy":foe.archetype,"boss":foe.boss,"boss_id":Discoveries.BOSSES[sector-1] if foe.boss else ""})
   if foe.boss and foe.boss_rules!=null:
@@ -2551,6 +2627,7 @@ func connect_boss_auxiliary(foe: Enemy) -> void:
 func on_boss_auxiliary_killed(foe: Enemy) -> void:
  if ended or not foe.objective_name.is_empty(): return
  kills+=1
+ drop_combat_xp(foe,3,foe.get_meta("boss_spawn_slot")+1)
  run_state.grant_credits(Effects.kill_credits(run_state,Economy.kill_reward(false,true)),foe.global_position+Vector3.UP*0.38)
  heal(Effects.kill_heal(run_state))
  spawn_reward_pickup("supplies",2*Catalog.count(run_state.cards,"scavenger"),foe.global_position+Vector3.UP*0.38)
@@ -2730,10 +2807,11 @@ func spread_burning_death(foe: Enemy) -> void:
    hits+=1
    if hits>=2:
     break
-func on_kill(room_id: int,foe: Enemy) -> void:
+func on_kill(room_id: int,foe: Enemy,slot: int) -> void:
  if ended or not room_enemies.has(room_id) or int(room_enemies[room_id])<=0:
   return
  kills += 1
+ drop_combat_xp(foe,room_id,slot)
  run_state.grant_credits(Effects.kill_credits(run_state,Economy.kill_reward(not foe.elite.is_empty())),foe.global_position+Vector3.UP*0.38)
  heal(Effects.kill_heal(run_state))
  spawn_reward_pickup("supplies",2*Catalog.count(run_state.cards,"scavenger"),foe.global_position+Vector3.UP*0.38)
@@ -2872,7 +2950,12 @@ func finish_run(won: bool,reason: String="failed") -> void:
  var reward := 0
  var earned := RunConfig.xp(completed_sectors,won,difficulty)
  run_state.events.publish("run_finished",{"won":won,"class":ability.class_id,"sectors":completed_sectors})
- var record:=History.capture(self,won,reason,earned)
+ var combat_total:=0
+ for reward_entry in combat_xp.values():
+  combat_total+=int(reward_entry.amount)
+ var completion_xp:=maxi(0,earned-combat_total)
+ var record:=History.capture(self,won,reason,completion_xp+combat_total)
+ record["combat_xp"]=combat_total
  var saved_progress:=false
  var new_discoveries:=0
  if can_save:
@@ -2887,9 +2970,12 @@ func finish_run(won: bool,reason: String="failed") -> void:
   profile.merge_challenges(run_state.challenges.progress)
   var previous_xp:=profile.xp
   var previous_pending_xp:=profile.pending_xp
-  grant_profile_xp_reward(earned)
+  var waiting:=completion_xp+uncollected_combat_xp(combat_xp)
+  if not has_run_checkpoint:
+   waiting+=uncollected_combat_xp(old_checkpoint.get("combat_xp",{}))
+  grant_profile_xp_reward(waiting)
   if store.save_profile(profile):
-   reward=earned
+   reward=waiting
    saved_progress=true
   else:
    profile.xp=previous_xp
@@ -3217,13 +3303,14 @@ func spawn_event_enemies(id: int) -> void:
   foe.position=center+(Vector3(-3,0.1,3) if i==0 else Vector3(3,0.1,3))
   foe.damaged.connect(on_enemy_damage)
   foe.strike.connect(on_damage)
-  foe.defeated.connect(event_enemy_killed.bind(id,foe))
+  foe.defeated.connect(event_enemy_killed.bind(id,foe,i))
   foes.append(foe)
   run_state.events.publish("enemy_seen",{"enemy":foe.archetype,"boss":false})
  event_enemies[id]=foes
-func event_enemy_killed(id: int,foe: Enemy) -> void:
+func event_enemy_killed(id: int,foe: Enemy,slot: int) -> void:
  if ended or not world_events.has(id) or world_events[id].state!="active": return
  kills+=1
+ drop_combat_xp(foe,id,slot)
  heal(Effects.kill_heal(run_state))
  spawn_reward_pickup("supplies",2*Catalog.count(run_state.cards,"scavenger"),foe.global_position+Vector3.UP*0.38)
  spread_burning_death(foe)
@@ -3818,6 +3905,7 @@ func build_run_heading() -> String:
  if in_run:
   var objective: String="Find exit" if cleared.has(3) else ("Defeat guardian" if cleared.has(1) and cleared.has(2) else "Clear two combat rooms")
   result=loc("SECTOR %d/%d   |   CR %d   |   Threats %d\n%s\nLuck %+d | Curses %d | Tech x%.2f")%[sector,SECTORS,run_state.credits,remaining,loc(objective),shop.luck(),Effects.total_curses(run_state),float(stats.technology)]
+  result+="\nXP %d"%profile.xp
   if current_room==3 and is_instance_valid(boss_encounter) and not boss_encounter.stopped:
    result+="\n"+loc(boss_encounter.description())
   result+="\n"+loc(RunConfig.name_for(difficulty))+" | "+loc(str(layout.rooms[current_room].kind).capitalize())+"  |  "+loc("E interact / M map / Esc pause") if current_room>=0 else "\n"+loc("E interact / M map / Esc pause")
@@ -4278,7 +4366,7 @@ func set_paused(value: bool) -> void:
    exit_save.pressed.connect(func():
     exit_save.disabled=true
     var note:=Label.new()
-    note.text=loc("Resume from the previous checkpoint.\nAll subsequent actions will be lost.")
+    note.text=loc("Resume from the previous checkpoint.\nCombat XP is retained.")
     panel.add_child(note)
     button(panel,"Confirm exit to menu",show_menu))
    var confirm:=Button.new()
@@ -4288,7 +4376,7 @@ func set_paused(value: bool) -> void:
    confirm.pressed.connect(func():
     confirm.disabled=true
     var warning:=Label.new()
-    warning.text=loc("Current sector progress is lost.\nCompleted sector XP is retained.")
+    warning.text=loc("Current sector progress is lost.\nEarned XP is retained.")
     panel.add_child(warning)
     button(panel,"Confirm abandon",func():
      set_paused(false)

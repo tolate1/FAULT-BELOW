@@ -61,38 +61,73 @@ func restart() -> void:
  open_scene()
  await frames()
 
+func combat_orbs() -> Array[Pickup]:
+ var drops: Array[Pickup]=[]
+ for pickup in scene.reward_pickups:
+  if pickup.kind=="xp":
+   drops.append(pickup)
+ return drops
+
 func room_drop() -> bool:
- scene.build_world(true,42)
+ scene.build_world(true,42,false,{},"high")
  await position_player(scene.layout.center(1)+Vector3(0,0.1,4.5))
  var opening: int=scene.run_state.credits
- var expected:=15
+ var xp: int=scene.profile.xp
+ var expected:=27
  for foe in scene.world.get_children():
   if foe is Enemy and foe.room_center==scene.layout.center(1):
-   expected+=6 if foe.elite.is_empty() else 25
    foe.hurt(10000)
- if not check(scene.cleared.has(1) and scene.run_state.credits==opening and scene.reward_pickups.size()==3,"Real defeats and room clear create three unpaid drops"):
+ var orbs:=combat_orbs()
+ if not check(scene.cleared.has(1) and scene.run_state.credits==opening and scene.profile.xp==xp and orbs.size()==2 and orbs[0].amount==1,"Ordinary kills leave unpaid CR and XP at death"):
+  return false
+ var home:=orbs[0].home
+ await position_player(home+Vector3(0,-0.42,2.85))
+ scene.player.rotation.y=0
+ scene.player.pitch=-0.26
+ scene.player.camera.rotation.x=-0.26
+ await capture("59-combat-xp-drop")
+ scene.store.path="user://missing-pickup-directory/profile.cfg"
+ await position_player(home+Vector3(0,-0.42,1.65))
+ if not check(is_instance_valid(orbs[0]) and orbs[0].position.distance_to(home)>0.05 and scene.profile.xp==xp,"XP pulls toward the player before credit"):
+  return false
+ await frames(40)
+ if not check(scene.profile.xp==xp and combat_orbs().size()==2,"Failed combat XP write rolls back balance and retains the orb"):
+  return false
+ scene.store.path=CHECKPOINT
+ await frames(90)
+ if not check(scene.profile.xp==xp+1 and combat_orbs().size()==1,"A combat orb credits permanent XP exactly once"):
+  return false
+ var uncollected_home:=combat_orbs()[0].home
+ # Continue from the older entrance snapshot replays combat, but its XP
+ # journal must retain both the settled marker and the unpaid drop.
+ await restart()
+ scene.resume_checkpoint()
+ await frames()
+ orbs=combat_orbs()
+ if not check(scene.in_run and scene.profile.xp==xp+1 and orbs.size()==1 and orbs[0].home.is_equal_approx(uncollected_home),"Entrance Continue restores exactly the unpaid XP"):
+  return false
+ await position_player(scene.layout.center(1)+Vector3(0,0.1,4.5))
+ for foe in scene.world.get_children():
+  if foe is Enemy and foe.room_center==scene.layout.center(1):
+   foe.hurt(10000)
+ if not check(combat_orbs().size()==1 and scene.profile.xp==xp+1,"Replayed kills cannot issue either orb again"):
   return false
  await position_player(scene.layout.center(0)+Vector3(0,0.1,3))
  await frames(35)
  var pending: Array=scene.reward_snapshot()
- if not check(scene.run_state.credits==opening and pending.size()==3 and scene.save_safe_checkpoint(),"Outside radius: balance stable; three pending drops saved"):
+ if not check(scene.run_state.credits==opening and pending.size()==3 and scene.save_safe_checkpoint(),"Outside radius: CR balance stable and pending loot saved"):
   return false
  await restart()
  scene.resume_checkpoint()
  await frames()
  var restored: Array=scene.reward_snapshot()
- if not check(scene.in_run and scene.run_state.credits==opening and restored.size()==pending.size(),"Fresh Continue restores pending count and unopened CR"):
+ if not check(scene.in_run and scene.run_state.credits==opening and restored.size()==pending.size() and combat_orbs().size()==1,"Safe Continue restores pending CR and XP"):
   return false
  for i in range(pending.size()):
-  if not check(restored[i].amount==pending[i].amount and restored[i].kind==pending[i].kind and restored[i].position.is_equal_approx(pending[i].position),"Continue restores each drop payload and resting position"):
+  if not check(restored[i].amount==pending[i].amount and restored[i].kind==pending[i].kind and restored[i].position.is_equal_approx(pending[i].position),"Continue restores each CR payload and position"):
    return false
  var first: Pickup=scene.reward_pickups[0]
- var home:=first.home
- await position_player(home+Vector3(0,-0.28,2.8))
- scene.player.rotation.y=0
- scene.player.pitch=-0.36
- scene.player.camera.rotation.x=-0.36
- await capture("57-cr-before-collection")
+ home=first.home
  var barrier: Node3D=scene.box_at(home+Vector3(0,0.35,0.8),Vector3(0.95,1.25,0.18),Color.GRAY)
  await position_player(home+Vector3(0,-0.28,1.65))
  await frames(20)
@@ -100,16 +135,13 @@ func room_drop() -> bool:
   return false
  barrier.queue_free()
  await frames(4)
- if not check(is_instance_valid(first) and first.position.distance_to(home)>0.05 and scene.run_state.credits==opening,"Magnet visibly moves parcel before CR is credited"):
-  return false
- await frames(40)
- if not check(scene.run_state.credits>opening and scene.reward_pickups.size()<3,"Only parcels that reached player credited"):
+ if not check(is_instance_valid(first) and first.position.distance_to(home)>0.05 and scene.run_state.credits==opening,"Magnet moves the parcel before CR is credited"):
   return false
  for pickup in scene.reward_pickups.duplicate():
   if is_instance_valid(pickup):
    await position_player(pickup.home+Vector3(0,-0.28,0.65))
    await frames(35)
- if not check(scene.run_state.credits==opening+expected and scene.reward_pickups.is_empty(),"Kill and room rewards credit exactly once"):
+ if not check(scene.run_state.credits==opening+expected and scene.profile.xp==xp+2 and scene.reward_pickups.is_empty(),"Kill and clear rewards credit exactly once"):
   return false
  await position_player(scene.layout.center(0)+Vector3(0,0.1,3))
  if not check(scene.save_safe_checkpoint(),"Save settled currency"):
@@ -117,7 +149,7 @@ func room_drop() -> bool:
  await restart()
  scene.resume_checkpoint()
  await frames()
- return check(scene.run_state.credits==opening+expected and scene.reward_pickups.is_empty(),"Continue cannot restore collected drops")
+ return check(scene.run_state.credits==opening+expected and scene.profile.xp==xp+2 and scene.reward_pickups.is_empty(),"Continue cannot restore collected drops")
 
 func cache_drop() -> bool:
  var cache: Node3D=scene.caches[1]
@@ -175,6 +207,9 @@ func boss_and_supplies() -> bool:
  for foe in scene.world.get_children():
   if foe is Enemy and foe.room_center==scene.layout.center(2):
    foe.hurt(10000)
+ var elite_drops:=combat_orbs().filter(func(drop: Pickup) -> bool: return drop.amount==2)
+ if not check(elite_drops.size()==1,"Elite death releases a distinct two-XP orb"):
+  return false
  await frames()
  var cache: Node3D=scene.caches[2]
  cache.reward="card"
@@ -196,12 +231,13 @@ func boss_and_supplies() -> bool:
   helper.hurt(10000)
  boss.hurt(10000)
  boss.hurt(10000)
- if not check(boss.dead and scene.cleared.has(3) and scene.run_state.credits==before and scene.reward_pickups.size()==drops_before+3,"Guardian, one combat helper and boss clear each drop CR"):
+ if not check(boss.dead and scene.cleared.has(3) and scene.run_state.credits==before and scene.reward_pickups.size()==drops_before+5,"Guardian and combat helper drop CR and XP; the room drops CR"):
   return false
  var boss_total:=0
  for drop in scene.reward_pickups.slice(drops_before):
-  boss_total+=drop.amount
- if not check(boss_total==116,"Boss and helper pay the existing budget"):
+  if drop.kind=="cr":
+   boss_total+=drop.amount
+ if not check(boss_total==116 and combat_orbs().any(func(drop: Pickup) -> bool: return drop.amount==7),"Boss drops seven XP and preserves the CR budget"):
   return false
  var supply: Node3D
  for body in scene.stations:
@@ -235,20 +271,21 @@ func boss_and_supplies() -> bool:
  for packet in scene.reward_pickups:
   if packet.kind=="cr":
    remaining+=packet.amount
- return check(remaining==waiting and scene.profile.checkpoint.get("pickups",[]).size()>0,"Entrance and its checkpoint preserve unpaid carryover")
+ return check(remaining==waiting and scene.profile.checkpoint.get("pickups",[]).size()>0 and combat_orbs().size()>0,"Entrance and its checkpoint preserve unpaid CR and XP")
 
 func profile_pickup() -> bool:
  # Settle the expedition after the real sector transition.
  var xp: int=scene.profile.xp
+ var pending:=31-(xp-7)
  scene.finish_run(false,"abandoned")
  scene.finish_run(false,"abandoned")
- if not check(scene.profile.xp==xp and scene.profile.pending_xp==25 and scene.profile.checkpoint.is_empty(),"One expedition settlement queues exactly its original XP; screen awards nothing"):
+ if not check(scene.profile.xp==xp and scene.profile.pending_xp==pending and scene.profile.checkpoint.is_empty(),"One expedition settlement queues exactly its original XP; screen awards nothing"):
   return false
  await restart()
- if not check(scene.profile.xp==xp and scene.profile.pending_xp==25,"Pending expedition XP survives restart"):
+ if not check(scene.profile.xp==xp and scene.profile.pending_xp==pending,"Pending expedition XP survives restart"):
   return false
  scene.profile.challenge_progress["victory"]=1
- if not check(scene.claim_challenge("victory") and not scene.claim_challenge("victory") and scene.profile.xp==xp and scene.profile.pending_xp==125,"One challenge claim queues its existing XP"):
+ if not check(scene.claim_challenge("victory") and not scene.claim_challenge("victory") and scene.profile.xp==xp and scene.profile.pending_xp==pending+100,"One challenge claim queues its existing XP"):
   return false
  await restart()
  scene.build_world(false)
@@ -265,18 +302,44 @@ func profile_pickup() -> bool:
  scene.store.path="user://missing-pickup-directory/profile.cfg"
  await position_player(where+Vector3(0,-0.35,0.9))
  await frames(40)
- if not check(scene.profile.xp==xp and scene.profile.pending_xp==125 and scene.reward_pickups.size()==1,"Atomic save failure retains parcel and XP budget"):
+ if not check(scene.profile.xp==xp and scene.profile.pending_xp==pending+100 and scene.reward_pickups.size()==1,"Atomic save failure retains parcel and XP budget"):
   return false
  scene.store.path=CHECKPOINT
  await frames(90)
- if not check(scene.profile.xp==xp+125 and scene.profile.pending_xp==0 and scene.reward_pickups.is_empty(),"Successful arrival persists XP and consumes parcel"):
+ if not check(scene.profile.xp==xp+pending+100 and scene.profile.pending_xp==0 and scene.reward_pickups.is_empty(),"Successful arrival persists XP and consumes parcel"):
   return false
  await restart()
  scene.build_world(false)
  await frames()
- return check(scene.profile.xp==xp+125 and scene.reward_pickups.is_empty(),"No XP duplication after restart")
+ return check(scene.profile.xp==xp+pending+100 and scene.reward_pickups.is_empty(),"No XP duplication after restart")
+
+func partial_and_reentry() -> bool:
+ var xp: int=scene.profile.xp
+ scene.build_world(true,42)
+ await position_player(scene.layout.center(1)+Vector3(0,0.1,4.5))
+ for foe in scene.world.get_children():
+  if foe is Enemy and foe.room_center==scene.layout.center(1):
+   foe.hurt(10000)
+   break
+ scene.finish_run(false,"abandoned")
+ await restart()
+ if not check(scene.profile.xp==xp and scene.profile.pending_xp==1 and scene.profile.history[0].xp==1,"Early abandonment banks only the earned orb for hub pickup"):
+  return false
+ scene.build_world(true,42)
+ await position_player(scene.layout.center(1)+Vector3(0,0.1,4.5))
+ for foe in scene.world.get_children():
+  if foe is Enemy and foe.room_center==scene.layout.center(1):
+   foe.hurt(10000)
+   break
+ scene.show_menu()
+ if not check(scene.discard_checkpoint() and scene.profile.pending_xp==2 and scene.profile.xp==xp,"Discard redirects unpaid combat XP without crediting it"):
+  return false
+ await restart()
+ scene.build_world(false)
+ return check(scene.reward_pickups.size()==1 and scene.reward_pickups[0].amount==2 and scene.profile.xp==xp,"Hub re-entry restores a single parcel with both unpaid XP")
 
 func run_test() -> void:
+ RenderingServer.render_loop_enabled=false
  for suffix in ["",".bak",".tmp"]:
   var file:=ProjectSettings.globalize_path(CHECKPOINT+suffix)
   if FileAccess.file_exists(file):
@@ -291,7 +354,7 @@ func run_test() -> void:
  await restart()
  if not check(scene.profile.xp==7 and scene.profile.pending_xp==0,"Legacy XP stays credited and spawns no duplicate"):
   return
- if not await room_drop() or not await cache_drop() or not await event_and_fortune() or not await boss_and_supplies() or not await profile_pickup():
+ if not await room_drop() or not await cache_drop() or not await event_and_fortune() or not await boss_and_supplies() or not await profile_pickup() or not await partial_and_reentry():
   return
- print("Physical pickup smoke passed: kills, clear, cache, trial, roulette, sector carry, pending and settled Continue, expedition and challenge XP, save failure")
+ print("Physical pickup smoke passed: normal, elite and boss XP, magnet and rollback, entrance replay and safe Continue, physical CR and loot, sector carry and unchanged completed-sector XP budget")
  quit()

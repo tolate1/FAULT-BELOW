@@ -12,6 +12,7 @@ var heal: int
 var item: String
 var token: String
 var home: Vector3
+var combat_id:=Vector3i.ZERO
 var retry_left:=0.0
 
 func _init(reward: Dictionary) -> void:
@@ -33,8 +34,8 @@ func _ready() -> void:
  visual.material_override=material
  if kind=="xp":
   var orb:=SphereMesh.new()
-  orb.radius=0.14
-  orb.height=0.28
+  orb.radius=0.19
+  orb.height=0.38
   visual.mesh=orb
  else:
   var pack:=BoxMesh.new()
@@ -77,7 +78,7 @@ static func valid_run_rewards(value: Variant) -> bool:
   var pos: Variant=reward.get("position")
   var units: Variant=reward.get("amount")
   var healing: Variant=reward.get("heal",0)
-  if not pos is Vector3 or not pos.is_finite() or absf(pos.x)>300 or absf(pos.z)>300 or absf(pos.y)>10:
+  if not valid_position(pos):
    return false
   if not units is int or units<0 or units>100000000 or not healing is int or healing<0 or healing>1000000:
    return false
@@ -88,3 +89,6 @@ static func valid_run_rewards(value: Variant) -> bool:
   if (reward.kind=="cr" and (units==0 or healing!=0)) or (reward.kind=="supplies" and units==0 and healing==0):
    return false
  return true
+
+static func valid_position(pos: Variant) -> bool:
+ return pos is Vector3 and pos.is_finite() and absf(pos.x)<=300 and absf(pos.z)<=300 and absf(pos.y)<=10
