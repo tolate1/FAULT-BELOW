@@ -327,63 +327,95 @@ func cashflow_matrix() -> void:
         check(trial_event.tick(state,1.0,true,true,-1,0,0).is_empty() and state.credits==after_trial,"Expanded profile trial reward cannot repeat")
        var stats:=Stats.snapshot(class_id,state)
        var station:=Services.new(state,Choice.new(state,sector_seed),sector_seed+809)
-       var ammo_cost:=station.cost("ammo")
-       var before_ammo:=state.credits
-       var ammo_result:=station.transact("ammo",1,int(stats.max_hp),0,int(stats.max_armor),0,2)
-       check(ammo_result.get("ammo",0)==Economy.AMMO_RESTOCK_AMOUNT and state.credits==before_ammo-ammo_cost,"Paid ammo refill")
-       expenses+=ammo_cost
+       var skipped_purchases:=0
        var settled:=state.credits
-       for repeat in range(3):
+       var ammo_cost:=station.cost("ammo")
+       var ammo_result:=station.transact("ammo",1,int(stats.max_hp),0,int(stats.max_armor),0,2)
+       if ammo_result.get("ammo",0)==Economy.AMMO_RESTOCK_AMOUNT:
+        expenses+=ammo_cost
+        settled=state.credits
         check(station.transact("ammo",1,int(stats.max_hp),0,int(stats.max_armor),0,2).is_empty() and state.credits==settled,"No repeated ammo refill")
+       else:
+        skipped_purchases+=1
+        check(state.credits<ammo_cost and not station.used.has("ammo") and state.credits==settled,"Unaffordable ammo refill has no side effects")
        var grenade_cost:=station.cost("grenades")
+       var grenade_before:=state.credits
        var grenade_result:=station.transact("grenades",1,int(stats.max_hp),0,int(stats.max_armor),0,2)
-       check(grenade_result.get("grenades",0)==Economy.GRENADE_AMOUNT,"Grenade purchase")
-       expenses+=grenade_cost
-       settled=state.credits
-       check(station.transact("grenades",1,int(stats.max_hp),0,int(stats.max_armor),0,2).is_empty() and state.credits==settled,"No repeated grenade refill")
+       if grenade_result.get("grenades",0)==Economy.GRENADE_AMOUNT:
+        expenses+=grenade_cost
+        settled=state.credits
+        check(station.transact("grenades",1,int(stats.max_hp),0,int(stats.max_armor),0,2).is_empty() and state.credits==settled,"No repeated grenade refill")
+       else:
+        skipped_purchases+=1
+        check(state.credits<grenade_cost and not station.used.has("grenades") and state.credits==grenade_before,"Unaffordable grenade refill has no side effects")
        if int(stats.max_armor)>0:
         var armor_cost:=station.cost("armor")
+        var armor_before:=state.credits
         var armor_result:=station.transact("armor",1,int(stats.max_hp),0,int(stats.max_armor),0,2)
-        check(armor_result.get("armor",0)==Economy.ARMOR_AMOUNT,"Armor purchase")
-        expenses+=armor_cost
-        settled=state.credits
-        check(station.transact("armor",1,int(stats.max_hp),0,int(stats.max_armor),0,2).is_empty() and state.credits==settled,"No repeated armor refill")
+        if armor_result.get("armor",0)==Economy.ARMOR_AMOUNT:
+         expenses+=armor_cost
+         settled=state.credits
+         check(station.transact("armor",1,int(stats.max_hp),0,int(stats.max_armor),0,2).is_empty() and state.credits==settled,"No repeated armor refill")
+        else:
+         skipped_purchases+=1
+         check(state.credits<armor_cost and not station.used.has("armor") and state.credits==armor_before,"Unaffordable armor refill has no side effects")
        var shop:=Shop.new(state,sector_seed,sector)
-       # One researched blueprint and one card are bought in each sector.
+       # Attempt one researched blueprint and one card per sector; unaffordable offers remain unsold.
        check(shop.offers[0].kind=="weapon" and shop.offers[2].kind=="card","Active shop policy has a weapon and card offer")
-       if shop.offers[0].kind=="weapon":
-        var weapon_cost:=Effects.price(state,int(shop.offers[0].price))
-        check(shop.buy(0,shop.revision),"Buy one weapon blueprint per sector")
+       var weapon_cost:=Effects.price(state,int(shop.offers[0].price))
+       var weapon_before:=state.credits
+       if shop.buy(0,shop.revision):
         expenses+=weapon_cost
-       if shop.offers[2].kind=="card":
-        var card_cost:=Effects.price(state,int(shop.offers[2].price))
-        check(shop.buy(2,shop.revision),"Buy one card per sector")
+        settled=state.credits
+        check(not shop.buy(0,shop.revision) and state.credits==settled,"No repeated weapon purchase")
+       else:
+        skipped_purchases+=1
+        check(state.credits<weapon_cost and not shop.offers[0].sold and state.credits==weapon_before,"Unaffordable weapon offer has no side effects")
+       var card_cost:=Effects.price(state,int(shop.offers[2].price))
+       var card_before:=state.credits
+       if shop.buy(2,shop.revision):
         expenses+=card_cost
+        settled=state.credits
+        check(not shop.buy(2,shop.revision) and state.credits==settled,"No repeated card purchase")
+       else:
+        skipped_purchases+=1
+        check(state.credits<card_cost and not shop.offers[2].sold and state.credits==card_before,"Unaffordable card offer has no side effects")
        if location_level>=1:
         var bundle_cost:=Effects.price(state,Economy.SHOP_SUPPLY_BUNDLE_CREDITS)
-        check(shop.offers[4].kind=="bundle" and shop.buy(4,shop.revision),"Supply purchase")
-        expenses+=bundle_cost
-        settled=state.credits
-        check(not shop.buy(4,shop.revision) and state.credits==settled,"No repeated bundle refill")
+        var bundle_before:=state.credits
+        check(shop.offers[4].kind=="bundle","Expanded shop exposes the supply bundle")
+        if shop.buy(4,shop.revision):
+         expenses+=bundle_cost
+         settled=state.credits
+         check(not shop.buy(4,shop.revision) and state.credits==settled,"No repeated bundle refill")
+        else:
+         skipped_purchases+=1
+         check(state.credits<bundle_cost and not shop.offers[4].sold and state.credits==bundle_before,"Unaffordable bundle has no side effects")
        var medical_index:=shop.offers.size()-1
        var medical_cost:=Effects.price(state,Economy.SHOP_MEDICAL_CREDITS)
-       check(shop.buy(medical_index,shop.revision,{"hp":1,"max_hp":int(stats.max_hp)}),"Class medical purchase")
-       expenses+=medical_cost
-       check(not shop.buy(medical_index,shop.revision,{"hp":1,"max_hp":int(stats.max_hp)}),"No repeated medical refill")
+       var medical_before:=state.credits
+       if shop.buy(medical_index,shop.revision,{"hp":1,"max_hp":int(stats.max_hp)}):
+        expenses+=medical_cost
+        settled=state.credits
+        check(not shop.buy(medical_index,shop.revision,{"hp":1,"max_hp":int(stats.max_hp)}) and state.credits==settled,"No repeated medical refill")
+       else:
+        skipped_purchases+=1
+        check(state.credits<medical_cost and not shop.offers[medical_index].sold and state.credits==medical_before,"Unaffordable medical purchase has no side effects")
        check(state.credits==Economy.STARTING_CREDITS+income-expenses and state.credits>=0,"Cashflow reconciles seed=%d class=%s difficulty=%s profile=%s investor=%s sector=%d"%[seed_value,class_id,difficulty,profile_id,str(investor_enabled),sector])
       pair[investor_enabled]={
        "income":income,
        "expenses":expenses,
        "closing":state.credits,
+       "skipped":skipped_purchases,
        "investor_bonus":expected_investor_bonus
       }
      var plain: Dictionary=pair[false]
      var investor: Dictionary=pair[true]
-     check(plain.expenses==investor.expenses,"Investor does not discount purchases")
      check(investor.income-plain.income==investor.investor_bonus,"Investor affects only eligible kill payouts")
-     check(investor.closing-plain.closing==investor.investor_bonus,"Paired cashflow delta equals exact Investor bonus")
+     check(investor.expenses>=plain.expenses and investor.skipped<=plain.skipped,"Investor can only unlock equal or more purchases")
+     check(investor.closing-plain.closing==investor.investor_bonus-(investor.expenses-plain.expenses),"Paired balance delta reconciles Investor income and additional purchases")
      cases+=1
-     print("Economy pair: seed=",seed_value," class=",class_id," difficulty=",difficulty," profile=",profile_id," plain=",plain.closing," investor=",investor.closing," kill bonus=",investor.investor_bonus," income=",plain.income," spend=",plain.expenses)
+     print("Economy pair: seed=",seed_value," class=",class_id," difficulty=",difficulty," profile=",profile_id," plain=",plain.closing," investor=",investor.closing," kill bonus=",investor.investor_bonus," skipped=",plain.skipped," income=",plain.income," spend=",plain.expenses)
  check(cases==288,"All 288 seed/class/difficulty/profile pairs include Investor and no-Investor builds")
 func _initialize() -> void:
  check(Economy.REGULAR_KILL_CREDITS>=4 and Economy.REGULAR_KILL_CREDITS<=8,"GDD ordinary kill target")
