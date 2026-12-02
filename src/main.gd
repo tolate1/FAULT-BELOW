@@ -585,7 +585,10 @@ var tutorial_run: Run
 var tutorial_shop: Shop
 var tutorial_pedestals: Array[Pedestal]=[]
 var tutorial_research_done: bool=false
-const TUTORIAL_TOTAL:=9
+var tutorial_airlock: StaticBody3D
+var tutorial_airlock_open: bool=false
+const TUTORIAL_AIRLOCK:=Vector3(6.9,1.3,8.4)
+const TUTORIAL_TOTAL:=10
 var practice_ids: Array[String]=[]
 var practice_targets: Array[Enemy]=[]
 var practice_damage: int=0
@@ -637,6 +640,8 @@ func clear_scene() -> void:
  tutorial_shop=null
  tutorial_pedestals.clear()
  tutorial_research_done=false
+ tutorial_airlock=null
+ tutorial_airlock_open=false
  practice_ids.clear()
  practice_targets.clear()
  practice_ladder=null
@@ -825,7 +830,7 @@ func show_menu(message: String="") -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="0.5c / GRAYBOX"
+ version.text="0.5d / GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  var info := Label.new()
@@ -1706,6 +1711,7 @@ func open_tutorial() -> void:
  tutorial_reloads=0
  status="Guided training — no resources or progression consumed"
  build_tutorial_shop()
+ build_tutorial_airlock()
 func tutorial_key(action: String) -> String:
  return binding_label(int(control_keys.get(action,DEFAULT_KEYS.get(action,KEY_NONE))))
 func tutorial_hint() -> String:
@@ -1719,6 +1725,7 @@ func tutorial_hint() -> String:
   6: return "Buy Calibration at the gold training pedestal (+15% damage)"
   7: return "Use the mock research terminal to unlock a training blueprint"
   8: return "Buy the blue blueprint; it replaces your active weapon"
+  9: return ("Walk through the training airlock" if tutorial_airlock_open else "Open the training airlock with "+tutorial_key("interact"))
  return "Training complete. Use the exit station or Esc to return."
 func update_tutorial() -> void:
  if not tutorial_active or tutorial_step>=TUTORIAL_TOTAL:
@@ -1730,9 +1737,27 @@ func update_tutorial() -> void:
   2: done=tutorial_reloads>0 and weapon.reload_left<=0.0
   3: done=player.flashlight_enabled
   4: done=course_step==5
+  9:
+   var offset:=player.position-TUTORIAL_AIRLOCK
+   done=tutorial_airlock_open and player.is_on_floor() and absf(offset.x)<1.2 and offset.z>1.0 and offset.z<3.4
  if done:
   tutorial_step+=1
-  status="Training step %d/%d complete"%[tutorial_step,TUTORIAL_TOTAL]
+  status="Guided training complete — no XP awarded" if tutorial_step==TUTORIAL_TOTAL else "Training step %d/%d complete"%[tutorial_step,TUTORIAL_TOTAL]
+func build_tutorial_airlock() -> void:
+ var steel:=Color(0.34,0.42,0.43)
+ for side in [-1,1]:
+  box_at(TUTORIAL_AIRLOCK+Vector3(1.55*side,0.2,1.8),Vector3(0.3,3.0,3.6),steel)
+ box_at(TUTORIAL_AIRLOCK+Vector3(0,1.45,0),Vector3(2.8,0.3,0.4),steel)
+ tutorial_airlock=box_at(TUTORIAL_AIRLOCK,Vector3(2.8,2.6,0.26),Color(0.26,0.44,0.47))
+ course_sign(TUTORIAL_AIRLOCK+Vector3(0,1.95,0),"TRAINING AIRLOCK")
+ station(Vector3(TUTORIAL_AIRLOCK.x,0.7,11.3),"Training exit",109)
+func open_tutorial_airlock() -> bool:
+ if not tutorial_active or tutorial_step!=9 or tutorial_airlock_open or not is_instance_valid(tutorial_airlock):
+  return false
+ tutorial_airlock_open=true
+ tutorial_airlock.position.y=4.2
+ status="Airlock open — proceed through the doorway"
+ return true
 func build_tutorial_shop() -> void:
  # Deliberately isolated: never use the permanent profile or active expedition state.
  tutorial_run=Run.new()
@@ -1782,8 +1807,8 @@ func tutorial_purchase(index: int) -> bool:
   if tutorial_run.weapon not in practice_ids:
    practice_ids.append(tutorial_run.weapon)
   practice_reset(tutorial_run.weapon)
-  tutorial_step=TUTORIAL_TOTAL
-  status="Guided training complete — no XP awarded"
+  tutorial_step=9
+  status="Blueprint equipped — proceed to the training airlock"
  update_tutorial_shop()
  return true
 func open_practice() -> void:
@@ -1991,6 +2016,11 @@ func tick_practice(delta: float) -> void:
   return
  var hit:=ray(2.5)
  if hit.is_empty(): return
+ if tutorial_active and hit.collider==tutorial_airlock:
+  prompt.text=tutorial_key("interact")+": Open training airlock" if tutorial_step==9 else "Training airlock locked until the blueprint lesson is complete"
+  if Input.is_action_just_pressed("interact"):
+   open_tutorial_airlock()
+  return
  if tutorial_active and hit.collider is Pedestal and hit.collider in tutorial_pedestals:
   var index:=tutorial_pedestals.find(hit.collider)
   prompt.text=tutorial_key("interact")+": "+("LOCKED BLUEPRINT / Training research required" if index==1 and not tutorial_research_done else tutorial_shop.describe(index))
@@ -2005,7 +2035,7 @@ func tick_practice(delta: float) -> void:
    if Input.is_action_just_pressed("interact") and not tutorial_research():
     status="Training research locked or already completed"
   109:
-   prompt.text="E: Return to main menu"
+   prompt.text=tutorial_key("interact")+": Return to main menu"
    if Input.is_action_just_pressed("interact"): show_menu.call_deferred()
   110:
    var next: String=practice_ids[posmod(practice_ids.find(weapon.id)+1,practice_ids.size())]

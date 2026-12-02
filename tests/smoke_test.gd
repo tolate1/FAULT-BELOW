@@ -2748,7 +2748,7 @@ func run_test() -> void:
  await physics_frame
  if not check(scene.practice_mode and not scene.in_run and scene.run_state==null and scene.practice_targets.size()==3 and scene.tutorial_active and scene.tutorial_step==0,"Isolated training scene"):
   return
- if not check(not scene.tutorial_purchase(0) and not scene.tutorial_purchase(1) and not scene.tutorial_research(),"Tutorial prevents skipping lessons"):
+ if not check(not scene.tutorial_purchase(0) and not scene.tutorial_purchase(1) and not scene.tutorial_research() and not scene.open_tutorial_airlock(),"Tutorial prevents skipping lessons"):
   return
  Input.action_press("forward")
  for frame in range(45):
@@ -2882,9 +2882,39 @@ func run_test() -> void:
  if not check(scene.tutorial_step==8 and scene.tutorial_research_done and not scene.tutorial_research(),"Tutorial research through E"):
   return
  await training_interact(scene,scene.tutorial_pedestals[1],0.8)
- if not check(scene.tutorial_step==scene.TUTORIAL_TOTAL and scene.weapon.id=="compact_smg" and scene.tutorial_run.credits==25 and not scene.tutorial_purchase(1),"Tutorial blueprint replaces active weapon and completes"):
+ if not check(scene.tutorial_step==9 and scene.weapon.id=="compact_smg" and scene.tutorial_run.credits==25 and not scene.tutorial_purchase(1),"Tutorial blueprint replaces active weapon and exposes the airlock lesson"):
   return
- print("Guided tutorial: 9 lessons, input interaction, isolated economy")
+ # Controlled approach to the outside of the airlock, then real walk and E.
+ var airlock: StaticBody3D=scene.tutorial_airlock
+ var doorway: Vector3=airlock.position
+ scene.player.position=Vector3(doorway.x,0.1,doorway.z-1.6)
+ scene.player.velocity=Vector3.ZERO
+ scene.player.rotation.y=PI
+ scene.player.pitch=0
+ scene.player.camera.rotation.x=0
+ for frame in range(10): await physics_frame
+ Input.action_press("forward")
+ for frame in range(25): await physics_frame
+ Input.action_release("forward")
+ var door_hit: Dictionary=scene.ray(2.5)
+ if not check(scene.player.position.z<doorway.z and door_hit.get("collider")==airlock and not scene.tutorial_airlock_open and scene.tutorial_step==9,"Closed training airlock physically blocks progress"):
+  return
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
+ if not check(scene.tutorial_airlock_open and airlock.position.y>3.0 and scene.tutorial_step==9 and not scene.open_tutorial_airlock(),"Interact opens the gate once; crossing is still required"):
+  return
+ Input.action_press("forward")
+ for frame in range(45):
+  await physics_frame
+  if scene.tutorial_step==scene.TUTORIAL_TOTAL: break
+ Input.action_release("forward")
+ if not check(scene.tutorial_step==scene.TUTORIAL_TOTAL and scene.player.position.z>doorway.z+1.0,"Walking through the airlock completes guided training"):
+  return
+ await capture("55-training-airlock")
+ print("Guided tutorial: 10 lessons, input interaction, physical airlock and isolated economy")
  # A new attempt that leaves the lane is abandoned; it cannot overwrite best time.
  var best_time: float=scene.course_best
  scene.player.position=Vector3(scene.COURSE_X,0.1,3)
@@ -2992,7 +3022,18 @@ func run_test() -> void:
  scene.player.velocity=Vector3(0,-20,0)
  if not check(scene.handle_out_of_bounds() and scene.player.position.y>0 and scene.player.velocity==Vector3.ZERO and scene.course_best==best_time,"Practice fall recovers without losing best time"):
   return
- scene.show_menu()
+ scene.player.position=Vector3(doorway.x,0.1,doorway.z+1.3)
+ scene.player.velocity=Vector3.ZERO
+ scene.player.rotation.y=PI
+ scene.player.pitch=-0.42
+ scene.player.camera.rotation.x=-0.42
+ for frame in range(12): await physics_frame
+ Input.action_press("interact")
+ await physics_frame
+ await process_frame
+ Input.action_release("interact")
+ await physics_frame
+ await process_frame
  if not check(not scene.practice_mode and scene.profile.xp==practice_xp and scene.profile.checkpoint==practice_cp and scene.profile.history==practice_history and scene.profile.challenge_progress==practice_challenges,"Training leaves profile and checkpoint untouched"):
   return
  # A failed expedition cannot remain stuck under the map or grant duplicate XP.
