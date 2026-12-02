@@ -3971,7 +3971,7 @@ func _physics_process(delta: float) -> void:
     clear_confirmation()
     status="Reward declined"
  elif stage == -6:
-  prompt.text += "\nSupply cache empty" if supply_used else "\nE: take 30 HP and 36 reserve ammo"
+  prompt.text += "\nSupply cache empty" if supply_used else ("\nE: take %d HP and %d reserve ammo"%[Economy.SUPPLY_CACHE_HEAL,Economy.SUPPLY_CACHE_AMMO])
  elif stage == -1:
   prompt.text += "\nE: Prepare expedition"
  else:
@@ -4018,8 +4018,8 @@ func _physics_process(delta: float) -> void:
   elif stage == -6:
    if not supply_used:
     supply_used=true
-    heal(30)
-    weapon.reserve+=36
+    heal(Economy.SUPPLY_CACHE_HEAL)
+    weapon.reserve+=Economy.SUPPLY_CACHE_AMMO
     status="Supplies received"
   elif stage==108 and not in_run:
    open_practice.call_deferred()
