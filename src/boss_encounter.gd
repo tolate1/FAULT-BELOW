@@ -79,6 +79,7 @@ func try_pending_spawns() -> void:
    foe.hp=55 if style==1 else 70
   get_parent().add_child(foe)
   foe.global_position=chosen
+  foe.set_meta("boss_spawn_slot",i)
   occupied_spawns.append(chosen)
   pending_objectives.erase(i)
   minions.append(foe)

@@ -59,7 +59,7 @@ func claim(index: int) -> Dictionary:
   if not offer.curse.is_empty() and Effects.add_curse(state,offer.curse):
    text+=" / Curse: "+str(Effects.CURSES[offer.curse][0])
  else:
-  state.credits+=Economy.CARD_VOUCHER_CREDITS
+  state.grant_credits(Economy.CARD_VOUCHER_CREDITS)
   text="Card unavailable: +%d CR"%Economy.CARD_VOUCHER_CREDITS
  resolved=true
  selected=index
@@ -69,5 +69,5 @@ func decline() -> Dictionary:
   return {}
  resolved=true
  var reward:=20*Catalog.count(state.cards,"recycler")
- state.credits+=reward
+ state.grant_credits(reward)
  return {"text":"Card group declined"+(" / +%d CR"%reward if reward>0 else "")}

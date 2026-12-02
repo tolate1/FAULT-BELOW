@@ -113,20 +113,20 @@ func claim(state: Run) -> Dictionary:
  match reward:
   "credits":
    var amount:=80 if boss else 40
-   state.credits+=amount
+   state.grant_credits(amount)
    result.text="+%d CR"%amount
   "card":
-   if state.grant_card(card_id):
+   if state.grant_loot_card(card_id,25):
     result.text="Card: "+str(Catalog.DATA[card_id][0])
    else:
-    state.credits+=25
+    state.grant_credits(25)
     result.text="Card unavailable: +25 CR"
   "blueprint":
-   if Weapon.DATA.has(blueprint_id) and state.buy_blueprint("cache:"+cache_id,blueprint_id,0):
-    result.weapon=true
+   if Weapon.DATA.has(blueprint_id) and state.grant_loot_blueprint("cache:"+cache_id,blueprint_id,40):
+    result.weapon=not state.loot_sink.is_valid()
     result.text="Blueprint: "+str(Weapon.DATA[blueprint_id][0])
    else:
-    state.credits+=40
+    state.grant_credits(40)
     result.text="Blueprint unavailable: +40 CR"
   "trap":
    result.damage=12
