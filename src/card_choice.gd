@@ -41,7 +41,7 @@ func describe(index: int,short: bool=false) -> String:
  if offer.hidden:
   return "UNKNOWN / RISK\nOne card + one curse" if short else "Unknown card (uncommon or better if available)\nTaking it also grants an unknown curse.\nE: Accept risk"
  if offer.id.is_empty() or not Catalog.can_add(state.cards,offer.id):
-  return "SUPPLY VOUCHER\n+%d CR"%Economy.CARD_VOUCHER_CREDITS" if short else "Card unavailable: +25 CR\nE: Take"
+  return ("SUPPLY VOUCHER\n+%d CR"%Economy.CARD_VOUCHER_CREDITS) if short else "Card unavailable: +%d CR\nE: Take"%Economy.CARD_VOUCHER_CREDITS
  var d: Array=Catalog.DATA[offer.id]
  var risk: String="" if offer.curse.is_empty() else "\nCurse: "+str(Effects.CURSES[offer.curse][0])
  return "%s\n%s / FREE" % [d[0],Catalog.RARITIES[d[3]]]+risk if short else Catalog.describe(offer.id)+risk+("\n"+str(Effects.CURSES[offer.curse][1]) if not offer.curse.is_empty() else "")+"\nE: Take one free card"
@@ -60,7 +60,7 @@ func claim(index: int) -> Dictionary:
    text+=" / Curse: "+str(Effects.CURSES[offer.curse][0])
  else:
   state.credits+=Economy.CARD_VOUCHER_CREDITS
-  text="Card unavailable: +25 CR"
+  text="Card unavailable: +%d CR"%Economy.CARD_VOUCHER_CREDITS
  resolved=true
  selected=index
  return {"text":text}
