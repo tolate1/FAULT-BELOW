@@ -1275,7 +1275,7 @@ func archive_entries(category: String) -> Array[Dictionary]:
     entries.append({"known":known.has(id),"title":loc(d[0]),"detail":loc("%s | %s | Max %d")%[loc(Catalog.RARITIES[d[3]]),loc(d[1]),d[4]]})
   "curses":
    for id in Effects.CURSE_IDS:
-    entries.append({"known":known.has(id),"title":loc(Effects.CURSES[id][0]),"detail":loc(Effects.CURSES[id][1])})
+    entries.append({"known":known.has(id),"title":loc(Effects.CURSES[id][0]),"detail":loc(Effects.curse_description(id))})
   "enemies":
    for id in Enemy.TYPES:
     var d: Array=Enemy.TYPES[id]
@@ -1378,7 +1378,7 @@ func show_record(index: int) -> void:
  for id in r.cards:
   dossier_line(rows,"%s ×%d — %s"%[Catalog.DATA[id][0],r.cards[id],Catalog.DATA[id][1]],16)
  for id in r.curses:
-  dossier_line(rows,"%s ×%d — %s"%[Effects.CURSES[id][0],r.curses[id],Effects.CURSES[id][1]],16,Color(0.95,0.56,0.48))
+  dossier_line(rows,"%s ×%d — %s"%[Effects.CURSES[id][0],r.curses[id],Effects.curse_description(id)],16,Color(0.95,0.56,0.48))
  if r.cards.is_empty() and r.curses.is_empty():
   dossier_line(rows,"No modifiers collected.",16)
  rows.add_child(HSeparator.new())
@@ -3940,7 +3940,7 @@ func _physics_process(delta: float) -> void:
   if id.is_empty():
    prompt.text += "\nNo curses"
   else:
-   prompt.text += "\nT: cycle | E: remove %s — %d CR\n%s" % [Effects.CURSES[id][0],Effects.price(run_state,50),Effects.CURSES[id][1]]
+   prompt.text += "\nT: cycle | E: remove %s — %d CR\n%s" % [Effects.CURSES[id][0],Effects.price(run_state,50),Effects.curse_description(id)]
    if id!="lock" and Effects.count(run_state,"lock")>0:
     prompt.text += "\nRemove Lock first"
  elif stage == -9:
@@ -4105,7 +4105,7 @@ func toggle_build() -> void:
  curse_scroll.add_child(curses_box)
  for id in Effects.curse_choices(run_state):
   dossier_line(curses_box,"%s ×%d"%[Effects.CURSES[id][0],Effects.count(run_state,id)],17,Color(1.0,0.57,0.5))
-  dossier_line(curses_box,str(Effects.CURSES[id][1]),15)
+  dossier_line(curses_box,str(Effects.curse_description(id)),15)
  if run_state.curses.is_empty():
   dossier_line(curses_box,"No active curses.",16)
  var close_row:=HBoxContainer.new()
