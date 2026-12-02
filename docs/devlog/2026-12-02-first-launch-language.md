@@ -10,7 +10,7 @@ ROADMAP §9, first-launch group and related Settings criteria. Started from main
 
 ## Evidence
 - Combined CI [46826629451](https://github.com/tolate1/FAULT-BELOW/actions/runs/46826629451), SHA `d77f732962f8520fa217542f5f81cef2ba8f12b0`: PASS, Godot 4.3 import, domain/combat, OpenGL smoke. Logs: settings language preview/persistence/fallback/rollback, mouse remap/toggles/pause, 10 Russian tutorial lessons and isolated economy/airlock, 16 physical seeds/192 rooms, safe saves.
-- Expanded preset implementation and tests: SHA `377a1561ee9feb6d5b2bcdf9816a53e7b33e7ce0`, CI [46826991867](https://github.com/tolate1/FAULT-BELOW/actions/runs/46826991867). At writing, import and domain/combat passed; OpenGL smoke in progress. Final acceptance requires this run's actual success.
+- Expanded preset implementation and tests: SHA `377a1561ee9feb6d5b2bcdf9816a53e7b33e7ce0`, CI [46826991867](https://github.com/tolate1/FAULT-BELOW/actions/runs/46826991867). PASS: import, domain/combat, OpenGL smoke. Logs explicitly confirm safe/balanced/custom graphics presets, real resize and rollback, language persistence/fallback, ten Russian lessons and safe saves. §9 first-launch row accepted, 7/7 criteria; Roadmap 28/107 (26.2%).
 - No AAA benchmark or visual rating. Actual manual playthrough / full localization, small-screen/ultrawide visual acceptance, FPS performance measurement remain N/T.
 
 ## Remaining
