@@ -297,9 +297,23 @@ const WINDOW_SIZE_OPTIONS=[
  Vector2i(2560,1080), Vector2i(2560,1440), Vector2i(3440,1440), Vector2i(3840,2160),
 ]
 const DISPLAY_PREVIEW_SECONDS:=15
+const CombatAudio=preload("res://src/combat_audio.gd")
+var combat_audio: CombatAudio
+var sfx_volume: float=1.0
+var sound_captions: bool=false
+func report_sound(id: String) -> void:
+ var text: String=CombatAudio.CAPTIONS.get(id,"")
+ combat_audio.trigger(id,local_text(text) if not text.is_empty() else "")
+
 func apply_av_settings() -> void:
  AudioServer.set_bus_volume_db(0,linear_to_db(maxf(master_volume,0.0001)))
  AudioServer.set_bus_mute(0,master_volume<=0.0)
+ var sfx_bus:=AudioServer.get_bus_index(&"SFX")
+ AudioServer.set_bus_volume_db(sfx_bus,linear_to_db(maxf(sfx_volume,0.0001)))
+ AudioServer.set_bus_mute(sfx_bus,sfx_volume<=0.0)
+ combat_audio.captions_enabled=sound_captions
+ if not sound_captions:
+  combat_audio.clear_caption()
  Engine.max_fps=display_fps
  if DisplayServer.get_name()!="headless":
   DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if display_vsync else DisplayServer.VSYNC_DISABLED)
@@ -323,9 +337,11 @@ func apply_window_settings(fullscreen: bool, requested_size: Vector2i, resize: b
  var fitted:=Vector2i(Vector2(target)*scale).max(Vector2i.ONE)
  DisplayServer.window_set_size(fitted)
  DisplayServer.window_set_position(usable.position+(usable.size-fitted)/2)
-func commit_av_settings(volume: float, fullscreen: bool, window_size: Vector2i, vsync: bool, fps: int) -> bool:
- var previous: Array=[master_volume,display_fullscreen,display_window_size,display_vsync,display_fps]
+func commit_av_settings(volume: float, effects_volume: float, captions: bool, fullscreen: bool, window_size: Vector2i, vsync: bool, fps: int) -> bool:
+ var previous: Array=[master_volume,display_fullscreen,display_window_size,display_vsync,display_fps,sfx_volume,sound_captions]
  master_volume=volume
+ sfx_volume=effects_volume
+ sound_captions=captions
  display_fullscreen=fullscreen
  display_window_size=window_size
  display_vsync=vsync
@@ -338,6 +354,8 @@ func commit_av_settings(volume: float, fullscreen: bool, window_size: Vector2i, 
  display_window_size=previous[2]
  display_vsync=previous[3]
  display_fps=previous[4]
+ sfx_volume=previous[5]
+ sound_captions=previous[6]
  return false
 func show_av_settings() -> void:
  var panel:=settings_panel("AUDIO / DISPLAY")
@@ -353,6 +371,20 @@ func show_av_settings() -> void:
  form.add_child(volume)
  volume_label.text="Master volume: %d%%"%int(volume.value)
  volume.value_changed.connect(func(value: float): volume_label.text="Master volume: %d%%"%int(value))
+ var effects_label:=dossier_line(form,local_text("Sound effects: %d%%")%roundi(sfx_volume*100),16)
+ var effects:=HSlider.new()
+ effects.name="SfxVolume"
+ effects.min_value=0
+ effects.max_value=100
+ effects.step=1
+ effects.value=sfx_volume*100
+ form.add_child(effects)
+ effects.value_changed.connect(func(value: float): effects_label.text=local_text("Sound effects: %d%%")%int(value))
+ var captions:=CheckButton.new()
+ captions.name="SoundCaptions"
+ captions.text=local_text("Caption important sound effects")
+ captions.button_pressed=sound_captions
+ form.add_child(captions)
  var fullscreen:=CheckButton.new()
  fullscreen.name="DisplayFullscreen"
  fullscreen.text="Fullscreen"
@@ -402,6 +434,8 @@ func show_av_settings() -> void:
  timer.timeout.connect(func(): finish_display_preview.call(false))
  button(form,"Restore defaults",func():
   volume.value=100
+  effects.value=100
+  captions.button_pressed=false
   fullscreen.button_pressed=false
   resolution.select(0)
   vsync.button_pressed=true
@@ -410,10 +444,12 @@ func show_av_settings() -> void:
   var window_size: Vector2i=WINDOW_SIZE_OPTIONS[resolution.selected]
   var mode_changed:=fullscreen.button_pressed!=display_fullscreen or window_size!=display_window_size
   if not mode_changed:
-   var saved:=commit_av_settings(volume.value/100.0,fullscreen.button_pressed,window_size,vsync.button_pressed,FPS_OPTIONS[fps.selected])
+   var saved:=commit_av_settings(volume.value/100.0,effects.value/100.0,captions.button_pressed,fullscreen.button_pressed,window_size,vsync.button_pressed,FPS_OPTIONS[fps.selected])
    feedback.text="Settings saved." if saved else "Save failed. Previous settings restored."
    return
   var pending_volume:=volume.value/100.0
+  var pending_effects:=effects.value/100.0
+  var pending_captions:=captions.button_pressed
   var pending_fullscreen:=fullscreen.button_pressed
   var pending_vsync:=vsync.button_pressed
   var pending_fps: int=FPS_OPTIONS[fps.selected]
@@ -421,7 +457,7 @@ func show_av_settings() -> void:
   finish_display_preview=func(confirmed: bool):
    timer.stop()
    finish_display_preview=Callable()
-   var saved:=confirmed and commit_av_settings(pending_volume,pending_fullscreen,window_size,pending_vsync,pending_fps)
+   var saved:=confirmed and commit_av_settings(pending_volume,pending_effects,pending_captions,pending_fullscreen,window_size,pending_vsync,pending_fps)
    if not saved:
     restore_window.call()
     fullscreen.button_pressed=display_fullscreen
@@ -502,6 +538,11 @@ func layout_hud() -> void:
  crosshair.add_theme_font_size_override("font_size",maxi(1,roundi(24*text_scale)))
  crosshair.size=Vector2(36,36)*text_scale
  crosshair.position=(viewport-crosshair.size)*0.5
+ if is_instance_valid(combat_audio.caption_label):
+  var caption:=combat_audio.caption_label
+  caption.add_theme_font_size_override("font_size",maxi(1,roundi(18*text_scale)))
+  caption.size.x=maxf(1.0,minf(420.0*text_scale,viewport.x-32.0))
+  caption.position=Vector2((viewport.x-caption.size.x)*0.5,viewport.y*0.70)
  if is_instance_valid(feedback_label):
   feedback_label.add_theme_font_size_override("font_size",maxi(1,roundi(20*text_scale)))
   feedback_label.size.x=maxf(1.0,minf(320.0*text_scale,viewport.x-32.0))
@@ -629,6 +670,10 @@ func load_controls() -> void:
  var volume: Variant=cfg.get_value("audio","master",1.0)
  if (volume is int or volume is float) and is_finite(float(volume)):
   master_volume=clampf(float(volume),0.0,1.0)
+ var effects: Variant=cfg.get_value("audio","sfx",1.0)
+ sfx_volume=clampf(float(effects),0.0,1.0) if (effects is int or effects is float) and is_finite(float(effects)) else 1.0
+ var captions: Variant=cfg.get_value("accessibility","sound_captions",false)
+ sound_captions=captions is bool and captions
  var fullscreen: Variant=cfg.get_value("display","fullscreen",false)
  var window_size: Variant=cfg.get_value("display","window_size",Vector2i.ZERO)
  var vsync: Variant=cfg.get_value("display","vsync",true)
@@ -662,6 +707,8 @@ func save_controls() -> bool:
  cfg.set_value("controls","toggle_sprint",control_toggle_sprint)
  cfg.set_value("controls","keys",control_keys)
  cfg.set_value("audio","master",master_volume)
+ cfg.set_value("audio","sfx",sfx_volume)
+ cfg.set_value("accessibility","sound_captions",sound_captions)
  cfg.set_value("display","fullscreen",display_fullscreen)
  cfg.set_value("display","window_size",display_window_size)
  cfg.set_value("display","vsync",display_vsync)
@@ -742,6 +789,8 @@ var card_gate_labels: Dictionary={}
 var card_gate_tweens: Dictionary={}
 func _ready() -> void:
  get_viewport().size_changed.connect(layout_hud)
+ combat_audio=CombatAudio.new()
+ add_child(combat_audio)
  can_save = store.load_profile(profile)
  load_controls()
  apply_av_settings()
@@ -752,6 +801,8 @@ func _ready() -> void:
  else:
   show_first_launch()
 func clear_scene() -> void:
+ combat_audio.stop()
+ combat_audio.caption_label=null
  if finish_display_preview.is_valid():
   finish_display_preview.call(false)
  binding_capture=""
@@ -994,7 +1045,7 @@ func show_menu(message: String="") -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="0.5f / GRAYBOX"
+ version.text="0.5g / GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  var info := Label.new()
@@ -1824,6 +1875,17 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
  heading.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
  heading.mouse_filter=Control.MOUSE_FILTER_IGNORE
  hud_heading_panel.add_child(heading)
+ if run or practice_mode:
+  var caption:=Label.new()
+  caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+  caption.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+  caption.mouse_filter=Control.MOUSE_FILTER_IGNORE
+  caption.add_theme_color_override("font_color",Color.WHITE)
+  caption.add_theme_color_override("font_outline_color",Color.BLACK)
+  caption.add_theme_constant_override("outline_size",7)
+  caption.hide()
+  ui.add_child(caption)
+  combat_audio.caption_label=caption
  prompt = Label.new()
  prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
  prompt.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -1929,6 +1991,7 @@ func open_tutorial_airlock() -> bool:
   return false
  tutorial_airlock_open=true
  tutorial_airlock.position.y=4.2
+ report_sound("gate")
  status=local_text("Airlock open — proceed through the doorway")
  return true
 func build_tutorial_shop() -> void:
@@ -1975,6 +2038,7 @@ func tutorial_research() -> bool:
  tutorial_run.allowed.append("compact_smg")
  tutorial_research_done=true
  tutorial_garage_gate.position.y=4.2
+ report_sound("gate")
  tutorial_step=8
  status=local_text("Training blueprint unlocked — no permanent XP used")
  update_tutorial_shop()
@@ -2128,6 +2192,7 @@ func practice_hit(event: Dictionary,dummy: Enemy) -> void:
  dummy.hp=dummy.max_hp
  dummy.label.text=local_text("TRAINING TARGET / HIT %d")%int(event.get("amount",0))
  hit_timer=0.15
+ report_sound("hit")
 
 func practice_reset(next_weapon: String) -> bool:
  if not practice_mode or next_weapon not in practice_ids or has_live_pulse():
@@ -2169,6 +2234,7 @@ func practice_fire() -> bool:
  if hit_shot: shots_hit+=1
  player.add_recoil(0.0 if reduced_motion else (0.018 if bool(spec[6]) else 0.035))
  weapon_view.shot(0.0 if reduced_motion else (0.025 if bool(spec[6]) else 0.045))
+ report_sound("fire")
  return true
 
 func tick_practice(delta: float) -> void:
@@ -2178,7 +2244,8 @@ func tick_practice(delta: float) -> void:
  if fire_blocked and not Input.is_action_pressed("fire"): fire_blocked=false
  if Input.is_action_just_pressed("reload"):
   var before_reload: float=weapon.reload_left
-  weapon.reload()
+  if weapon.reload():
+   report_sound("reload")
   if tutorial_active and tutorial_step==2 and before_reload<=0 and weapon.reload_left>0:
    tutorial_reloads+=1
  var spec: Array=weapon.spec()
@@ -2562,6 +2629,7 @@ func on_pulse_impact(success: bool) -> void:
  if success:
   shots_hit+=1
   hit_timer=0.15
+  report_sound("hit")
  else:
   missed_shot()
 func missed_shot() -> void:
@@ -2735,7 +2803,10 @@ func on_damage(amount: int,source: String="combat") -> void:
  shield=int(result.shield)
  armor=int(result.armor)
  hp=maxi(0,hp-int(result.hp_loss))
- run_state.events.publish("damage_received",{"amount":old_total-hp-armor-shield})
+ var absorbed:=old_total-hp-armor-shield
+ run_state.events.publish("damage_received",{"amount":absorbed})
+ if absorbed>0:
+  report_sound("damage")
  regen_delay=5.0
  regen_clock=0.0
  ability.cooldown=maxf(0.0,ability.cooldown-0.1*amount*Catalog.count(run_state.cards,"absorption"))
@@ -3759,6 +3830,8 @@ func _physics_process(delta: float) -> void:
    if weapon.reload():
     if weapon.jammed:
      status="Clearing jam"
+    else:
+     report_sound("reload")
    elif weapon.magazine<weapon.capacity() and weapon.reserve<=0 and not weapon.jammed:
     status="No reserve ammunition"
   var spec: Array = weapon.spec()
@@ -3768,6 +3841,7 @@ func _physics_process(delta: float) -> void:
   if wants_fire and weapon.can_fire() and Effects.jam_chance(run_state)>0 and weapon.try_jam(Effects.jam_chance(run_state),shot_rng.randf()):
    status="Weapon jammed — R to clear"
   if wants_fire and weapon.magazine<=0 and weapon.reload_left<=0 and dry_timer<=0:
+   report_sound("empty")
    status="Empty — R to reload" if weapon.reserve>0 else "Out of ammunition"
    dry_timer=0.45
   if wants_fire and weapon.fire():
@@ -3796,10 +3870,12 @@ func _physics_process(delta: float) -> void:
        hit_shot=true
    if hit_shot:
     shots_hit+=1
+    report_sound("hit")
    elif weapon.id!="pulse":
     missed_shot()
    player.add_recoil(0.0 if reduced_motion else (0.018 if bool(spec[6]) else 0.035))
    weapon_view.shot(0.0 if reduced_motion else (0.025 if bool(spec[6]) else 0.045))
+   report_sound("fire")
   weapon_view.update(delta,player.aiming,weapon.reload_left>0 or weapon.clear_left>0 or weapon.equip_left>0)
   heading.text="SECTOR %d/%d   |   CR %d   |   Threats %d\n%s\nLuck %+d | Curses %d | Tech x%.2f" % [sector,SECTORS,run_state.credits,remaining,"Find exit" if cleared.has(3) else ("Defeat guardian" if cleared.has(1) and cleared.has(2) else "Clear two combat rooms"),shop.luck(),Effects.total_curses(run_state),float(stats.technology)]
   ability_hud.snapshot=stats
@@ -4122,6 +4198,7 @@ func set_paused(value: bool) -> void:
  paused=value
  clear_confirmation()
  if paused:
+  combat_audio.stop()
   world.process_mode=Node.PROCESS_MODE_DISABLED
   player.active=false
   Input.mouse_mode=Input.MOUSE_MODE_VISIBLE

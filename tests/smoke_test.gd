@@ -214,6 +214,72 @@ func display_settings_smoke(scene: Node) -> bool:
   return false
  print("Display settings: real resize, fullscreen, timeout, Escape, failed write rollback and disk roundtrip")
  return true
+func combat_audio_smoke(scene: Node) -> bool:
+ scene.show_av_settings()
+ var effects: HSlider=scene.ui.find_child("SfxVolume",true,false)
+ var captions: CheckButton=scene.ui.find_child("SoundCaptions",true,false)
+ var apply: Button=scene.ui.find_child("ApplyDisplay",true,false)
+ var bus:=AudioServer.get_bus_index(&"SFX")
+ if not check(bus>0 and AudioServer.get_bus_send(bus)==&"Master" and effects.value==100 and not captions.button_pressed,"Separate SFX bus and legacy defaults"):
+  return false
+ effects.value=0
+ captions.button_pressed=true
+ var settings_path: String=scene.settings_path
+ scene.settings_path="user://missing-sound-settings/controls.cfg"
+ apply.pressed.emit()
+ scene.settings_path=settings_path
+ if not check(not AudioServer.is_bus_mute(bus) and not scene.sound_captions and scene.sfx_volume==1.0,"Failed audio save preserves mix and captions"):
+  return false
+ apply.pressed.emit()
+ scene.sound_captions=false
+ scene.sfx_volume=1.0
+ scene.load_controls()
+ if not check(AudioServer.is_bus_mute(bus) and not AudioServer.is_bus_mute(0) and scene.sfx_volume==0.0 and scene.sound_captions,"SFX mute and captions persist independently of master"):
+  return false
+ scene.open_practice()
+ await physics_frame
+ await physics_frame
+ var audio: Node=scene.combat_audio
+ var gun: AudioStreamPlayer=audio.players["fire"]
+ scene.weapon.tick(1.0)
+ if not check(scene.practice_fire() and not gun.playing and gun.stream.get_length()>0.0,"Practice firing uses the muted effects bus"):
+  return false
+ Input.action_press("reload")
+ await physics_frame
+ await process_frame
+ Input.action_release("reload")
+ if not check(audio.caption_label.visible and audio.caption_label.text=="[Reloading]" and not audio.players["reload"].playing,"Reload emits a caption even while SFX is muted"):
+  return false
+ scene.report_sound("damage")
+ scene.report_sound("hit")
+ if not check(audio.caption_label.text=="[Taking damage]","Damage caption has priority over hit confirmation"):
+  return false
+ await create_timer(1.45).timeout
+ if not check(not audio.caption_label.visible,"Sound caption expires"):
+  return false
+ scene.set_paused(true)
+ scene.show_av_settings()
+ effects=scene.ui.find_child("SfxVolume",true,false)
+ captions=scene.ui.find_child("SoundCaptions",true,false)
+ apply=scene.ui.find_child("ApplyDisplay",true,false)
+ effects.value=50
+ captions.button_pressed=false
+ apply.pressed.emit()
+ scene.set_paused(false)
+ scene.report_sound("gate")
+ var sound: AudioStreamPlayer=audio.players["gate"]
+ if not check(sound.playing and sound.bus==&"SFX" and is_equal_approx(AudioServer.get_bus_volume_db(bus),linear_to_db(0.5)) and not audio.caption_label.visible,"Unmuted cue starts at the saved SFX level while captions are off"):
+  return false
+ scene.show_menu()
+ if not check(not sound.playing and audio.caption_label==null,"Leaving a run stops gameplay audio and clears its caption"):
+  return false
+ scene.sfx_volume=1.0
+ scene.apply_av_settings()
+ if not check(scene.save_controls(),"Restore SFX defaults after checks"):
+  return false
+ print("Combat audio: runtime cue playback, separate SFX mix, muted captions, rollback and expiry")
+ return true
+
 func settings_smoke(scene: Node) -> bool:
  # Exercise the actual first-launch UI and settings file on an isolated path.
  var volume: HSlider=scene.ui.find_child("FirstVolume",true,false)
@@ -307,6 +373,8 @@ func settings_smoke(scene: Node) -> bool:
  scene.show_menu()
  print("Localization: live onboarding, failed writes, language settings and config fallback")
  if not await display_settings_smoke(scene):
+  return false
+ if not await combat_audio_smoke(scene):
   return false
  scene.show_controls()
  var fov: HSlider=scene.ui.find_child("ControlFOV",true,false)
