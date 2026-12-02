@@ -1,4 +1,5 @@
 extends RefCounted
+const Economy=preload("res://src/economy_rules.gd")
 # name, description, base price, rarity (0..4), maximum copies
 const DATA={
  "damage":["Calibration","+15% weapon damage",45,0,20],
@@ -34,7 +35,7 @@ const DATA={
  "dark_deal":["Dark deal","+25 luck / -20 armor capacity",75,2,5],
  "adrenaline":["Adrenaline","+30% damage below 35% HP",75,1,5],
  "reserve":["Reserve","+1 grenade capacity and charge",80,2,3],
- "recycler":["Recycler","+20 CR when declining a card group",55,1,3],
+ "recycler":["Recycler","CR when declining a card group per copy",55,1,3],
  "purifier":["Purifier","+15 CR per removed curse",65,1,3],
  "regeneration":["Regeneration","+1 HP per second outside combat after 5s",80,2,3],
  "epicenter":["Epicenter","Burning kills spread fire to 2 visible enemies",100,2,5],
@@ -100,4 +101,6 @@ static func describe(id: String) -> String:
  if not DATA.has(id):
   return "Unknown card"
  var d: Array=DATA[id]
- return "%s [%s]\n%s" % [d[0],RARITIES[d[3]],d[1]]
+ var description: String=str(d[1])
+ if id=="recycler": description="+%d CR when declining a card group per copy"%Economy.RECYCLER_DECLINE_CREDITS_PER_COPY
+ return "%s [%s]\n%s" % [d[0],RARITIES[d[3]],description]
