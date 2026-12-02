@@ -15,6 +15,64 @@ func capture(name: String) -> void:
  var image := root.get_texture().get_image()
  if image==null or image.is_empty() or image.save_png("res://captures/"+name+".png")!=OK:
   push_error("Capture failed: "+name)
+func control_input(code: int, pressed: bool) -> void:
+ var event: InputEvent
+ if code<0:
+  var mouse:=InputEventMouseButton.new()
+  mouse.button_index=-code
+  mouse.pressed=pressed
+  event=mouse
+ else:
+  var key:=InputEventKey.new()
+  key.physical_keycode=code
+  key.pressed=pressed
+  event=key
+ Input.parse_input_event(event)
+ Input.flush_buffered_events()
+ await physics_frame
+ await physics_frame
+
+func stance_input_smoke(scene: Node, toggle: bool) -> bool:
+ var aim: int=scene.control_keys.aim
+ var crouch: int=scene.control_keys.crouch
+ await control_input(aim,true)
+ await control_input(crouch,true)
+ if not check(scene.player.aiming and scene.player.crouched,"InputMap press enters ADS and crouch"):
+  return false
+ await control_input(aim,false)
+ await control_input(crouch,false)
+ if not check(scene.player.aiming==toggle and scene.player.crouched==toggle,"Hold releases; toggle stays active"):
+  return false
+ if toggle:
+  await control_input(aim,true)
+  await control_input(crouch,true)
+  if not check(not scene.player.aiming and not scene.player.crouched,"Second toggle press returns to neutral"):
+   return false
+  await control_input(aim,false)
+  await control_input(crouch,false)
+ await control_input(aim,true)
+ await control_input(crouch,true)
+ root.focus_exited.emit()
+ await physics_frame
+ await physics_frame
+ if not check(not scene.player.aiming and not scene.player.crouched and not Input.is_action_pressed("aim") and not Input.is_action_pressed("crouch"),"Focus exit clears press and latches without release"):
+  return false
+ await control_input(aim,false)
+ await control_input(crouch,false)
+ await control_input(aim,true)
+ await control_input(crouch,true)
+ await control_input(KEY_ESCAPE,true)
+ await control_input(KEY_ESCAPE,false)
+ if not check(scene.paused and not scene.player.aiming and not scene.player.crouch_latched,"Escape clears active controls when pausing"):
+  return false
+ await control_input(KEY_ESCAPE,true)
+ await control_input(KEY_ESCAPE,false)
+ if not check(not scene.paused and not scene.player.aiming and not scene.player.crouched,"Resume stays neutral while old buttons are held"):
+  return false
+ await control_input(aim,false)
+ await control_input(crouch,false)
+ return true
+
 func go(scene: Node,id: int,offset: Vector3=Vector3(0,0.1,4)) -> void:
  scene.player.position=scene.layout.center(id)+offset
  scene.player.rotation.y=0
@@ -339,15 +397,14 @@ func settings_smoke(scene: Node) -> bool:
   return false
  scene.show_bindings()
  scene.binding_buttons["flashlight"].pressed.emit()
- var conflict:=InputEventKey.new()
- conflict.physical_keycode=KEY_E
- conflict.pressed=true
- if not check(scene.capture_binding(conflict) and scene.binding_capture=="flashlight" and scene.pending_keys.flashlight==KEY_F,"Conflicting binding rejected"):
+ await control_input(KEY_E,true)
+ if not check(scene.binding_capture=="flashlight" and scene.pending_keys.flashlight==KEY_F and scene.binding_feedback.text.contains("E is already assigned to Interact"),"Conflicting binding rejected and owner identified"):
   return false
- var cancel:=InputEventKey.new()
- cancel.physical_keycode=KEY_ESCAPE
- cancel.pressed=true
- if not check(scene.capture_binding(cancel) and scene.binding_capture.is_empty(),"Binding capture cancel"):
+ await capture("56-controls-conflict")
+ await control_input(KEY_E,false)
+ await control_input(KEY_ESCAPE,true)
+ await control_input(KEY_ESCAPE,false)
+ if not check(scene.binding_capture.is_empty(),"Binding capture cancel"):
   return false
  scene.binding_buttons["flashlight"].pressed.emit()
  var mouse:=InputEventMouseButton.new()
@@ -364,6 +421,8 @@ func settings_smoke(scene: Node) -> bool:
  await physics_frame
  await physics_frame
  if not check(scene.player.base_fov==92.0 and scene.player.toggle_crouch and scene.player.toggle_aim and scene.player.toggle_sprint,"Saved options applied to new controller"):
+  return false
+ if not await stance_input_smoke(scene,true):
   return false
  Input.parse_input_event(mouse)
  Input.flush_buffered_events()
@@ -491,6 +550,11 @@ func settings_smoke(scene: Node) -> bool:
  apply_defaults.pressed.emit()
  if not check(scene.control_keys==scene.DEFAULT_KEYS,"Restore default keyboard and mouse"):
   return false
+ scene.open_practice()
+ await physics_frame
+ await physics_frame
+ if not await stance_input_smoke(scene,false):
+  return false
  scene.master_volume=1.0
  scene.graphics_brightness=1.0
  scene.apply_av_settings()
@@ -498,7 +562,7 @@ func settings_smoke(scene: Node) -> bool:
   return false
  scene.show_menu()
  await process_frame
- print("Settings smoke: onboarding, language preview/persistence/fallback/rollback, safe/balanced/custom graphics presets, disk roundtrip, migration, mouse remap, toggle controls, pause preservation")
+ print("Settings smoke: onboarding, language, graphics presets, disk roundtrip, migration, binding conflicts, hold/toggle press and release, focus signal, Escape pause and defaults")
  return true
 func hud_accessibility_smoke(scene: Node) -> bool:
  # Test real expedition pause UI without touching its checkpoint file.
@@ -1330,6 +1394,25 @@ func run_test() -> void:
  scene.player.camera.rotation.x=-0.25
  await physics_frame
  await physics_frame
+ var initial_curse_index: int=scene.cleanse_index
+ await control_input(KEY_Q,true)
+ await control_input(KEY_Q,false)
+ if not check(scene.ability.cooldown>0 and scene.cleanse_index==initial_curse_index,"Q activates ability without selecting a curse"):
+  return
+ await control_input(KEY_T,true)
+ await control_input(KEY_T,false)
+ if not check(scene.cleanse_index==initial_curse_index+1 and scene.prompt.text.contains("T: select curse"),"Default T selects the curse"):
+  return
+ var saved_keys: Dictionary=scene.control_keys.duplicate()
+ scene.control_keys["cycle"]=KEY_Y
+ scene.install_bindings()
+ await control_input(KEY_Y,true)
+ await control_input(KEY_Y,false)
+ if not check(scene.cleanse_index==initial_curse_index+2 and scene.prompt.text.contains("Y: select curse") and scene.prompt.get_visible_line_count()>=2,"Remapped curse selection works and prompt follows binding"):
+  return
+ await capture("57-controls-cleanser")
+ scene.control_keys=saved_keys
+ scene.install_bindings()
  scene.cleanse_index=1
  if not check(scene.selected_curse()=="mirror" and scene.stats.luck==-50,"Locked curse fixture"):
   return

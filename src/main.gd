@@ -204,9 +204,9 @@ func capture_binding(event: InputEvent) -> bool:
   return false
  if code==KEY_ESCAPE:
   binding_capture=""
-  binding_feedback.text="Binding cancelled."
+  binding_feedback.text=loc("Binding cancelled.")
  elif not valid_binding_code(code):
-  binding_feedback.text="Unsupported key or mouse button."
+  binding_feedback.text=loc("Unsupported key or mouse button.")
  else:
   var conflict: String=""
   for action in pending_keys:
@@ -214,11 +214,11 @@ func capture_binding(event: InputEvent) -> bool:
     conflict=action
     break
   if not conflict.is_empty():
-   binding_feedback.text=loc("Already assigned to %s. Choose another.")%loc(conflict.capitalize())
+   binding_feedback.text=loc("%s is already assigned to %s. Choose another.")%[binding_label(code),loc(conflict.capitalize())]
   else:
    pending_keys[binding_capture]=code
    binding_capture=""
-   binding_feedback.text="Binding changed. Apply to save."
+   binding_feedback.text=loc("Binding changed. Apply to save.")
  refresh_binding_labels()
  return true
 func show_bindings() -> void:
@@ -234,29 +234,30 @@ func show_bindings() -> void:
   binding_buttons[action]=b
   b.pressed.connect(func():
    binding_capture=action
-   binding_feedback.text="Press a key or mouse button; Esc cancels."
+   binding_feedback.text=loc("Press a key or mouse button; Esc cancels.")
    refresh_binding_labels())
  binding_feedback=Label.new()
  panel.add_child(binding_feedback)
- binding_feedback.text="Keyboard and mouse buttons supported. Esc is reserved."
+ binding_feedback.text=loc("Keyboard and mouse buttons supported. Esc is reserved.")
  refresh_binding_labels()
  var reset_button:=button(panel,"Restore default keys",func():
   pending_keys=DEFAULT_KEYS.duplicate()
   binding_capture=""
+  binding_feedback.text=loc("Default bindings selected. Apply to save.")
   refresh_binding_labels())
  reset_button.name="ResetBindings"
  var apply_button:=button(panel,"Apply bindings",func():
   if not valid_bindings(pending_keys):
-   binding_feedback.text="Invalid or conflicting keys."
+   binding_feedback.text=loc("Invalid or conflicting keys.")
    return
   var previous:=control_keys
   control_keys=pending_keys.duplicate()
   if save_controls():
    install_bindings()
-   binding_feedback.text="Bindings saved."
+   binding_feedback.text=loc("Bindings saved.")
   else:
    control_keys=previous
-   binding_feedback.text="Save failed; previous bindings retained.")
+   binding_feedback.text=loc("Save failed; previous bindings retained."))
  apply_button.name="ApplyBindings"
  button(panel,"Back",show_controls)
 var control_fov: float=75.0
@@ -725,10 +726,20 @@ func _ready() -> void:
  apply_window_settings(display_fullscreen,display_window_size,display_window_size!=Vector2i.ZERO)
  install_bindings()
  get_viewport().size_changed.connect(apply_hud_layout)
+ get_window().focus_exited.connect(clear_gameplay_input)
  if first_launch_complete:
   show_menu()
  else:
   show_first_launch()
+func clear_gameplay_input() -> void:
+ for action in control_keys:
+  Input.action_release(action)
+ if is_instance_valid(player):
+  player.crouch_latched=false
+  player.aim_latched=false
+  player.sprint_latched=false
+  player.aiming=false
+
 func _exit_tree() -> void:
  if ui_translation!=null:
   TranslationServer.remove_translation(ui_translation)
@@ -1058,22 +1069,22 @@ func show_controls() -> void:
  panel.add_child(sensitivity_slider)
  var invert_check:=CheckButton.new()
  invert_check.name="ControlInvert"
- invert_check.text="Invert vertical mouse"
+ invert_check.text=loc("Invert vertical mouse")
  invert_check.button_pressed=control_invert
  panel.add_child(invert_check)
  var crouch_check:=CheckButton.new()
  crouch_check.name="ToggleCrouch"
- crouch_check.text="Toggle crouch (off = hold)"
+ crouch_check.text=loc("Toggle crouch (off = hold)")
  crouch_check.button_pressed=control_toggle_crouch
  panel.add_child(crouch_check)
  var aim_check:=CheckButton.new()
  aim_check.name="ToggleAim"
- aim_check.text="Toggle aiming (off = hold)"
+ aim_check.text=loc("Toggle aiming (off = hold)")
  aim_check.button_pressed=control_toggle_aim
  panel.add_child(aim_check)
  var sprint_check:=CheckButton.new()
  sprint_check.name="ToggleSprint"
- sprint_check.text="Toggle sprint (off = hold)"
+ sprint_check.text=loc("Toggle sprint (off = hold)")
  sprint_check.button_pressed=control_toggle_sprint
  panel.add_child(sprint_check)
  var feedback:=Label.new()
@@ -1105,7 +1116,7 @@ func show_controls() -> void:
   control_toggle_sprint=sprint_check.button_pressed
   if save_controls():
    apply_controls()
-   feedback.text="Settings saved."
+   feedback.text=loc("Settings saved.")
   else:
    control_fov=old_fov
    control_sensitivity=old_sensitivity
@@ -1113,7 +1124,7 @@ func show_controls() -> void:
    control_toggle_crouch=old_modes[0]
    control_toggle_aim=old_modes[1]
    control_toggle_sprint=old_modes[2]
-   feedback.text="Save failed; previous settings retained.")
+   feedback.text=loc("Save failed; previous settings retained."))
  apply_button.name="ApplyControls"
  button(panel,"Key bindings",show_bindings)
  button(panel,"Audio / display",show_av_settings)
@@ -3940,9 +3951,10 @@ func _physics_process(delta: float) -> void:
   if id.is_empty():
    prompt.text += "\nNo curses"
   else:
-   prompt.text += "\nT: cycle | E: remove %s — %d CR\n%s" % [Effects.CURSES[id][0],Effects.price(run_state,50),Effects.CURSES[id][1]]
+   prompt.text = loc("%s: select curse | %s: remove %s — %d CR\n%s") % [tutorial_key("cycle"),tutorial_key("interact"),Effects.CURSES[id][0],Effects.price(run_state,50),Effects.CURSES[id][1]]
    if id!="lock" and Effects.count(run_state,"lock")>0:
     prompt.text += "\nRemove Lock first"
+  prompt.size.y=prompt.get_minimum_size().y
  elif stage == -9:
   if profile.grenade_level>=Grenades.IDS.size():
    prompt.text+="\nAll grenade blueprints researched"
@@ -4120,6 +4132,7 @@ func set_paused(value: bool) -> void:
  if ended or not is_instance_valid(world) or paused==value:
   return
  paused=value
+ clear_gameplay_input()
  clear_confirmation()
  if paused:
   world.process_mode=Node.PROCESS_MODE_DISABLED
