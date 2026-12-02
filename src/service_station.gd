@@ -88,7 +88,7 @@ func describe(id: String,hp: int,max_hp: int,armor: int,max_armor: int,charges: 
     return "No eligible owned card"
    var title:=str(Catalog.DATA[card][0])
    if id=="recycle":
-    return "T: Select | E: Recycle %s for %d CR"%[title,floori(float(Catalog.DATA[card][2])/2.0)]
+    return "T: Select | E: Recycle %s for %d CR"%[title,floori(float(Catalog.DATA[card][2])*Economy.RECYCLE_REFUND_FACTOR)]
    if id=="duplicate":
     return "T: Select | E: Duplicate %s — %d CR"%[title,price]
    return "T: Select | E: %s to %s — %d CR"%[title,Catalog.DATA[replacement(card)][0],price]
@@ -124,7 +124,7 @@ func transact(id: String,hp: int,max_hp: int,armor: int,max_armor: int,charges: 
     return {}
    if id=="recycle":
     remove_copy(card)
-    run.credits+=floori(float(Catalog.DATA[card][2])/2.0)
+    run.credits+=floori(float(Catalog.DATA[card][2])*Economy.RECYCLE_REFUND_FACTOR)
    elif id=="duplicate":
     if not run.grant_card(card):
      return {}
