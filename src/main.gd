@@ -770,6 +770,8 @@ var kills: int = 0
 var remaining: int = 0
 var elapsed: float = 0.0
 var hit_timer: float = 0.0
+const GarageReturnArt=preload("res://src/garage_return_art.gd")
+var garage_return_art: GarageReturnArt
 var gates: Dictionary = {}
 var card_gates: Dictionary={}
 var bonus_caches: Dictionary={}
@@ -828,6 +830,7 @@ func collect_profile_xp(amount: int) -> bool:
  profile.pending_xp-=amount
  profile.xp+=amount
  if store.save_profile(profile):
+  refresh_garage_return()
   return true
  profile.pending_xp+=amount
  profile.xp-=amount
@@ -896,7 +899,7 @@ func settle_reward_pickup(pickup: RewardPickup) -> bool:
    if not collected:
     status="XP save failed — pickup retained"
     return false
-   status="+%d XP saved"%pickup.amount
+   status=loc("+%d XP saved")%pickup.amount
   "supplies":
    weapon.reserve+=pickup.amount
    heal(pickup.heal)
@@ -939,6 +942,7 @@ func station_reward_point(body: Node3D) -> Vector3:
 
 func clear_scene() -> void:
  first_arena_art=null
+ garage_return_art=null
  trade_art=null
  reward_pickups.clear()
  if finish_display_preview.is_valid():
@@ -1093,6 +1097,7 @@ func menu_scroll_panel(width: float=440.0) -> VBoxContainer:
 func apply_language(locale: String) -> void:
  TranslationServer.set_locale(UiLocale.normalize(locale))
  update_first_arena_signs()
+ refresh_garage_return()
  if is_instance_valid(trade_art):
   trade_art.sync(shop,hp>=max_hp,true)
   wheel.update(fortune)
@@ -2102,12 +2107,17 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   box_at(Vector3(0,2,12),Vector3(24,4,0.5),grey)
   box_at(Vector3(-12,2,0),Vector3(0.5,4,24),grey)
   box_at(Vector3(12,2,0),Vector3(0.5,4,24),grey)
+  garage_return_art=GarageReturnArt.new()
+  world.add_child(garage_return_art)
   for i in range(4):
    var x := -7.5+i*5.0
    station(Vector3(x,0.7,-8),"Research %d" % (i+1),i)
    box_at(Vector3(x-2.2,1.5,-8),Vector3(0.3,3,5),grey)
    box_at(Vector3(x+2.2,1.5,-8),Vector3(0.3,3,5),grey)
    gates[i] = box_at(Vector3(x,1.5,-5.7),Vector3(4.0,3,0.3),Color(0.44,0.49,0.46))
+   garage_return_art.dress_gate(gates[i],i)
+   if i==0:
+    garage_return_art.dress_first_station(stations.back())
    update_gate(i)
   for i in range(Catalog.RESEARCH.size()):
    var x: float=-9.0+i*4.5
@@ -2126,11 +2136,13 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   station(Vector3(-7,0.7,4.5),"Economy research",105)
   station(Vector3(7,0.7,4.5),"Location research",106)
   station(Vector3(0,0.7,0),"Test expedition",-1)
+  garage_return_art.build(stations.back())
   station(Vector3(7,0.7,1),"Character terminal",-8)
   station(Vector3(-7,0.7,1),"Grenade research",-9)
   station(Vector3(0,0.7,-3.6),"Field archive",107)
   station(Vector3(0,0.7,5.5),"Training range",108)
-  spawn_reward_pickup("xp",profile.pending_xp,Vector3(3,0.45,-1.5))
+  spawn_reward_pickup("xp",profile.pending_xp,GarageReturnArt.CLAIM_POINT)
+  refresh_garage_return()
   class_index=Classes.IDS.find(profile.selected_class)
  make_ui()
  heading = Label.new()
@@ -2564,6 +2576,7 @@ func tick_practice(delta: float) -> void:
  heading.text+=loc("\nMovement: %s | %.2fs | Best %s")%[loc(COURSE_NAMES[course_step]),course_time,("%.2fs"%course_best if course_best>0 else "—")]
  prompt.text=""
  prompt.size.y=0
+ prompt.position.y=get_viewport().get_visible_rect().size.y*0.55
  if is_instance_valid(player.ladder):
   prompt.text=loc("%s / %s climb | %s / %s detach")%[tutorial_key("forward"),tutorial_key("back"),tutorial_key("interact"),tutorial_key("jump")]
   return
@@ -3195,14 +3208,19 @@ func finish_run(won: bool,reason: String="failed") -> void:
  ui.queue_free()
  var panel := make_ui()
  screen_backdrop(panel)
+ var viewport_size:=get_viewport().get_visible_rect().size
+ panel.custom_minimum_size.x=minf(viewport_size.x-48.0,690.0)
+ panel.position=Vector2((viewport_size.x-panel.custom_minimum_size.x)*0.5,viewport_size.y*0.10)
  var result := Label.new()
  result.add_theme_font_size_override("font_size",20)
- var reward := 0
  var earned := RunConfig.xp(completed_sectors,won,difficulty)
  run_state.events.publish("run_finished",{"won":won,"class":ability.class_id,"sectors":completed_sectors})
  var combat_total:=0
+ var collected_combat:=0
  for reward_entry in combat_xp.values():
   combat_total+=int(reward_entry.amount)
+  if reward_entry.collected:
+   collected_combat+=int(reward_entry.amount)
  var completion_xp:=maxi(0,earned-combat_total)
  var record:=History.capture(self,won,reason,completion_xp+combat_total)
  record["combat_xp"]=combat_total
@@ -3225,7 +3243,6 @@ func finish_run(won: bool,reason: String="failed") -> void:
    waiting+=uncollected_combat_xp(old_checkpoint.get("combat_xp",{}))
   grant_profile_xp_reward(waiting)
   if store.save_profile(profile):
-   reward=waiting
    saved_progress=true
   else:
    profile.xp=previous_xp
@@ -3235,20 +3252,91 @@ func finish_run(won: bool,reason: String="failed") -> void:
    profile.history.assign(old_history)
    profile.discoveries=old_discoveries
    new_discoveries=0
- result.text="%s\nSectors: %d/%d | Kills: %d | Time: %s\nXP reward waiting in hub: +%d" % [History.reason_name(reason),completed_sectors,SECTORS,kills,History.duration(elapsed),reward]
- if not saved_progress:
-  result.text += "\nProfile write failed or disabled; XP/challenges not saved."
- result.text+="\nShots: %d | Hit shots: %d | Accuracy %s"%[shots_fired,shots_hit,History.accuracy(shots_fired,shots_hit)]
- result.text+="\nDamage %d dealt / %d received"%[record.metrics.totals.dealt,record.metrics.totals.received]
- result.text+="\nSeed %d | %s | %s"%[run_seed,Classes.spec(ability.class_id)[0],Weapon.DATA[weapon.id][0]]
- result.text+="\n%s difficulty | Rooms %d/%d visited/cleared | Bosses %d"%[RunConfig.name_for(difficulty),record.metrics.totals.visited,record.metrics.totals.cleared,record.metrics.totals.bosses]
- result.text+="\nNew archive discoveries: %d"%new_discoveries
+ result.name="ExpeditionResults"
+ result.text=loc(History.reason_name(reason)).to_upper()
+ result.add_theme_font_size_override("font_size",30)
+ result.add_theme_color_override("font_color",Color(0.88,0.89,0.78))
  panel.add_child(result)
+ dossier_line(panel,loc("Sectors %d/%d · Eliminations %d · %s")%[completed_sectors,SECTORS,kills,History.duration(elapsed)],17)
+ dossier_line(panel,loc("Combat XP already collected: %d")%collected_combat,21,Color(0.63,0.81,0.69))
+ dossier_line(panel,loc("XP to pick up in the hub: %d")%profile.pending_xp,21,Color(0.57,0.80,0.91)).name="PendingHubXP"
+ dossier_line(panel,loc("Temporary CR at finish: %d · stays in this expedition")%run_state.credits,17,Color(0.78,0.72,0.57))
+ if saved_progress:
+  dossier_line(panel,garage_next_step(profile.xp+profile.pending_xp,profile.pending_xp>0),17).name="ResultsNextStep"
+ else:
+  dossier_line(panel,"Profile write failed or disabled; XP/challenges not saved.",16)
+ dossier_line(panel,loc("Shots %d · Hits %d · Accuracy %s")%[shots_fired,shots_hit,History.accuracy(shots_fired,shots_hit)],16)
+ dossier_line(panel,loc("Damage %d dealt / %d received")%[record.metrics.totals.dealt,record.metrics.totals.received],16)
+ dossier_line(panel,loc("Seed %d · %s · %s")%[run_seed,loc(Classes.spec(ability.class_id)[0]),loc(Weapon.DATA[weapon.id][0])],16)
+ dossier_line(panel,loc("%s difficulty · Rooms %d visited / %d cleared · Bosses %d")%[loc(RunConfig.name_for(difficulty)),record.metrics.totals.visited,record.metrics.totals.cleared,record.metrics.totals.bosses],16)
+ dossier_line(panel,loc("New archive discoveries: %d")%new_discoveries,16)
+ if saved_progress or profile.checkpoint.is_empty():
+  var return_button:=button(panel,"Return to hub",func(): build_world(false))
+  return_button.modulate=Color(0.77,0.96,0.89)
+  return_button.grab_focus.call_deferred()
  if saved_progress:
   button(panel,"View full expedition record",func(): show_record(0))
- if saved_progress or profile.checkpoint.is_empty():
-  button(panel,"Return to hub",func(): build_world(false))
  button(panel,"Main menu",show_menu)
+func next_garage_stage() -> int:
+ for i in range(Progression.STAGES.size()):
+  if profile.available(i) and profile.level(i)<Progression.STAGES[i].size():
+   return i
+ return -1
+
+func garage_next_step(xp: int, picking_up: bool) -> String:
+ var stage:=next_garage_stage()
+ var step: String
+ if stage<0:
+  step=loc("Weapon research is complete. Use the briefing terminal for a new expedition.")
+ else:
+  var price: int=Progression.COSTS[stage]
+  var id: String=Progression.STAGES[stage][profile.level(stage)]
+  if xp>=price:
+   step=loc("Garage %02d: research %s for %d XP.")%[stage+1,loc(Weapon.DATA[id][0]),price]
+  else:
+   step=loc("Need %d more XP. Start another expedition and pick up XP after combat.")%(price-xp)
+ return loc("Pick up XP at the blue-lit return point.")+" "+step if picking_up else step
+
+func garage_station_terms(stage: int) -> String:
+ var level:=profile.level(stage)
+ var items: Array=Progression.STAGES[stage]
+ if not profile.available(stage):
+  return loc("Garage %02d is locked · finish Garage %02d first (%d/%d).")%[stage+1,stage,profile.level(stage-1),Progression.STAGES[stage-1].size()]
+ if level==items.size():
+  if stage+1<Progression.STAGES.size():
+   return loc("Research complete · Garage %02d is open.")%(stage+2)
+  return loc("Weapon research is complete. Use the briefing terminal for a new expedition.")
+ var price: int=Progression.COSTS[stage]
+ var result:=loc("%s — %d XP · %d/%d researched")%[loc(Weapon.DATA[items[level]][0]),price,level,items.size()]
+ result+="\n"+loc("Adds the blueprint to future expeditions.")
+ if stage+1<Progression.STAGES.size():
+  result+="\n"+loc("Garage %02d opens at %d/%d.")%[stage+2,items.size(),items.size()]
+ if profile.xp<price:
+  return result+"\n"+garage_next_step(profile.xp+profile.pending_xp,profile.pending_xp>0)
+ return result+"\n"+loc("%s: Research")%tutorial_key("interact")
+
+func refresh_garage_return() -> void:
+ if not is_instance_valid(garage_return_art):
+  return
+ for i in range(Progression.STAGES.size()):
+  var level:=profile.level(i)
+  var total: int=Progression.STAGES[i].size()
+  var lead:=loc("GARAGE %02d")%(i+1)
+  var detail: String
+  if not profile.available(i):
+   detail=loc("LOCKED · GARAGE %02d %d/%d")%[i,profile.level(i-1),Progression.STAGES[i-1].size()]
+  elif level==total:
+   detail=loc("COMPLETE · %d/%d")%[level,total]
+  else:
+   detail=loc("OPEN · %d/%d")%[level,total]
+  garage_return_art.set_gate_state(i,lead+"\n"+detail,GarageReturnArt.GREEN if profile.available(i) else GarageReturnArt.DIM)
+ var level:=profile.level(0)
+ var station_text:=loc("Research complete") if level==Progression.STAGES[0].size() else "%s\n%d XP · %d/%d"%[loc(Weapon.DATA[Progression.STAGES[0][level]][0]),Progression.COSTS[0],level,Progression.STAGES[0].size()]
+ garage_return_art.set_research_state(station_text,profile.xp>=Progression.COSTS[0])
+ garage_return_art.set_pickup_state(loc("XP RETURN") + ("\n%d XP"%profile.pending_xp if profile.pending_xp>0 else ""),profile.pending_xp>0)
+ garage_return_art.launch_label.text=loc("EXPEDITION")
+ garage_return_art.launch_pilot.text=loc("BRIEFING")
+
 func research(stage: int) -> void:
  if not can_save:
   status = store.error
@@ -3256,7 +3344,12 @@ func research(stage: int) -> void:
  var before: int = profile.xp
  var ids: Array[String] = profile.unlocked.duplicate()
  if not profile.purchase(stage):
-  status = "Completed or insufficient XP"
+  if not profile.available(stage):
+   status=garage_station_terms(stage)
+  elif profile.level(stage)==Progression.STAGES[stage].size():
+   status="Research complete"
+  else:
+   status=garage_next_step(profile.xp+profile.pending_xp,profile.pending_xp>0)
   return
  if not store.save_profile(profile):
   profile.xp = before
@@ -3266,6 +3359,7 @@ func research(stage: int) -> void:
  status = "Blueprint unlocked: "+profile.unlocked.back()
  for i in gates:
   update_gate(i)
+ refresh_garage_return()
 func clear_confirmation() -> void:
  confirmation_stage=0
  confirmation_item=null
@@ -4245,10 +4339,16 @@ func handle_out_of_bounds() -> bool:
  return true
 
 func localized_status(value: String) -> String:
+ if value.begins_with("Entered "):
+  var kind:=value.trim_prefix("Entered ")
+  return loc("Entered %s")%loc("Fortune wheel" if kind=="wheel" else kind.capitalize())
+ var blueprint_id:=value.trim_prefix("Blueprint unlocked: ")
+ if blueprint_id!=value and Weapon.DATA.has(blueprint_id):
+  return loc("Blueprint unlocked: %s")%loc(Weapon.DATA[blueprint_id][0])
  var translated:=loc(value)
  if translated!=value:
   return translated
- var prefixes: Array=[["Entered ","Entered %s"],["Unlocked ","Unlocked %s"],["Blueprint unlocked: ","Blueprint unlocked: %s"],["Class unlocked: ","Class unlocked: %s"],["Selected ","Selected %s"],["Ability: ","Ability: %s"],["Removed ","Removed %s"],["Grenade: ","Grenade: %s"],["Card researched: ","Card researched: %s"],["Discovered: ","Discovered: %s"]]
+ var prefixes: Array=[["Unlocked ","Unlocked %s"],["Blueprint unlocked: ","Blueprint unlocked: %s"],["Class unlocked: ","Class unlocked: %s"],["Selected ","Selected %s"],["Ability: ","Ability: %s"],["Removed ","Removed %s"],["Grenade: ","Grenade: %s"],["Card researched: ","Card researched: %s"],["Discovered: ","Discovered: %s"]]
  for pair in prefixes:
   var prefix: String=pair[0]
   if value.begins_with(prefix):
@@ -4269,7 +4369,7 @@ func build_run_heading() -> String:
   result+="\n"+loc(RunConfig.name_for(difficulty))+" | "+loc(str(layout.rooms[current_room].kind).capitalize())+"  |  "+loc("E interact / M map / Esc pause") if current_room>=0 else "\n"+loc("E interact / M map / Esc pause")
  else:
   result=loc("HUB | XP %d | Blueprints %d | Cards %d/%d | Class: %s")%[profile.xp,profile.unlocked.size(),profile.card_pool().size(),Catalog.DATA.size(),loc(Classes.spec(profile.selected_class)[0])]
-  result+="\n"+loc("WASD / mouse / T browse / E select\nWeapons: north / Card workshops: south\nEconomy: west / Locations: east")
+  result+="\n"+garage_next_step(profile.xp+profile.pending_xp,profile.pending_xp>0) if is_instance_valid(garage_return_art) else ""
  result+="\n"+localized_status(status)
  return result
 func _physics_process(delta: float) -> void:
@@ -4449,12 +4549,7 @@ func _physics_process(delta: float) -> void:
   else:
    prompt.text+="\n"+Catalog.describe(entries[index])+"\nE: Research — %d XP (%d/%d)"%[Catalog.RESEARCH_COSTS[card_stage],index,entries.size()]
  elif stage >= 0:
-  var index := profile.level(stage)
-  var entries: Array = Progression.STAGES[stage]
-  if index == entries.size():
-   prompt.text += "\nResearch complete"
-  else:
-   prompt.text += "\nE: %s — %d XP (%d/%d)" % [entries[index],Progression.COSTS[stage],index,entries.size()]
+  prompt.text=garage_station_terms(stage)
  elif stage<=-30 and stage>=-39:
   var service_id: String=Services.IDS[-30-stage]
   if Input.is_action_just_pressed("cycle"):
@@ -4475,6 +4570,7 @@ func _physics_process(delta: float) -> void:
  elif stage<=-20 and stage>=-22:
   prompt.text+="\n"+card_choice.describe(-20-stage)
  elif stage <= -10 and is_instance_valid(trade_art):
+  prompt.position.y=get_viewport().get_visible_rect().size.y*0.69
   show_first_shop_offer(-10-stage)
  elif stage <= -10:
   var index: int=-10-stage
@@ -4546,7 +4642,7 @@ func _physics_process(delta: float) -> void:
  elif stage == -6:
   prompt.text += "\nSupply cache empty" if supply_used else "\nE: take 30 HP and 36 reserve ammo"
  elif stage == -1:
-  prompt.text += "\nE: Prepare expedition"
+  prompt.text=loc("%s: Prepare expedition")%tutorial_key("interact")
  else:
   prompt.text += ("\nE: Next sector" if sector<SECTORS else "\nE: Evacuate") if remaining == 0 else "\nEliminate remaining enemies"
  if Input.is_action_just_pressed("interact"):
