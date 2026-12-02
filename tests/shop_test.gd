@@ -29,6 +29,10 @@ func _initialize() -> void:
  check(shop.reroll(),"reroll")
  check(state.credits==credits-20 and shop.reroll_cost()==35,"reroll price")
  check(not shop.buy(2,0),"stale offer")
+ var stock:=shop.offers.duplicate(true)
+ var rng:=shop.rng.state
+ check(not shop.reroll(0,20) and not shop.reroll(1,20),"Reject replay and stale price")
+ check(shop.revision==1 and shop.offers==stock and shop.rng.state==rng and state.credits==credits-20,"Rejected quotes do not mutate transaction state")
  check(state.cards.size()==1,"reroll preserves cards")
  state.credits=0
  check(not shop.reroll() and not shop.buy(2,1),"affordability")

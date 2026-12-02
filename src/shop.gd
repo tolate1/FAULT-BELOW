@@ -69,10 +69,13 @@ func reveal_information() -> void:
    offer["revealed"]=true
 func reroll_cost() -> int:
  return Effects.price(run,Economy.reroll_base_cost(revision,Catalog.count(run.cards,"reroll_coupon")))
-func reroll() -> bool:
- if run.location_level<3 or run.credits < reroll_cost():
-  return false
+func reroll(expected_revision: int=-1, expected_price: int=-1) -> bool:
  var price:=reroll_cost()
+ # Scene interactions pass the confirmed quote. Internal immediate callers use live terms.
+ if (expected_revision!=-1 or expected_price!=-1) and (expected_revision!=revision or expected_price!=price):
+  return false
+ if run.location_level<3 or run.credits<price:
+  return false
  run.credits -= price
  revision += 1
  generate()
