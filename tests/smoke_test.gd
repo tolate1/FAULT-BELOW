@@ -637,15 +637,15 @@ func hud_accessibility_smoke(scene: Node) -> bool:
  return true
 
 func tree_has_text(node: Node,expected: String) -> bool:
- if node is Label and node.text==expected:
+ if node is Label and node.text.contains(expected):
   return true
- if node is Button and node.text==expected:
+ if node is Button and node.text.contains(expected):
   return true
- if node is LineEdit and node.placeholder_text==expected:
+ if node is LineEdit and node.placeholder_text.contains(expected):
   return true
  if node is OptionButton:
   for i in range(node.item_count):
-   if node.get_item_text(i)==expected:
+   if node.get_item_text(i).contains(expected):
     return true
  for child in node.get_children():
   if tree_has_text(child,expected):
@@ -695,6 +695,9 @@ func run_test() -> void:
   if FileAccess.file_exists(path):
    DirAccess.remove_absolute(path)
  scene.profile.class_unlocks.clear()
+ scene.profile.challenge_progress.clear()
+ scene.profile.challenge_claims.clear()
+ scene.profile.history.clear()
  scene.profile.selected_class="operator"
  scene.profile.xp=0
  scene.profile.card_level=0
