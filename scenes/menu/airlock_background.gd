@@ -28,6 +28,9 @@ var visual_time := 0.0
 var visual_cue := -1
 
 func _ready() -> void:
+ if DisplayServer.get_name() == "headless":
+  set_process(false)
+  return
  camera = find_child("MenuCamera", true, false) as Camera3D
  camera.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(camera.fov) * 0.5) * 16.0 / 9.0))
  camera.keep_aspect = Camera3D.KEEP_WIDTH
@@ -112,6 +115,10 @@ func capture_view_rendered() -> void:
   capture_view.call_deferred()
 
 func _exit_tree() -> void:
+ if is_instance_valid(cue_player):
+  cue_player.stop()
+ if is_instance_valid(ventilation):
+  ventilation.stop()
  if RenderingServer.frame_post_draw.is_connected(capture_view_rendered):
   RenderingServer.frame_post_draw.disconnect(capture_view_rendered)
 
