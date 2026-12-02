@@ -2550,7 +2550,7 @@ func on_pulse_impact(success: bool) -> void:
  else:
   missed_shot()
 func missed_shot() -> void:
- run_state.credits=maxi(0,run_state.credits-2*Effects.count(run_state,"leaky_pocket"))
+ run_state.credits=maxi(0,run_state.credits-Economy.missed_shot_penalty(Effects.count(run_state,"leaky_pocket")))
  var cost:=Effects.count(run_state,"boomerang")
  if cost>0:
   var old_hp:=hp
@@ -3904,7 +3904,7 @@ func _physics_process(delta: float) -> void:
  elif stage==-24:
   prompt.text+="\nExtra cache empty" if item.claimed else "\nE: Open extra supply cache"
  elif stage==-23:
-  prompt.text+="\nCard group closed" if card_choice.resolved else "\nE: Decline all cards%s"%(" / +%d CR"%(20*Catalog.count(run_state.cards,"recycler")) if Catalog.count(run_state.cards,"recycler")>0 else "")
+  prompt.text+="\nCard group closed" if card_choice.resolved else "\nE: Decline all cards%s"%(" / +%d CR"%(Economy.RECYCLER_DECLINE_CREDITS_PER_COPY*Catalog.count(run_state.cards,"recycler")) if Catalog.count(run_state.cards,"recycler")>0 else "")
  elif stage<=-20 and stage>=-22:
   prompt.text+="\n"+card_choice.describe(-20-stage)
  elif stage <= -10:
