@@ -1,6 +1,7 @@
 extends RefCounted
 const Run = preload("res://src/run_state.gd")
 const Catalog=preload("res://src/card_catalog.gd")
+const Economy=preload("res://src/economy_rules.gd")
 const CURSES = {
  "lock": ["Lock","Blocks removal of other curses"],
  "mirror": ["Broken mirror","-50 luck"],
@@ -30,7 +31,7 @@ static func damage(state: Run) -> float:
 static func speed(state: Run) -> float:
  return maxf(0.35,1.0-0.15*count(state,"burden"))
 static func price(state: Run, base: int) -> int:
- return ceili(base*(1.0+0.3*count(state,"inflation"))*maxf(0.3,1.0-0.1*Catalog.count(state.cards,"contract"))-0.00001)
+ return ceili(base*(1.0+Economy.INFLATION_PER_COPY*count(state,"inflation"))*maxf(Economy.MIN_PRICE_FACTOR,1.0-Economy.CONTRACT_DISCOUNT_PER_COPY*Catalog.count(state.cards,"contract"))-0.00001)
 static func curse_choices(state: Run) -> Array[String]:
  var ids: Array[String] = []
  for id in CURSE_IDS:
@@ -48,9 +49,9 @@ static func add_curse(state: Run, id: String) -> bool:
 static func cleanse(state: Run,id: String,free: bool=false) -> bool:
  if not CURSES.has(id):
   return false
- if not state.remove_curse(id,0 if free else price(state,50)):
+ if not state.remove_curse(id,0 if free else price(state,Economy.CLEANSE_CREDITS)):
   return false
- state.credits+=15*Catalog.count(state.cards,"purifier")
+ state.credits+=Economy.PURIFIER_REWARD_PER_COPY*Catalog.count(state.cards,"purifier")
  return true
 
 static func reload_speed(state: Run) -> float:
@@ -58,7 +59,7 @@ static func reload_speed(state: Run) -> float:
 static func kill_heal(state: Run) -> int:
  return 3*int(state.cards.get("vampirism",0))
 static func kill_credits(state: Run,base: int) -> int:
- return roundi(base*(1.0+0.20*int(state.cards.get("investor",0))))
+ return roundi(base*(1.0+Economy.INVESTOR_BONUS_PER_COPY*int(state.cards.get("investor",0))))
 
 static func jam_chance(state: Run) -> float:
  return clampf(0.08*count(state,"rust"),0.0,0.8)

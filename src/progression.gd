@@ -2,6 +2,7 @@ extends RefCounted
 const Classes=preload("res://src/classes.gd")
 const Grenades=preload("res://src/grenade_catalog.gd")
 const Catalog=preload("res://src/card_catalog.gd")
+const Economy=preload("res://src/economy_rules.gd")
 const Challenges=preload("res://src/challenges.gd")
 var checkpoint: Dictionary={}
 var history: Array[Dictionary]=[]
@@ -48,7 +49,7 @@ func research_location() -> bool:
  location_level+=1
  return true
 func starting_credits() -> int:
- return 100+10*economy_level
+ return Economy.STARTING_CREDITS+Economy.STARTING_CREDITS_PER_ECONOMY_LEVEL*economy_level
 var unlocked: Array[String] = ["p9"]
 func level(stage: int) -> int:
  if stage < 0 or stage >= STAGES.size():

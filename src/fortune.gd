@@ -2,11 +2,12 @@ extends RefCounted
 const Run = preload("res://src/run_state.gd")
 const Effects = preload("res://src/effects.gd")
 const Catalog=preload("res://src/card_catalog.gd")
+const Economy=preload("res://src/economy_rules.gd")
 const NAMES = ["Rare card","Curse","80 CR","25 HP","Empty","200 CR","Cleanse","Card"]
 const WEIGHTS = [12.0,18.0,20.0,15.0,20.0,2.0,5.0,8.0]
 const SENSITIVITY = [1.0,-0.65,0.0,0.0,-0.65,1.5,0.5,0.0]
 const DURATION := 3.5
-const MAX_SPINS := 5
+const MAX_SPINS := Economy.FORTUNE_MAX_SPINS
 var state: Run
 var rng := RandomNumberGenerator.new()
 var hidden: bool = false
@@ -36,7 +37,7 @@ func center_angle(index: int) -> float:
   prior += weights[i]
  return TAU*(prior+weights[index]*0.5)/total_weight()
 func cost() -> int:
- return Effects.price(state,40+20*spins)
+ return Effects.price(state,Economy.fortune_base_cost(spins))
 func start() -> bool:
  if pending>=0 or spins>=MAX_SPINS or state.credits<cost():
   return false

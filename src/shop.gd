@@ -1,5 +1,6 @@
 extends RefCounted
 const Run = preload("res://src/run_state.gd")
+const Economy=preload("res://src/economy_rules.gd")
 const Weapon = preload("res://src/weapon.gd")
 const Effects = preload("res://src/effects.gd")
 const Catalog=preload("res://src/card_catalog.gd")
@@ -44,7 +45,7 @@ func generate() -> void:
    var index := rng.randi_range(0,candidates.size()-1)
    var id := candidates[index]
    candidates.remove_at(index)
-   offers.append({"kind":"weapon","id":id,"price":80,"sold":false})
+   offers.append({"kind":"weapon","id":id,"price":Economy.SHOP_BLUEPRINT_CREDITS,"sold":false})
  var used: Array=[]
  for i in range(4-weapon_slots):
   var id:=card_pick(used)
@@ -54,12 +55,12 @@ func generate() -> void:
    used.append(id)
    offers.append({"kind":"card","id":id,"price":int(CARDS[id][2]),"sold":false})
  if run.location_level>=1:
-  offers.append({"kind":"bundle","id":"supply_bundle","price":45,"sold":false})
+  offers.append({"kind":"bundle","id":"supply_bundle","price":Economy.SHOP_SUPPLY_BUNDLE_CREDITS,"sold":false})
  var mystery:=card_pick(used)
- offers.append({"kind":"mystery" if not mystery.is_empty() else "empty","id":mystery,"price":50,"sold":false,"revealed":Catalog.count(run.cards,"magnifier")>0})
+ offers.append({"kind":"mystery" if not mystery.is_empty() else "empty","id":mystery,"price":Economy.SHOP_MYSTERY_CREDITS,"sold":false,"revealed":Catalog.count(run.cards,"magnifier")>0})
  var device_id: String=Devices.offer_id(run.portable_tier,namespace_id,revision) if run.portable_unlocked else "portable_turret"
  offers.append({"kind":"device" if run.portable_unlocked else "empty","id":device_id,"price":int(Devices.spec(device_id)[1]),"sold":false})
- offers.append({"kind":"medical","id":"medical_kit","price":30,"sold":false})
+ offers.append({"kind":"medical","id":"medical_kit","price":Economy.SHOP_MEDICAL_CREDITS,"sold":false})
 func reveal_information() -> void:
  if Catalog.count(run.cards,"magnifier")<=0:
   return
@@ -67,7 +68,7 @@ func reveal_information() -> void:
   if offer.kind=="mystery":
    offer["revealed"]=true
 func reroll_cost() -> int:
- return Effects.price(run,ceili((20+15*revision)*maxf(0.4,1.0-0.2*Catalog.count(run.cards,"reroll_coupon"))-0.00001))
+ return Effects.price(run,Economy.reroll_base_cost(revision,Catalog.count(run.cards,"reroll_coupon")))
 func reroll() -> bool:
  if run.location_level<3 or run.credits < reroll_cost():
   return false

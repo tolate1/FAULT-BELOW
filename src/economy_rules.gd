@@ -1,0 +1,67 @@
+extends RefCounted
+# Single source of truth for temporary run currency and transaction prices.
+# Values follow the economy targets in docs/GDD.md; kill/room rewards are
+# exposed here for the gameplay integration pass that owns main.gd.
+const STARTING_CREDITS: int=100
+const STARTING_CREDITS_PER_ECONOMY_LEVEL: int=10
+const REGULAR_KILL_CREDITS: int=6
+const ELITE_KILL_CREDITS: int=25
+const BOSS_AUXILIARY_KILL_CREDITS: int=10
+const NORMAL_ROOM_CLEAR_CREDITS: int=15
+const BOSS_ROOM_CLEAR_CREDITS: int=100
+const SHOP_BLUEPRINT_CREDITS: int=80
+const SHOP_SUPPLY_BUNDLE_CREDITS: int=45
+const SHOP_MYSTERY_CREDITS: int=50
+const SHOP_MEDICAL_CREDITS: int=30
+const AMMO_RESTOCK_CREDITS: int=15
+const AMMO_RESTOCK_AMOUNT: int=24
+const HEAL_CREDITS: int=30
+const HEAL_AMOUNT: int=25
+const ARMOR_CREDITS: int=25
+const ARMOR_AMOUNT: int=25
+const GRENADE_CREDITS: int=30
+const GRENADE_AMOUNT: int=1
+const CLEANSE_CREDITS: int=50
+const ANALYZER_CREDITS: int=15
+const RECYCLER_CREDITS: int=0
+const DUPLICATOR_CREDITS: int=65
+const TRANSFORMER_CREDITS: int=35
+const ARMORY_CREDITS: int=100
+const ALTAR_CREDITS: int=40
+const REROLL_BASE_CREDITS: int=20
+const REROLL_STEP_CREDITS: int=15
+const REROLL_DISCOUNT_PER_COPY: float=0.2
+const REROLL_MIN_FACTOR: float=0.4
+const FORTUNE_BASE_CREDITS: int=40
+const FORTUNE_STEP_CREDITS: int=20
+const FORTUNE_MAX_SPINS: int=5
+const MIN_PRICE_FACTOR: float=0.3
+const CONTRACT_DISCOUNT_PER_COPY: float=0.1
+const INFLATION_PER_COPY: float=0.3
+const INVESTOR_BONUS_PER_COPY: float=0.2
+const PURIFIER_REWARD_PER_COPY: int=15
+const SERVICE_BASE: Dictionary={
+ "analyze":ANALYZER_CREDITS,
+ "recycle":RECYCLER_CREDITS,
+ "duplicate":DUPLICATOR_CREDITS,
+ "transform":TRANSFORMER_CREDITS,
+ "medical":HEAL_CREDITS,
+ "armory":ARMORY_CREDITS,
+ "altar":ALTAR_CREDITS,
+ "ammo":AMMO_RESTOCK_CREDITS,
+ "armor":ARMOR_CREDITS,
+ "grenades":GRENADE_CREDITS
+}
+static func reroll_base_cost(revision: int,coupons: int) -> int:
+ var factor:=maxf(REROLL_MIN_FACTOR,1.0-REROLL_DISCOUNT_PER_COPY*clampi(coupons,0,3))
+ return ceili((REROLL_BASE_CREDITS+REROLL_STEP_CREDITS*maxi(0,revision))*factor-0.00001)
+static func fortune_base_cost(spins: int) -> int:
+ return FORTUNE_BASE_CREDITS+FORTUNE_STEP_CREDITS*maxi(0,spins)
+static func service_base_cost(id: String) -> int:
+ return int(SERVICE_BASE.get(id,0))
+static func kill_reward(elite: bool=false,boss_auxiliary: bool=false) -> int:
+ if boss_auxiliary:
+  return BOSS_AUXILIARY_KILL_CREDITS
+ return ELITE_KILL_CREDITS if elite else REGULAR_KILL_CREDITS
+static func room_reward(boss: bool=false) -> int:
+ return BOSS_ROOM_CLEAR_CREDITS if boss else NORMAL_ROOM_CLEAR_CREDITS

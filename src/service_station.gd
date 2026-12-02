@@ -1,12 +1,13 @@
 extends RefCounted
 const Run=preload("res://src/run_state.gd")
+const Economy=preload("res://src/economy_rules.gd")
 const Catalog=preload("res://src/card_catalog.gd")
 const Effects=preload("res://src/effects.gd")
 const Choice=preload("res://src/card_choice.gd")
 const Weapon=preload("res://src/weapon.gd")
 const IDS=["analyze","recycle","duplicate","transform","medical","armory","altar","ammo","armor","grenades"]
 const NAMES=["Analyzer","Recycler","Duplicator","Transformer","Medical station","Blueprint exchange","Risk altar","Ammo counter","Armor counter","Grenade counter"]
-const BASE=[15,0,65,35,30,100,40,15,25,30]
+const BASE=[Economy.ANALYZER_CREDITS,Economy.RECYCLER_CREDITS,Economy.DUPLICATOR_CREDITS,Economy.TRANSFORMER_CREDITS,Economy.HEAL_CREDITS,Economy.ARMORY_CREDITS,Economy.ALTAR_CREDITS,Economy.AMMO_RESTOCK_CREDITS,Economy.ARMOR_CREDITS,Economy.GRENADE_CREDITS]
 var run: Run
 var choice: Choice
 var used: Dictionary={}
@@ -135,7 +136,7 @@ func transact(id: String,hp: int,max_hp: int,armor: int,max_armor: int,charges: 
   "medical":
    if hp>=max_hp:
     return {}
-   result["heal"]=25
+   result["heal"]=Economy.HEAL_AMOUNT
   "armory":
    if not run.buy_blueprint("service:armory:"+str(transform_seed),blueprint,price):
     return {}
@@ -146,15 +147,15 @@ func transact(id: String,hp: int,max_hp: int,armor: int,max_armor: int,charges: 
     return {}
    Effects.add_curse(run,altar_curse)
   "ammo":
-   result["ammo"]=24
+   result["ammo"]=Economy.AMMO_RESTOCK_AMOUNT
   "armor":
    if armor>=max_armor:
     return {}
-   result["armor"]=25
+   result["armor"]=Economy.ARMOR_AMOUNT
   "grenades":
    if charges>=capacity:
     return {}
-   result["grenades"]=1
+   result["grenades"]=Economy.GRENADE_AMOUNT
  run.credits-=price
  used[id]=true
  return result
