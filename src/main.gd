@@ -746,6 +746,8 @@ var tutorial_supply_exit: Label3D
 const SupplyRoomArt=preload("res://scenes/tutorial/supply_room_art.tscn")
 const SupplyGate=preload("res://assets/tutorial/supply/models/PressureGate.glb")
 const SupplyTerminal=preload("res://assets/tutorial/supply/models/RefillTerminal.glb")
+const FirstArenaArt=preload("res://src/first_arena_art.gd")
+var first_arena_art: FirstArenaArt
 const TutorialRouteArt=preload("res://src/tutorial_route_art.gd")
 const TUTORIAL_AIRLOCK:=Vector3(COURSE_X,1.5,-58.0)
 const TUTORIAL_TOTAL:=10
@@ -934,6 +936,7 @@ func station_reward_point(body: Node3D) -> Vector3:
  return Vector3(body.global_position.x,0.38,body.global_position.z+1.1)
 
 func clear_scene() -> void:
+ first_arena_art=null
  reward_pickups.clear()
  if finish_display_preview.is_valid():
   finish_display_preview.call(false)
@@ -1086,6 +1089,7 @@ func menu_scroll_panel(width: float=440.0) -> VBoxContainer:
  return panel
 func apply_language(locale: String) -> void:
  TranslationServer.set_locale(UiLocale.normalize(locale))
+ update_first_arena_signs()
  if tutorial_active and tutorial_shop!=null:
   update_tutorial_shop()
   tutorial_refill_label.text=loc("Ammunition")
@@ -2033,6 +2037,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   current_room=0
   if not world_save.is_empty():
    SectorSnapshot.restore(self,world_save)
+  update_first_arena_signs()
   if resuming:
    for reward in restored.get("pickups",[]):
     spawn_reward_pickup(reward.kind,reward.amount,reward.position,reward.get("heal",0),reward.get("item",""),reward.get("token",""))
@@ -2644,6 +2649,16 @@ func tree_trunk(pos: Vector3,size: Vector3,color: Color) -> void:
  body.add_child(branch)
  branch.position=Vector3(0.5,0.6,0)
  branch.rotation.z=-0.9
+func update_first_arena_signs() -> void:
+ if is_instance_valid(first_arena_art):
+  first_arena_art.update_signs(loc("Transit").to_upper(),loc("Supplies").to_upper(),loc("Ammunition").to_upper())
+  update_first_arena_state()
+
+func update_first_arena_state() -> void:
+ if is_instance_valid(first_arena_art):
+  var done:=cleared.has(1)
+  first_arena_art.update_state(done,loc("Clear" if done else "Danger").to_upper())
+
 func build_floor() -> void:
  for i in range(layout.rooms.size()):
   var center := layout.center(i)
@@ -2659,16 +2674,29 @@ func build_floor() -> void:
   var height: float=module.height
   if geometry_version>=2: color=color.lerp(Modules.COLORS[sector-1],0.65)
   var wall_color: Color=Modules.WALLS[sector-1] if geometry_version>=2 else Color(0.29,0.34,0.34)
+  var first_arena:=sector==1 and i==1
+  if first_arena:
+   color=Color(0.27,0.31,0.29)
+   wall_color=Color(0.39,0.43,0.39)
   box_at(center+Vector3(0,-0.25,0),Vector3(half.x*2+0.4,0.5,half.y*2+0.4),color)
   var outdoors: bool=geometry_version>=3 and sector==3 and kind in ["combat","boss","explore","event"]
   if not outdoors:
    box_at(center+Vector3.UP*(height+0.15),Vector3(half.x*2+0.4,0.3,half.y*2+0.4),wall_color)
   var lamp := OmniLight3D.new()
   lamp.omni_range=13.0
-  lamp.light_energy=1.1
+  lamp.light_energy=0.72 if first_arena else 1.1
   lamp.light_color=[Color(0.89,0.95,1.0),Color(1.0,0.82,0.62),Color(0.83,0.79,1.0)][sector-1]
   world.add_child(lamp)
   lamp.position=center+Vector3.UP*(height-0.5)
+  if first_arena:
+   first_arena_art=FirstArenaArt.new()
+   first_arena_art.name="ExtractionRoomArt"
+   world.add_child(first_arena_art)
+   first_arena_art.position=center
+   first_arena_art.build(half,height)
+   first_arena_art.passage((layout.center(2)-center).normalized(),half,false)
+   if layout.connected(1,5):
+    first_arena_art.passage((layout.center(5)-center).normalized(),half,true)
   var obstacles: Array=[]
   for prop in Modules.architecture(kind,layout.rooms[i].variant,sector,geometry_version):
    var architecture_body:=box_at(center+prop.position,prop.size,prop.color)
@@ -2685,7 +2713,9 @@ func build_floor() -> void:
     if spec.form=="trunk":
      tree_trunk(center+p,size,spec.color)
     else:
-     box_at(center+p,size,spec.color)
+     var cover_body:=box_at(center+p,size,spec.color)
+     if first_arena:
+      first_arena_art.dress_cover(cover_body,size)
    if geometry_version>=3 and sector==2:
     var zone:=ElectricalZone.new()
     world.add_child(zone)
@@ -2730,6 +2760,8 @@ func build_floor() -> void:
    stair_landing.set_meta("arena_landing",true)
    stair_landing.set_meta("module_structure",i)
    stair_landing.set_meta("walk_step",true)
+   if first_arena:
+    first_arena_art.dress_landing(stair_landing,stair_width,landing_depth)
    obstacles.append(Rect2(Vector2(route_x,landing_z)-Vector2(stair_width*0.5,landing_depth*0.5),Vector2(stair_width,landing_depth)))
   if geometry_version>=8 and kind=="event":
    obstacles.append(Rect2(Vector2(2.35,-3.4),Vector2(1.3,0.8)))
@@ -2795,6 +2827,8 @@ func discover_room() -> void:
    foe.set_elite(Encounters.elite(sector,id,i,layout.seed_value,difficulty))
   world.add_child(foe)
   foe.position=center+(Vector3(0,0.1,0) if foe.boss else offsets[i])
+  if id==1 and is_instance_valid(first_arena_art):
+   first_arena_art.dress_enemy(foe)
   foe.damaged.connect(on_enemy_damage)
   foe.defeated.connect(on_kill.bind(id,foe,i))
   foe.strike.connect(on_damage)
@@ -3009,6 +3043,8 @@ func on_kill(room_id: int,foe: Enemy,slot: int) -> void:
  room_enemies[room_id]=int(room_enemies[room_id])-1
  if room_enemies[room_id]==0:
   cleared[room_id]=true
+  if room_id==1:
+   update_first_arena_state()
   run_state.events.publish("room_cleared",{"room":room_id,"sector":sector})
   run_state.grant_credits(Economy.room_reward(room_id==3),foe.global_position+Vector3(0.44,0.38,0))
   status="Room cleared — reward cache available"
@@ -3031,6 +3067,8 @@ func spawn_cache(room_id: int,expected_sector: int) -> void:
  cache.configure(Loot.generate(run_state,layout.seed_value+room_id*9109,room_id==3),"%d:%d:main"%[sector,room_id])
  world.add_child(cache)
  cache.position=layout.center(room_id)+Vector3(3,0,3)
+ if room_id==1 and is_instance_valid(first_arena_art):
+  first_arena_art.dress_cache(cache)
  cache.set_meta("stage",-7)
  caches[room_id]=cache
  stations.append(cache)
@@ -3242,12 +3280,19 @@ func add_service(id: String,pos: Vector3) -> void:
  sign.font_size=28
  sign.pixel_size=0.0028
  sign.outline_size=4
+ if id=="ammo" and is_instance_valid(first_arena_art):
+  var parent:=1 if layout.connected(1,5) else 2
+  var toward_entry: Vector3=(layout.center(parent)-layout.center(5)).normalized()
+  first_arena_art.dress_ammo(body,toward_entry)
+  # Keep the original sign as the final child for existing label handling.
+  body.move_child(sign,-1)
+  sign.hide()
 func update_service_labels() -> void:
  for body in service_bodies.values():
   var sign: Label3D=body.get_child(body.get_child_count()-1)
   var distance: float=player.camera.global_position.distance_to(sign.global_position)
   sign.pixel_size=clampf(distance*0.0012,0.0011,0.0038)
-  sign.visible=distance<9.5
+  sign.visible=distance<9.5 and not (is_instance_valid(first_arena_art) and body==service_bodies.get("ammo"))
 func use_service(id: String) -> bool:
  if not in_run or ended or services==null:
   return false
@@ -3280,6 +3325,8 @@ func mark_service_used(id: String) -> void:
   var mat: StandardMaterial3D=mesh.material_override
   mat.albedo_color=Color(0.24,0.28,0.29)
   sign.modulate=Color(0.70,0.75,0.76)
+  if id=="ammo" and is_instance_valid(first_arena_art) and is_instance_valid(first_arena_art.ammo_pilot):
+   first_arena_art.ammo_pilot.hide()
 func refresh_shop() -> void:
  refresh_stock(shop,pedestals)
  for id in bonus_shops:

@@ -1,4 +1,5 @@
 extends StaticBody3D
+signal visual_changed
 const Run=preload("res://src/run_state.gd")
 const Effects=preload("res://src/effects.gd")
 const Catalog=preload("res://src/card_catalog.gd")
@@ -12,6 +13,7 @@ var blueprint_id: String=""
 var cache_id: String=""
 var hidden: bool=false
 var boss: bool=false
+var show_world_label:=true
 var label: Label3D
 var lid: MeshInstance3D
 var body: MeshInstance3D
@@ -59,7 +61,7 @@ func _process(_delta: float) -> void:
  if is_instance_valid(camera):
   var distance:=camera.global_position.distance_to(label.global_position)
   label.pixel_size=clampf(distance*0.0012,0.0011,0.0038)
-  label.visible=distance<9.5
+  label.visible=show_world_label and distance<9.5
 func reveal_information(state: Run) -> void:
  if hidden and Catalog.count(state.cards,"magnifier")>0:
   hidden=false
@@ -99,6 +101,7 @@ func refresh_visual() -> void:
  mat.albedo_color=Color(0.45,0.50,0.48) if hidden else colors.get(reward,Color.WHITE)
  if claimed or declined:
   mat.albedo_color=Color(0.18,0.22,0.22)
+ visual_changed.emit()
 func decline() -> bool:
  if claimed or declined:
   return false
