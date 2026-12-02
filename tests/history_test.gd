@@ -38,6 +38,27 @@ func _initialize() -> void:
  check(History.matching_indices([record,extracted],"42",0,"","endless")==[1] and History.matching_indices([record,extracted],"42",1,"")==[1],"Endless filter and successful extraction")
  extracted.won=true
  check(not History.valid_record(extracted),"Endless does not award expedition victories")
+ var cleared:=record.duplicate(true)
+ cleared.mode="trial"
+ cleared.rules={"trial":"rapid_clear"}
+ cleared.reason="evacuated"
+ cleared.won=true
+ cleared.sectors=1
+ check(History.valid_record(cleared) and History.totals([cleared]).trial_best.rapid_clear==31.5 and History.totals([cleared]).wins==0,"Trial winner records time without campaign win")
+ cleared.xp=25
+ check(not History.valid_record(cleared),"Trial results cannot award XP")
+ cleared.xp=0
+ cleared.time=180.0
+ check(not History.valid_record(cleared),"Trial winner must finish before the deadline")
+ cleared.reason="time_limit"
+ cleared.won=false
+ cleared.sectors=0
+ check(History.valid_record(cleared),"Trial timeout is recorded")
+ cleared.mode="custom"
+ cleared.rules={"modifiers":["marked"]}
+ check(not History.valid_record(cleared),"Custom modes cannot record a trial timeout")
+ cleared.reason="abandoned"
+ check(History.valid_record(cleared),"Custom results retain optional modifiers")
  var latest_geometry_record:=record.duplicate(true)
  latest_geometry_record.geometry_version=10
  check(History.valid_record(latest_geometry_record),"V10 geometry history record")

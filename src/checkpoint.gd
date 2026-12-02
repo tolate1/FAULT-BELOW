@@ -16,7 +16,10 @@ const VERSION=1
 const SAFE_VERSION=2
 const ENDLESS_VERSION=3
 const ENDLESS_SAFE_VERSION=4
+const SCENARIO_VERSION=5
+const SCENARIO_SAFE_VERSION=6
 static func safe_version(mode: String) -> int:
+ if Config.isolated(mode): return SCENARIO_SAFE_VERSION
  return ENDLESS_SAFE_VERSION if mode==Config.ENDLESS else SAFE_VERSION
 static func integer(d: Dictionary,key: String,lo: int,hi: int) -> bool:
  var v: Variant=d.get(key)
@@ -66,16 +69,22 @@ static func valid(d: Variant) -> bool:
  if not Config.valid_mode(mode) or not integer(d,"sector",1,3):
   return false
  var depth: Variant=d.get("depth",d.sector)
- if not integer(d,"version",VERSION,ENDLESS_SAFE_VERSION) or typeof(depth)!=TYPE_INT or depth<1 or depth>Config.max_depth(mode) or d.sector!=Config.biome(depth):
+ if not integer(d,"version",VERSION,SCENARIO_SAFE_VERSION) or typeof(depth)!=TYPE_INT or depth<1 or depth>Config.max_depth(mode) or d.sector!=Config.biome(depth):
   return false
  if mode==Config.ENDLESS:
   if d.version not in [ENDLESS_VERSION,ENDLESS_SAFE_VERSION] or not d.has("depth") or not integer(d,"seed",0,4294967295) or not d.has("metrics"):
+   return false
+ elif Config.isolated(mode):
+  if d.version not in [SCENARIO_VERSION,SCENARIO_SAFE_VERSION] or not integer(d,"seed",0,4294967295) or not d.has("metrics"):
    return false
  elif d.version not in [VERSION,SAFE_VERSION] or not integer(d,"seed",0,9223372036854475807):
   return false
  if typeof(d.get("rule_cache_enabled",false))!=TYPE_BOOL:
   return false
- if not Config.valid(d.get("difficulty","standard")):
+ var difficulty: Variant=d.get("difficulty","standard")
+ if not Config.valid(difficulty) or not Config.valid_rules(mode,d.get("rules",{}),d.seed,difficulty):
+  return false
+ if mode==Config.TRIAL and (not number(d,"elapsed",0,Config.deadline(mode,d.rules)) or float(d.elapsed)>=Config.deadline(mode,d.rules)):
   return false
  if d.has("geometry_version") and not integer(d,"geometry_version",1,10):
   return false
@@ -146,4 +155,8 @@ static func capture(scene: Node) -> Dictionary:
   snapshot.version=ENDLESS_VERSION
   snapshot.mode=Config.ENDLESS
   snapshot.depth=scene.endless_depth
+ elif Config.isolated(scene.run_mode):
+  snapshot.version=SCENARIO_VERSION
+  snapshot.mode=scene.run_mode
+  snapshot.rules=scene.run_rules.duplicate(true)
  return snapshot

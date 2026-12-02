@@ -18,6 +18,9 @@ func _initialize() -> void:
  check(Config.threat_counts(Config.ENDLESS,1)=={1:2,2:3,3:1} and Config.threat_counts(Config.ENDLESS,4)=={1:3,2:3,3:1} and Config.threat_counts(Config.ENDLESS,7)=={1:3,2:4,3:1},"Growing encounter budget")
  check(Config.health_scale(Config.ENDLESS,7)>Config.health_scale(Config.ENDLESS,4) and Config.health_scale(Config.ENDLESS,21)==Config.health_scale(Config.ENDLESS,4096) and Config.strike_scale(Config.EXPEDITION,3)==1.0,"Combat scaling plateaus")
  check(Config.endless_xp(4,"extracted","standard")==80 and Config.endless_xp(4,"combat","standard")==40 and Config.endless_xp(4,"abandoned","standard")==0 and Config.endless_xp(4096,"extracted","anomaly")==450,"Bounded endless settlements")
+ check(Config.valid_rules(Config.TRIAL,{"trial":"last_reserve"},314159,"high") and not Config.valid_rules(Config.TRIAL,{"trial":"last_reserve"},42,"high"),"Fixed trial contract validation")
+ check(Config.deadline(Config.TRIAL,{"trial":"last_reserve"})==240.0 and Config.has_modifier(Config.TRIAL,{"trial":"last_reserve"},"scarcity"),"Trial timer and conditions")
+ check(Config.valid_rules(Config.CUSTOM,{"modifiers":["armored","marked","scarcity"]},42,"standard") and not Config.valid_rules(Config.CUSTOM,{"modifiers":["marked","marked"]},42,"standard") and not Config.valid_rules(Config.EXPEDITION,{"modifiers":[]},42,"standard"),"Custom rules are canonical and isolated")
  for s in range(1,4):
   for room in [1,2]:
    for risk in Config.IDS:

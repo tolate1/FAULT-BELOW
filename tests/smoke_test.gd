@@ -913,6 +913,106 @@ func endless_smoke(scene: Node) -> bool:
  print("Endless smoke: four physical floors, loop budget, carryover, safe and entrance resume, extraction, journal and XP")
  return true
 
+func scenario_modes_smoke(scene: Node) -> bool:
+ scene.show_menu()
+ var xp: int=scene.profile.xp
+ var challenges: Dictionary=scene.profile.challenge_progress.duplicate(true)
+ var discoveries: Dictionary=scene.profile.discoveries.duplicate(true)
+ scene.show_challenges()
+ var contracts: Button=scene.ui.find_child("OpenContracts",true,false)
+ contracts.pressed.emit()
+ var mode: OptionButton=scene.ui.find_child("ModeChoice",true,false)
+ var preset: OptionButton=scene.ui.find_child("TrialChoice",true,false)
+ var seed: LineEdit=scene.ui.find_child("SeedInput",true,false)
+ var start: Button=scene.ui.find_child("StartExpedition",true,false)
+ if not check(mode.selected==2 and preset.item_count==2 and preset.visible and not seed.visible,"Challenge screen opens fixed trial presets"):
+  return false
+ preset.select(1)
+ preset.item_selected.emit(1)
+ start.pressed.emit()
+ for frame in range(4): await process_frame
+ await physics_frame
+ if not check(scene.run_mode=="trial" and scene.run_seed==314159 and scene.difficulty=="high" and scene.run_rules.trial=="last_reserve" and scene.run_state.credits==50 and scene.weapon.reserve==36,"Trial contract applies its fixed settings and supply rule"):
+  return false
+ var time_before: float=scene.elapsed
+ scene.set_paused(true)
+ for frame in range(4): await physics_frame
+ if not check(scene.elapsed==time_before,"Trial timer pauses with the simulation"):
+  return false
+ scene.set_paused(false)
+ for frame in range(8): await physics_frame
+ scene.elapsed=37.0
+ if not check(scene.save_safe_checkpoint() and scene.profile.checkpoint.version==CP.SCENARIO_SAFE_VERSION,"Trial saves elapsed time in a safe room"):
+  return false
+ scene.show_menu()
+ scene.resume_checkpoint()
+ if not check(scene.run_rules.trial=="last_reserve" and is_equal_approx(scene.elapsed,37.0),"Trial restores deadline and elapsed time"):
+  return false
+ if not await kill_rooms(scene):
+  return false
+ if not await use_exit(scene):
+  return false
+ var trial: Dictionary=scene.profile.history[0]
+ if not check(trial.mode=="trial" and trial.won and trial.sectors==1 and trial.xp==0 and scene.profile.xp==xp and scene.profile.challenge_progress==challenges and scene.profile.discoveries==discoveries,"One-sector trial records a clear time without metaprogression"):
+  return false
+ scene.show_menu()
+ if not check(scene.start_configured("operator","standard",42,false,"trial",{"trial":"rapid_clear"}),"Second trial launches with its own deadline"):
+  return false
+ scene.elapsed=179.999
+ await physics_frame
+ await physics_frame
+ await process_frame
+ var timeout: Dictionary=scene.profile.history[0]
+ if not check(scene.results_shown and timeout.reason=="time_limit" and timeout.time==180.0 and timeout.xp==0 and scene.profile.checkpoint.is_empty(),"Trial times out exactly at the deadline"):
+  return false
+ scene.show_menu()
+ scene.show_briefing()
+ mode=scene.ui.find_child("ModeChoice",true,false)
+ seed=scene.ui.find_child("SeedInput",true,false)
+ start=scene.ui.find_child("StartExpedition",true,false)
+ mode.select(3)
+ mode.item_selected.emit(3)
+ seed.text="20261204"
+ for id in ["armored","marked","scarcity"]:
+  var toggle: CheckButton=scene.ui.find_child("Modifier_"+id,true,false)
+  if not check(toggle.is_visible_in_tree(),"Custom modifier has an actionable control"):
+   return false
+  toggle.button_pressed=true
+ start.pressed.emit()
+ for frame in range(4): await process_frame
+ await physics_frame
+ if not check(scene.run_mode=="custom" and scene.run_seed==20261204 and scene.run_state.credits==50 and scene.weapon.reserve==36 and scene.run_state.curses.get("mirror",0)==1,"Custom launch applies seed, scarcity and curse"):
+  return false
+ await go(scene,1)
+ for node in scene.world.get_children():
+  if node is Enemy and node.archetype=="infected":
+   if not check(node.max_hp==roundi(float(Enemy.TYPES.infected[0])*1.5),"Custom reinforcement changes physical enemy HP"):
+    return false
+   break
+ if not await kill_rooms(scene):
+  return false
+ if not await use_exit(scene):
+  return false
+ var rules: Dictionary=scene.run_rules.duplicate(true)
+ scene.show_menu()
+ scene.resume_checkpoint()
+ if not check(scene.run_mode=="custom" and scene.floor_depth()==2 and scene.run_rules==rules and scene.mode_health_scale()==1.5,"Custom modifiers persist through a transition and disk save"):
+  return false
+ scene.finish_run(false,"abandoned")
+ var custom: Dictionary=scene.profile.history[0]
+ if not check(custom.mode=="custom" and custom.rules==rules and custom.sectors==1 and custom.xp==0 and scene.profile.xp==xp and scene.profile.challenge_progress==challenges and scene.profile.discoveries==discoveries,"Custom records remain isolated from permanent progression"):
+  return false
+ scene.show_record(0)
+ var replay: Button=scene.ui.find_child("ReplaySeed",true,false)
+ replay.pressed.emit()
+ mode=scene.ui.find_child("ModeChoice",true,false)
+ var armored: CheckButton=scene.ui.find_child("Modifier_armored",true,false)
+ if not check(mode.selected==3 and armored.button_pressed,"Custom replay restores its modifier toggles"):
+  return false
+ scene.show_menu()
+ print("Scenario modes: two challenge presets, timer and timeout, checkpoint resume, custom rules and progression isolation")
+ return true
+
 func run_test() -> void:
  var scene = load("res://main.tscn").instantiate()
  scene.settings_path="user://controls_smoke.cfg"
@@ -3630,6 +3730,8 @@ func run_test() -> void:
  if not check(scene.results_shown and scene.completed_sectors==3 and scene.run_seed==314159 and scene.geometry_version==10 and scene.profile.xp==225 and scene.kills==21 and scene.profile.history.size()==1 and scene.profile.history[0].seed==314159 and scene.profile.history[0].geometry_version==10 and scene.profile.checkpoint.is_empty(),"Second full v10 walkthrough and persisted rewards: seed=%d xp=%d kills=%d history=%s"%[scene.run_seed,scene.profile.xp,scene.kills,str(scene.profile.history)]):
   return
  if not await endless_smoke(scene):
+  return
+ if not await scenario_modes_smoke(scene):
   return
  scene.show_menu()
  for suffix in ["",".bak",".tmp"]:

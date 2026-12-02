@@ -4,9 +4,21 @@ const NAMES=["Standard","High","Anomalous"]
 const DETAILS=["Standard threat composition and rewards.","Stronger mixed enemy groups, extra elites, shorter boss recovery. +25% XP.","Elite-heavy groups, starting curse and more frequent boss patterns. +50% XP."]
 const EXPEDITION="expedition"
 const ENDLESS="endless"
-const MODES=[EXPEDITION,ENDLESS]
-const MODE_NAMES=["Expedition","Endless descent"]
-const MODE_DETAILS=["Clear three sectors and evacuate.","Descend through repeating biomes with rising threat. Extract after a cleared floor to bank XP."]
+const TRIAL="trial"
+const CUSTOM="custom"
+const MODES=[EXPEDITION,ENDLESS,TRIAL,CUSTOM]
+const MODE_NAMES=["Expedition","Endless descent","Challenge contracts","Custom expedition"]
+const MODE_DETAILS=["Clear three sectors and evacuate.","Descend through repeating biomes with rising threat. Extract after a cleared floor to bank XP.","Clear one sector and evacuate before the deadline. The journal tracks your time.","Choose a seed and optional modifiers. Custom runs only record results in the journal."]
+const TRIAL_IDS=["rapid_clear","last_reserve"]
+const TRIALS={
+ "rapid_clear":{"title":"Rapid clearance","seed":42,"difficulty":"standard","deadline":180,"modifiers":[]},
+ "last_reserve":{"title":"Last reserve","seed":314159,"difficulty":"high","deadline":240,"modifiers":["scarcity"]},
+}
+const MODIFIERS={
+ "scarcity":["Limited supplies","Start with half your usual credits and reserve ammunition."],
+ "armored":["Reinforced enemies","Main-room enemies and guardians have 50% more health."],
+ "marked":["Marked descent","Start with the Broken mirror curse in addition to the selected difficulty rules."],
+}
 const MAX_ENDLESS_DEPTH:=4096
 const ENDLESS_BASE_XP_CAP:=300
 const MAX_ENDLESS_XP:=450
@@ -31,7 +43,35 @@ static func mode_name(mode: String) -> String:
  return MODE_NAMES[MODES.find(mode)] if valid_mode(mode) else "Unknown"
 
 static func max_depth(mode: String) -> int:
- return MAX_ENDLESS_DEPTH if mode==ENDLESS else 3
+ if mode==ENDLESS: return MAX_ENDLESS_DEPTH
+ return 1 if mode==TRIAL else 3
+
+static func isolated(mode: String) -> bool:
+ return mode==TRIAL or mode==CUSTOM
+
+static func valid_rules(mode: String,rules: Variant,seed_value: int,difficulty: String) -> bool:
+ if not rules is Dictionary:
+  return false
+ if mode==TRIAL:
+  var id: Variant=rules.get("trial","")
+  return rules.size()==1 and id is String and TRIALS.has(id) and TRIALS[id].seed==seed_value and TRIALS[id].difficulty==difficulty
+ if mode==CUSTOM:
+  if rules.size()!=1 or not rules.get("modifiers") is Array:
+   return false
+  var previous:=""
+  for key in rules.modifiers:
+   if not key is String or not MODIFIERS.has(key) or key<=previous:
+    return false
+   previous=key
+  return true
+ return rules.is_empty()
+
+static func has_modifier(mode: String,rules: Dictionary,id: String) -> bool:
+ if mode==TRIAL: return id in TRIALS[rules.trial].modifiers
+ return mode==CUSTOM and id in rules.modifiers
+
+static func deadline(mode: String,rules: Dictionary) -> float:
+ return float(TRIALS[rules.trial].deadline) if mode==TRIAL else 0.0
 
 static func biome(depth: int) -> int:
  return posmod(depth-1,3)+1

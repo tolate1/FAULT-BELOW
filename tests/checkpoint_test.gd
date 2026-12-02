@@ -36,6 +36,24 @@ func _initialize() -> void:
  invalid_endless=endless.duplicate(true)
  invalid_endless.depth=Config.MAX_ENDLESS_DEPTH+1
  check(not CP.valid(invalid_endless),"Reject unsupported depth")
+ var trial:=d.duplicate(true)
+ trial.version=CP.SCENARIO_VERSION
+ trial.mode=Config.TRIAL
+ trial.rules={"trial":"rapid_clear"}
+ trial.sector=1
+ trial.completed=0
+ trial.metrics=Metrics.new().snapshot()
+ check(CP.valid(trial),"Trial checkpoint preserves fixed contract")
+ trial.elapsed=180.0
+ check(not CP.valid(trial),"Expired trial cannot be resumed")
+ trial.elapsed=30.0
+ trial.seed=99
+ check(not CP.valid(trial),"Trial checkpoint rejects a different seed")
+ trial.mode=Config.CUSTOM
+ trial.rules={"modifiers":["marked"]}
+ check(CP.valid(trial),"Custom checkpoint validates rules")
+ trial.rules.modifiers=["cheat"]
+ check(not CP.valid(trial),"Custom checkpoint rejects unknown modifiers")
  var latest_geometry:=d.duplicate(true)
  latest_geometry.geometry_version=7
  check(CP.valid(latest_geometry),"V7 geometry checkpoint")
