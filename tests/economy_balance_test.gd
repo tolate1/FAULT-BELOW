@@ -274,6 +274,7 @@ func cashflow_matrix() -> void:
       if difficulty=="anomaly": Effects.add_curse(state,Config.starting_curse(seed_value))
       var income:=0
       var expenses:=0
+      var skipped_purchases:=0
       var expected_investor_bonus:=0
       for sector in range(1,4):
        var sector_seed: int=seed_value+(sector-1)*100003
@@ -327,7 +328,6 @@ func cashflow_matrix() -> void:
         check(trial_event.tick(state,1.0,true,true,-1,0,0).is_empty() and state.credits==after_trial,"Expanded profile trial reward cannot repeat")
        var stats:=Stats.snapshot(class_id,state)
        var station:=Services.new(state,Choice.new(state,sector_seed),sector_seed+809)
-       var skipped_purchases:=0
        var settled:=state.credits
        var ammo_cost:=station.cost("ammo")
        var ammo_result:=station.transact("ammo",1,int(stats.max_hp),0,int(stats.max_armor),0,2)
