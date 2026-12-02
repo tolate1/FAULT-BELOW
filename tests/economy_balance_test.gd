@@ -267,7 +267,7 @@ func cashflow_matrix() -> void:
       var state:=Run.new()
       state.credits=Economy.STARTING_CREDITS
       state.location_level=location_level
-      state.allowed=["p9","compact_smg"]
+      state.allowed=["p9","compact_smg","basic_shotgun","light_carbine","heavy_pistol","stable_smg","pump_shotgun","light_rifle","rapid_smg","auto_shotgun","machinegun","dmr","assault_rifle","sniper","heavy_machinegun","pulse"]
       state.allowed_cards=Catalog.STARTER.duplicate()
       state.cards={}
       if investor_enabled: state.cards["investor"]=1
@@ -336,6 +336,15 @@ func cashflow_matrix() -> void:
        for repeat in range(3):
         check(station.transact("ammo",1,int(stats.max_hp),0,int(stats.max_armor),0,2).is_empty() and state.credits==settled,"No repeated ammo refill")
        var shop:=Shop.new(state,sector_seed,sector)
+       # One researched blueprint and one card are bought in each sector.
+       if shop.offers[0].kind=="weapon":
+        var weapon_cost:=Effects.price(state,int(shop.offers[0].price))
+        check(shop.buy(0,shop.revision),"Buy one weapon blueprint per sector")
+        expenses+=weapon_cost
+       if shop.offers[2].kind=="card":
+        var card_cost:=Effects.price(state,int(shop.offers[2].price))
+        check(shop.buy(2,shop.revision),"Buy one card per sector")
+        expenses+=card_cost
        if location_level>=1:
         var bundle_cost:=Effects.price(state,Economy.SHOP_SUPPLY_BUNDLE_CREDITS)
         check(shop.offers[4].kind=="bundle" and shop.buy(4,shop.revision),"Supply purchase")
