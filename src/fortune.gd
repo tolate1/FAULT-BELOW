@@ -3,7 +3,7 @@ const Run = preload("res://src/run_state.gd")
 const Effects = preload("res://src/effects.gd")
 const Catalog=preload("res://src/card_catalog.gd")
 const Economy=preload("res://src/economy_rules.gd")
-const NAMES = ["Rare card","Curse","80 CR","25 HP","Empty","200 CR","Cleanse","Card"]
+const NAMES = ["Rare card","Curse","Credits","25 HP","Empty","Credits","Cleanse","Card"]
 const WEIGHTS = Economy.FORTUNE_WEIGHTS
 const SENSITIVITY = Economy.FORTUNE_SENSITIVITY
 const DURATION := Economy.FORTUNE_DURATION
@@ -38,6 +38,10 @@ func center_angle(index: int) -> float:
  return TAU*(prior+weights[index]*0.5)/total_weight()
 func cost() -> int:
  return Effects.price(state,Economy.fortune_base_cost(spins))
+static func outcome_name(index: int) -> String:
+ if index==2: return "%d CR"%Economy.FORTUNE_SMALL_CREDITS
+ if index==5: return "%d CR"%Economy.FORTUNE_JACKPOT_CREDITS
+ return NAMES[index] if index>=0 and index<NAMES.size() else ""
 func start() -> bool:
  if pending>=0 or spins>=MAX_SPINS or state.credits<cost():
   return false
@@ -76,14 +80,14 @@ func tick(delta: float) -> Dictionary:
  pending=-1
  pending_id=""
  var heal := 0
- last=NAMES[result]
+ last=outcome_name(result)
  match result:
   0,7:
    if state.grant_card(id):
     last="Card: "+str(Catalog.DATA[id][0])
    else:
     state.credits+=Economy.CARD_VOUCHER_CREDITS
-    last="Card unavailable: +25 CR"
+    last="Card unavailable: +%d CR"%Economy.CARD_VOUCHER_CREDITS
   1:
    if Effects.add_curse(state,id):
     last="Curse: "+str(Effects.CURSES[id][0])
@@ -95,7 +99,7 @@ func tick(delta: float) -> Dictionary:
   6:
    if id.is_empty() or not Effects.cleanse(state,id,true):
     state.credits+=Economy.FORTUNE_CLEANSE_FALLBACK_CREDITS
-    last="No eligible curse: +25 CR"
+    last="No eligible curse: +%d CR"%Economy.FORTUNE_CLEANSE_FALLBACK_CREDITS
    else:
     last="Cleansed "+str(Effects.CURSES[id][0])
  state.events.publish("spin",{"hidden":hidden,"index":result,"spin":spins})

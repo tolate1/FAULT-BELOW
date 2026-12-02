@@ -1275,7 +1275,7 @@ func archive_entries(category: String) -> Array[Dictionary]:
     entries.append({"known":known.has(id),"title":loc(d[0]),"detail":loc("%s | %s | Max %d")%[loc(Catalog.RARITIES[d[3]]),loc(d[1]),d[4]]})
   "curses":
    for id in Effects.CURSE_IDS:
-    entries.append({"known":known.has(id),"title":loc(Effects.CURSES[id][0]),"detail":loc(Effects.CURSES[id][1])})
+    entries.append({"known":known.has(id),"title":loc(Effects.CURSES[id][0]),"detail":loc(Effects.curse_description(id))})
   "enemies":
    for id in Enemy.TYPES:
     var d: Array=Enemy.TYPES[id]
@@ -1378,7 +1378,7 @@ func show_record(index: int) -> void:
  for id in r.cards:
   dossier_line(rows,"%s ×%d — %s"%[Catalog.DATA[id][0],r.cards[id],Catalog.DATA[id][1]],16)
  for id in r.curses:
-  dossier_line(rows,"%s ×%d — %s"%[Effects.CURSES[id][0],r.curses[id],Effects.CURSES[id][1]],16,Color(0.95,0.56,0.48))
+  dossier_line(rows,"%s ×%d — %s"%[Effects.CURSES[id][0],r.curses[id],Effects.curse_description(id)],16,Color(0.95,0.56,0.48))
  if r.cards.is_empty() and r.curses.is_empty():
   dossier_line(rows,"No modifiers collected.",16)
  rows.add_child(HSeparator.new())
@@ -2550,7 +2550,7 @@ func on_pulse_impact(success: bool) -> void:
  else:
   missed_shot()
 func missed_shot() -> void:
- run_state.credits=maxi(0,run_state.credits-2*Effects.count(run_state,"leaky_pocket"))
+ run_state.credits=maxi(0,run_state.credits-Economy.missed_shot_penalty(Effects.count(run_state,"leaky_pocket")))
  var cost:=Effects.count(run_state,"boomerang")
  if cost>0:
   var old_hp:=hp
@@ -2959,7 +2959,7 @@ func build_exploration(id: int) -> void:
  box_at(c+Vector3(4.5,1.45,-6.5),Vector3(3.3,2.9,0.3),steel)
  box_at(c+Vector3(4.5,3.0,-4.65),Vector3(3.3,0.2,3.7),steel)
  vault_gate=box_at(c+Vector3(4.5,1.45,-2.8),Vector3(3.0,2.9,0.25),Color(0.57,0.34,0.22))
- station(c+Vector3(4.5,0.7,-5.7),"Sealed reserve / 70 CR + 24 ammo",-901)
+ station(c+Vector3(4.5,0.7,-5.7),"Sealed reserve / %d CR + %d ammo"%[Economy.EXPLORATION_VAULT_CREDITS,Economy.EXPLORATION_VAULT_AMMO],-901)
  vault_terminal=stations.back()
  vault_terminal.set_meta("exploration","vault")
  if exploration.has_secret:
@@ -3006,17 +3006,17 @@ func build_secret_alcove(c: Vector3,steel: Color) -> void:
  seam.material_override=mat
  secret_panel.add_child(seam)
  seam.position=Vector3(0.9,0,-0.135)
- station(c+Vector3(-4.5,0.7,5.75),"Maintenance reserve / 45 CR + 18 ammo",-903)
+ station(c+Vector3(-4.5,0.7,5.75),"Maintenance reserve / %d CR + %d ammo"%[Economy.EXPLORATION_SECRET_CREDITS,Economy.EXPLORATION_SECRET_AMMO],-903)
  secret_terminal=stations.back()
  secret_terminal.set_meta("exploration","secret_reward")
 func refresh_exploration() -> void:
  if exploration==null: return
  key_terminal.get_child(key_terminal.get_child_count()-1).text="Key collected" if exploration.key_taken else "Access key / upper platform"
- vault_terminal.get_child(vault_terminal.get_child_count()-1).text="Reserve collected" if exploration.claimed else ("Reserve / 70 CR + 24 ammo" if exploration.key_taken else "Reserve locked")
+ vault_terminal.get_child(vault_terminal.get_child_count()-1).text="Reserve collected" if exploration.claimed else ("Reserve / %d CR + %d ammo"%[Economy.EXPLORATION_VAULT_CREDITS,Economy.EXPLORATION_VAULT_AMMO] if exploration.key_taken else "Reserve locked")
  vault_gate.position.y=4.65 if exploration.key_taken else 1.45
  if exploration.has_secret:
   secret_panel.position.y=4.45 if exploration.secret_open else 1.4
-  secret_terminal.get_child(secret_terminal.get_child_count()-1).text="Reserve recovered" if exploration.secret_claimed else "Maintenance reserve / 45 CR + 18 ammo"
+  secret_terminal.get_child(secret_terminal.get_child_count()-1).text="Reserve recovered" if exploration.secret_claimed else "Maintenance reserve / %d CR + %d ammo"%[Economy.EXPLORATION_SECRET_CREDITS,Economy.EXPLORATION_SECRET_AMMO]
 func exploration_interaction(item: Node3D) -> bool:
  if not item.has_meta("exploration"): return false
  if exploration==null or not in_run or ended: return true
@@ -3026,10 +3026,10 @@ func exploration_interaction(item: Node3D) -> bool:
    refresh_exploration()
    status="Concealed maintenance alcove discovered"
  elif item==secret_terminal:
-  prompt.text+="\nReserve recovered" if exploration.secret_claimed else ("\nE: Collect 45 CR + 18 ammo" if exploration.secret_open else "\nPanel locked")
+  prompt.text+="\nReserve recovered" if exploration.secret_claimed else ("\nE: Collect %d CR + %d ammo"%[Economy.EXPLORATION_SECRET_CREDITS,Economy.EXPLORATION_SECRET_AMMO] if exploration.secret_open else "\nPanel locked")
   if Input.is_action_just_pressed("interact") and exploration.claim_secret():
-   run_state.credits+=45
-   weapon.reserve+=18
+   run_state.credits+=Economy.EXPLORATION_SECRET_CREDITS
+   weapon.reserve+=Economy.EXPLORATION_SECRET_AMMO
    refresh_exploration()
    status="Secret reserve recovered"
    run_state.events.publish("world_event",{"room":exploration.room,"kind":"secret","state":"success"})
@@ -3039,10 +3039,10 @@ func exploration_interaction(item: Node3D) -> bool:
    refresh_exploration()
    status="Access key acquired — reserve door unlocked"
  elif item==vault_terminal:
-  prompt.text+="\nReserve collected" if exploration.claimed else ("\nE: Collect 70 CR + 24 ammo" if exploration.key_taken else "\nRequires access key")
+  prompt.text+="\nReserve collected" if exploration.claimed else ("\nE: Collect %d CR + %d ammo"%[Economy.EXPLORATION_VAULT_CREDITS,Economy.EXPLORATION_VAULT_AMMO] if exploration.key_taken else "\nRequires access key")
   if Input.is_action_just_pressed("interact") and exploration.claim():
-   run_state.credits+=70
-   weapon.reserve+=24
+   run_state.credits+=Economy.EXPLORATION_VAULT_CREDITS
+   weapon.reserve+=Economy.EXPLORATION_VAULT_AMMO
    refresh_exploration()
    status="Hidden reserve collected"
    run_state.events.publish("world_event",{"room":exploration.room,"kind":"vault","state":"success"})
@@ -3646,7 +3646,7 @@ func bonus_interaction(item: Node3D,stage: int) -> bool:
    else:
     model.refresh()
     for i in range(Fortune.NAMES.size()):
-     prompt.text+=("\n" if i%2==0 else "  |  ")+"%s %.1f%%"%[Fortune.NAMES[i],model.weights[i]/model.total_weight()*100.0]
+     prompt.text+=("\n" if i%2==0 else "  |  ")+"%s %.1f%%"%[Fortune.outcome_name(i),model.weights[i]/model.total_weight()*100.0]
    if Input.is_action_just_pressed("interact"):
     start_spin(model,bonus_wheels[id])
   return true
@@ -3904,7 +3904,7 @@ func _physics_process(delta: float) -> void:
  elif stage==-24:
   prompt.text+="\nExtra cache empty" if item.claimed else "\nE: Open extra supply cache"
  elif stage==-23:
-  prompt.text+="\nCard group closed" if card_choice.resolved else "\nE: Decline all cards%s"%(" / +%d CR"%(20*Catalog.count(run_state.cards,"recycler")) if Catalog.count(run_state.cards,"recycler")>0 else "")
+  prompt.text+="\nCard group closed" if card_choice.resolved else "\nE: Decline all cards%s"%(" / +%d CR"%(Economy.RECYCLER_DECLINE_CREDITS_PER_COPY*Catalog.count(run_state.cards,"recycler")) if Catalog.count(run_state.cards,"recycler")>0 else "")
  elif stage<=-20 and stage>=-22:
   prompt.text+="\n"+card_choice.describe(-20-stage)
  elif stage <= -10:
@@ -3932,7 +3932,7 @@ func _physics_process(delta: float) -> void:
    else:
     fortune.refresh()
     for i in range(Fortune.NAMES.size()):
-     prompt.text += ("\n" if i%2==0 else "  |  ")+"%s %.1f%%" % [Fortune.NAMES[i],fortune.weights[i]/fortune.total_weight()*100.0]
+     prompt.text += ("\n" if i%2==0 else "  |  ")+"%s %.1f%%" % [Fortune.outcome_name(i),fortune.weights[i]/fortune.total_weight()*100.0]
  elif stage == -5:
   if Input.is_action_just_pressed("cycle"):
    cleanse_index+=1
@@ -3940,7 +3940,7 @@ func _physics_process(delta: float) -> void:
   if id.is_empty():
    prompt.text += "\nNo curses"
   else:
-   prompt.text += "\nT: cycle | E: remove %s — %d CR\n%s" % [Effects.CURSES[id][0],Effects.price(run_state,50),Effects.CURSES[id][1]]
+   prompt.text += "\nT: cycle | E: remove %s — %d CR\n%s" % [Effects.CURSES[id][0],Effects.price(run_state,50),Effects.curse_description(id)]
    if id!="lock" and Effects.count(run_state,"lock")>0:
     prompt.text += "\nRemove Lock first"
  elif stage == -9:
@@ -3971,7 +3971,7 @@ func _physics_process(delta: float) -> void:
     clear_confirmation()
     status="Reward declined"
  elif stage == -6:
-  prompt.text += "\nSupply cache empty" if supply_used else "\nE: take 30 HP and 36 reserve ammo"
+  prompt.text += "\nSupply cache empty" if supply_used else ("\nE: take %d HP and %d reserve ammo"%[Economy.SUPPLY_CACHE_HEAL,Economy.SUPPLY_CACHE_AMMO])
  elif stage == -1:
   prompt.text += "\nE: Prepare expedition"
  else:
@@ -4018,8 +4018,8 @@ func _physics_process(delta: float) -> void:
   elif stage == -6:
    if not supply_used:
     supply_used=true
-    heal(30)
-    weapon.reserve+=36
+    heal(Economy.SUPPLY_CACHE_HEAL)
+    weapon.reserve+=Economy.SUPPLY_CACHE_AMMO
     status="Supplies received"
   elif stage==108 and not in_run:
    open_practice.call_deferred()
@@ -4105,7 +4105,7 @@ func toggle_build() -> void:
  curse_scroll.add_child(curses_box)
  for id in Effects.curse_choices(run_state):
   dossier_line(curses_box,"%s ×%d"%[Effects.CURSES[id][0],Effects.count(run_state,id)],17,Color(1.0,0.57,0.5))
-  dossier_line(curses_box,str(Effects.CURSES[id][1]),15)
+  dossier_line(curses_box,str(Effects.curse_description(id)),15)
  if run_state.curses.is_empty():
   dossier_line(curses_box,"No active curses.",16)
  var close_row:=HBoxContainer.new()

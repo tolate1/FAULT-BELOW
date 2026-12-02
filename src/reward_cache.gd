@@ -3,6 +3,7 @@ const Run=preload("res://src/run_state.gd")
 const Effects=preload("res://src/effects.gd")
 const Catalog=preload("res://src/card_catalog.gd")
 const Weapon=preload("res://src/weapon.gd")
+const Economy=preload("res://src/economy_rules.gd")
 var room_id: int=0
 var reward: String="ammo"
 var claimed: bool=false
@@ -82,11 +83,11 @@ func describe() -> String:
   return "SEALED / UNKNOWN\nMay contain supplies, credits, a card, a weapon replacement or a trap.\nE: Accept risk | T: Decline"
  var detail: String
  match reward:
-  "credits": detail="+80 CR" if boss else "+40 CR"
-  "card": detail=Catalog.describe(card_id) if Catalog.DATA.has(card_id) else "+25 CR fallback"
-  "blueprint": detail=("Replace weapon with "+str(Weapon.DATA[blueprint_id][0])) if Weapon.DATA.has(blueprint_id) else "+40 CR fallback"
-  "trap": detail="Electrical discharge: 12 incoming damage"
-  _: detail="+30 HP / +48 ammo" if boss else "+15 HP / +24 ammo"
+  "credits": detail="+%d CR"%[Economy.CACHE_BOSS_CREDITS if boss else Economy.CACHE_REGULAR_CREDITS]
+  "card": detail=Catalog.describe(card_id) if Catalog.DATA.has(card_id) else "+%d CR fallback"%Economy.CACHE_CARD_FALLBACK_CREDITS
+  "blueprint": detail=("Replace weapon with "+str(Weapon.DATA[blueprint_id][0])) if Weapon.DATA.has(blueprint_id) else "+%d CR fallback"%Economy.CACHE_BLUEPRINT_FALLBACK_CREDITS
+  "trap": detail="Electrical discharge: %d incoming damage"%Economy.CACHE_TRAP_DAMAGE
+  _: detail="+%d HP / +%d ammo"%[Economy.CACHE_BOSS_HEAL,Economy.CACHE_BOSS_AMMO] if boss else "+%d HP / +%d ammo"%[Economy.CACHE_REGULAR_HEAL,Economy.CACHE_REGULAR_AMMO]
  return detail+"\nE: Open | T: Decline"
 func requires_confirmation() -> bool:
  return hidden or reward in ["blueprint","trap"]
@@ -112,28 +113,28 @@ func claim(state: Run) -> Dictionary:
  var result: Dictionary={"heal":0,"ammo":0,"damage":0,"weapon":false,"text":""}
  match reward:
   "credits":
-   var amount:=80 if boss else 40
+   var amount:=Economy.CACHE_BOSS_CREDITS if boss else Economy.CACHE_REGULAR_CREDITS
    state.credits+=amount
    result.text="+%d CR"%amount
   "card":
    if state.grant_card(card_id):
     result.text="Card: "+str(Catalog.DATA[card_id][0])
    else:
-    state.credits+=25
-    result.text="Card unavailable: +25 CR"
+    state.credits+=Economy.CACHE_CARD_FALLBACK_CREDITS
+    result.text="Card unavailable: +%d CR"%Economy.CACHE_CARD_FALLBACK_CREDITS
   "blueprint":
    if Weapon.DATA.has(blueprint_id) and state.buy_blueprint("cache:"+cache_id,blueprint_id,0):
     result.weapon=true
     result.text="Blueprint: "+str(Weapon.DATA[blueprint_id][0])
    else:
-    state.credits+=40
-    result.text="Blueprint unavailable: +40 CR"
+    state.credits+=Economy.CACHE_BLUEPRINT_FALLBACK_CREDITS
+    result.text="Blueprint unavailable: +%d CR"%Economy.CACHE_BLUEPRINT_FALLBACK_CREDITS
   "trap":
-   result.damage=12
+   result.damage=Economy.CACHE_TRAP_DAMAGE
    result.text="Trap: electrical discharge"
   _:
-   result.heal=30 if boss else 15
-   result.ammo=48 if boss else 24
+   result.heal=Economy.CACHE_BOSS_HEAL if boss else Economy.CACHE_REGULAR_HEAL
+   result.ammo=Economy.CACHE_BOSS_AMMO if boss else Economy.CACHE_REGULAR_AMMO
    result.text="+%d HP / +%d ammo"%[result.heal,result.ammo]
  hidden=false
  if is_instance_valid(lid):

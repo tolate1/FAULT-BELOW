@@ -1,4 +1,5 @@
 extends RefCounted
+const Economy=preload("res://src/economy_rules.gd")
 # name, description, base price, rarity (0..4), maximum copies
 const DATA={
  "damage":["Calibration","+15% weapon damage",45,0,20],
@@ -6,7 +7,7 @@ const DATA={
  "fortune":["Lucky find","+25 luck",55,1,12],
  "quick_hands":["Quick hands","+25% reload speed",45,0,20],
  "vampirism":["Vampirism","+3 HP per kill",55,1,20],
- "investor":["Investor","+20% kill credits",45,0,20],
+ "investor":["Investor","Kill credits per copy",45,0,20],
  "fortification":["Fortification","+25 maximum HP",50,0,20],
  "composite":["Composite","+30 armor capacity",50,0,20],
  "extended_mag":["Extended magazine","+25% magazine capacity",50,0,20],
@@ -24,7 +25,7 @@ const DATA={
  "conduction":["Conductor","15% hit chance: chain to 2 nearby enemies",95,2,5],
  "thermal_shock":["Thermal shock","Fire hits on chilled targets deal bonus damage",100,2,5],
  "overload":["Overload","Chain damage on burning targets increased",100,2,5],
- "contract":["Contract","-10% prices",50,0,7],
+ "contract":["Contract","Shop prices per copy",50,0,7],
  "seeker":["Seeker","+15% non-common rarity weights",75,1,10],
  "synchrony":["Synchrony","Kills reduce ability cooldown by 1 second",75,1,10],
  "absorption":["Absorption","Taking damage reduces ability cooldown",80,2,10],
@@ -34,8 +35,8 @@ const DATA={
  "dark_deal":["Dark deal","+25 luck / -20 armor capacity",75,2,5],
  "adrenaline":["Adrenaline","+30% damage below 35% HP",75,1,5],
  "reserve":["Reserve","+1 grenade capacity and charge",80,2,3],
- "recycler":["Recycler","+20 CR when declining a card group",55,1,3],
- "purifier":["Purifier","+15 CR per removed curse",65,1,3],
+ "recycler":["Recycler","CR when declining a card group per copy",55,1,3],
+ "purifier":["Purifier","CR per removed curse per copy",65,1,3],
  "regeneration":["Regeneration","+1 HP per second outside combat after 5s",80,2,3],
  "epicenter":["Epicenter","Burning kills spread fire to 2 visible enemies",100,2,5],
  "scavenger":["Scavenger","+2 reserve ammunition per kill",50,0,10],
@@ -100,4 +101,9 @@ static func describe(id: String) -> String:
  if not DATA.has(id):
   return "Unknown card"
  var d: Array=DATA[id]
- return "%s [%s]\n%s" % [d[0],RARITIES[d[3]],d[1]]
+ var description: String=str(d[1])
+ if id=="recycler": description="+%d CR when declining a card group per copy"%Economy.RECYCLER_DECLINE_CREDITS_PER_COPY
+ if id=="purifier": description="+%d CR per removed curse per copy"%Economy.PURIFIER_REWARD_PER_COPY
+ if id=="investor": description="+%.0f%% kill credits per copy"%(Economy.INVESTOR_BONUS_PER_COPY*100.0)
+ if id=="contract": description="-%d%% shop prices per copy"%roundi(Economy.CONTRACT_DISCOUNT_PER_COPY*100.0)
+ return "%s [%s]\n%s" % [d[0],RARITIES[d[3]],description]

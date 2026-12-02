@@ -44,7 +44,7 @@ func describe(index: int,short: bool=false) -> String:
   return ("SUPPLY VOUCHER\n+%d CR"%Economy.CARD_VOUCHER_CREDITS) if short else "Card unavailable: +%d CR\nE: Take"%Economy.CARD_VOUCHER_CREDITS
  var d: Array=Catalog.DATA[offer.id]
  var risk: String="" if offer.curse.is_empty() else "\nCurse: "+str(Effects.CURSES[offer.curse][0])
- return "%s\n%s / FREE" % [d[0],Catalog.RARITIES[d[3]]]+risk if short else Catalog.describe(offer.id)+risk+("\n"+str(Effects.CURSES[offer.curse][1]) if not offer.curse.is_empty() else "")+"\nE: Take one free card"
+ return "%s\n%s / FREE" % [d[0],Catalog.RARITIES[d[3]]]+risk if short else Catalog.describe(offer.id)+risk+("\n"+str(Effects.curse_description(offer.curse)) if not offer.curse.is_empty() else "")+"\nE: Take one free card"
 func tier(index: int) -> int:
  if resolved or index<0 or index>=offers.size() or offers[index].hidden or offers[index].id.is_empty():
   return -1
@@ -68,6 +68,6 @@ func decline() -> Dictionary:
  if resolved:
   return {}
  resolved=true
- var reward:=20*Catalog.count(state.cards,"recycler")
+ var reward:=Economy.RECYCLER_DECLINE_CREDITS_PER_COPY*Catalog.count(state.cards,"recycler")
  state.credits+=reward
  return {"text":"Card group declined"+(" / +%d CR"%reward if reward>0 else "")}

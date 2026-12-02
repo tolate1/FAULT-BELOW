@@ -9,7 +9,7 @@ const CURSES = {
  "inflation": ["Inflation","+30% prices"],
  "weakness": ["Weakness","-20% weapon damage"],
  "rust": ["Rust","8% chance of weapon jam per copy"],
- "leaky_pocket":["Leaky pocket","Lose 2 CR per missed shot per copy"],
+ "leaky_pocket":["Leaky pocket","Lose CR per missed shot per copy"],
  "boomerang":["Boomerang","Lose 1 HP per missed shot per copy"],
  "oblivion":["Oblivion","Disables the minimap"],
  "empty_mind":["Empty mind","-20% technology per copy"],
@@ -24,6 +24,12 @@ static func total_curses(state: Run) -> int:
  for n in state.curses.values():
   total += int(n)
  return total
+static func curse_description(id: String) -> String:
+ if not CURSES.has(id): return ""
+ if id=="leaky_pocket": return "Lose %d CR per missed shot per copy"%Economy.LEAKY_POCKET_LOSS_PER_MISS
+ if id=="inflation": return "+%d%% prices"%roundi(Economy.INFLATION_PER_COPY*100.0)
+ return str(CURSES[id][1])
+
 static func luck(state: Run) -> int:
  return clampi(25*(Catalog.count(state.cards,"fortune")+Catalog.count(state.cards,"dark_deal"))-50*count(state,"mirror"),-75,200)
 static func damage(state: Run) -> float:
