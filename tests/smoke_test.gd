@@ -3146,74 +3146,10 @@ func run_test() -> void:
  scene.show_menu()
  if not check(scene.change_language("ru"),"Set Russian for guided training regression"):
   return
- scene.open_tutorial()
- if not check(scene.tutorial_hint().contains("пройдите два метра"),"Russian lesson text reflects active locale"):
-  return
+ scene.open_practice()
  await physics_frame
  await physics_frame
- if not check(scene.practice_mode and not scene.in_run and scene.run_state==null and scene.practice_targets.size()==3 and scene.tutorial_active and scene.tutorial_step==0,"Isolated training scene"):
-  return
- if not check(not scene.tutorial_purchase(0) and not scene.tutorial_purchase(1) and not scene.tutorial_research() and not scene.open_tutorial_airlock(),"Tutorial prevents skipping lessons"):
-  return
- Input.action_press("forward")
- for frame in range(45):
-  await physics_frame
-  if scene.tutorial_step==1: break
- Input.action_release("forward")
- if not check(scene.tutorial_step==1,"Tutorial movement lesson through input"):
-  return
- # Reset position only for the existing deterministic shooting fixture.
- scene.player.position=Vector3(0,0.1,3)
- scene.player.velocity=Vector3.ZERO
- scene.player.pitch=-0.08
- scene.player.camera.rotation.x=-0.08
- await physics_frame
- var training_ammo: int=scene.weapon.magazine
- Input.action_press("fire")
- await physics_frame
- await process_frame
- Input.action_release("fire")
- await physics_frame
- if not check(scene.shots_fired==1 and scene.shots_hit==1 and scene.practice_damage==24 and scene.weapon.magazine==training_ammo-1,"Input-driven training shot and damage"):
-  return
- if not check(scene.tutorial_step==2,"Tutorial target-hit lesson"):
-  return
- Input.action_press("reload")
- await physics_frame
- await process_frame
- Input.action_release("reload")
- await physics_frame
- if not check(scene.weapon.reload_left>0 and not scene.weapon.reload() and scene.tutorial_reloads==1,"Training reload state"):
-  return
- for frame in range(100):
-  await physics_frame
-  if scene.tutorial_step==3: break
- if not check(scene.tutorial_step==3,"Tutorial waits for completed reload"):
-  return
- var flashlight_key:=InputEventKey.new()
- flashlight_key.physical_keycode=KEY_F
- flashlight_key.pressed=true
- Input.parse_input_event(flashlight_key)
- Input.flush_buffered_events()
- await physics_frame
- await process_frame
- var flashlight_release: InputEventKey=flashlight_key.duplicate()
- flashlight_release.pressed=false
- Input.parse_input_event(flashlight_release)
- Input.flush_buffered_events()
- await physics_frame
- if not check(scene.tutorial_step==4 and scene.player.flashlight_enabled and scene.player.flashlight.visible,"Tutorial flashlight through input"):
-  return
- Input.parse_input_event(flashlight_key)
- Input.flush_buffered_events()
- await physics_frame
- await process_frame
- Input.parse_input_event(flashlight_release)
- Input.flush_buffered_events()
- await physics_frame
- if not check(not scene.player.flashlight_enabled,"Flashlight toggles off"):
-  return
- if not check(scene.weapon.magazine==training_ammo and scene.practice_reset("p9") and scene.shots_fired==0 and scene.practice_damage==0 and not scene.practice_reset("invalid_weapon"),"Training reset and invalid blueprint"):
+ if not check(scene.practice_mode and not scene.in_run and scene.run_state==null and scene.practice_targets.size()==3 and scene.heading.text.contains("DPS"),"Free range retains its targets and practice metrics"):
   return
  if not check(("pulse" in scene.practice_ids)==("pulse" in scene.profile.unlocked),"Training respects researched blueprint pool"):
   return
@@ -3268,60 +3204,6 @@ func run_test() -> void:
  await physics_frame
  if not check(scene.course_step==5 and scene.course_best>0.0 and is_equal_approx(scene.course_best,scene.course_time),"Physical ramp and finish: step=%d position=%s"%[scene.course_step,str(scene.player.position)]):
   return
- if not check(scene.tutorial_step==5,"Tutorial movement course lesson"):
-  return
- var refill_station: Node3D
- var research_station: Node3D
- for body in scene.stations:
-  if body.get_meta("stage")==111: refill_station=body
-  if body.get_meta("stage")==112: research_station=body
- if not check(is_instance_valid(refill_station) and is_instance_valid(research_station),"Tutorial stations"):
-  return
- await training_interact(scene,refill_station,0.8)
- if not check(scene.tutorial_step==6,"Tutorial refill through E"):
-  return
- await training_interact(scene,scene.tutorial_pedestals[0],0.8)
- if not check(scene.tutorial_step==7 and scene.tutorial_run.credits==105 and scene.tutorial_run.cards.get("damage",0)==1 and not scene.tutorial_purchase(0),"Tutorial real card transaction and duplicate rejection"):
-  return
- await training_interact(scene,research_station,0.8)
- if not check(scene.tutorial_step==8 and scene.tutorial_research_done and not scene.tutorial_research(),"Tutorial research through E"):
-  return
- await training_interact(scene,scene.tutorial_pedestals[1],0.8)
- if not check(scene.tutorial_step==9 and scene.weapon.id=="compact_smg" and scene.tutorial_run.credits==25 and not scene.tutorial_purchase(1),"Tutorial blueprint replaces active weapon and exposes the airlock lesson"):
-  return
- # Controlled approach to the outside of the airlock, then real walk and E.
- var airlock: StaticBody3D=scene.tutorial_airlock
- var doorway: Vector3=airlock.position
- scene.player.position=Vector3(doorway.x,0.1,doorway.z-1.6)
- scene.player.velocity=Vector3.ZERO
- scene.player.rotation.y=PI
- scene.player.pitch=0
- scene.player.camera.rotation.x=0
- for frame in range(10): await physics_frame
- Input.action_press("forward")
- for frame in range(25): await physics_frame
- Input.action_release("forward")
- var door_hit: Dictionary=scene.ray(2.5)
- if not check(scene.player.position.z<doorway.z and door_hit.get("collider")==airlock and not scene.tutorial_airlock_open and scene.tutorial_step==9,"Closed training airlock physically blocks progress"):
-  return
- Input.action_press("interact")
- await physics_frame
- await process_frame
- Input.action_release("interact")
- await physics_frame
- if not check(scene.tutorial_airlock_open and airlock.position.y>3.0 and scene.tutorial_step==9 and not scene.open_tutorial_airlock(),"Interact opens the gate once; crossing is still required"):
-  return
- Input.action_press("forward")
- for frame in range(45):
-  await physics_frame
-  if scene.tutorial_step==scene.TUTORIAL_TOTAL: break
- Input.action_release("forward")
- if not check(scene.tutorial_step==scene.TUTORIAL_TOTAL and scene.player.position.z>doorway.z+1.0,"Walking through the airlock completes guided training"):
-  return
- await capture("55-training-airlock")
- if not check(scene.tutorial_hint().contains("Обучение завершено"),"Russian tutorial completion text"):
-  return
- print("Guided tutorial: 10 lessons in Russian, input interaction, physical airlock and isolated economy")
  # A new attempt that leaves the lane is abandoned; it cannot overwrite best time.
  var best_time: float=scene.course_best
  scene.player.position=Vector3(scene.COURSE_X,0.1,3)
@@ -3429,7 +3311,7 @@ func run_test() -> void:
  scene.player.velocity=Vector3(0,-20,0)
  if not check(scene.handle_out_of_bounds() and scene.player.position.y>0 and scene.player.velocity==Vector3.ZERO and scene.course_best==best_time,"Practice fall recovers without losing best time"):
   return
- scene.player.position=Vector3(doorway.x,0.1,doorway.z+1.3)
+ scene.player.position=Vector3(0,0.1,5.3)
  scene.player.velocity=Vector3.ZERO
  scene.player.rotation.y=PI
  scene.player.pitch=-0.42

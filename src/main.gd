@@ -684,9 +684,10 @@ var tutorial_run: Run
 var tutorial_shop: Shop
 var tutorial_pedestals: Array[Pedestal]=[]
 var tutorial_research_done: bool=false
+var tutorial_gates: Array[StaticBody3D]=[]
 var tutorial_airlock: StaticBody3D
 var tutorial_airlock_open: bool=false
-const TUTORIAL_AIRLOCK:=Vector3(6.9,1.3,8.4)
+const TUTORIAL_AIRLOCK:=Vector3(COURSE_X,1.5,-58.0)
 const TUTORIAL_TOTAL:=10
 var practice_ids: Array[String]=[]
 var practice_targets: Array[Enemy]=[]
@@ -746,6 +747,7 @@ func clear_scene() -> void:
  tutorial_shop=null
  tutorial_pedestals.clear()
  tutorial_research_done=false
+ tutorial_gates.clear()
  tutorial_airlock=null
  tutorial_airlock_open=false
  practice_ids.clear()
@@ -1579,7 +1581,7 @@ func restore_sector_checkpoint(d: Dictionary) -> void:
  weapon.clear_left=d.clear_left
  weapon.equip_left=d.equip_left
  weapon.jammed=d.jammed
-func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, restored: Dictionary={},requested_difficulty: String="standard",training: bool=false) -> void:
+func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, restored: Dictionary={},requested_difficulty: String="standard",training: bool=false,guided: bool=false) -> void:
  if training and (run or continuing or not restored.is_empty()):
   return
  last_world_checkpoint_saved=false
@@ -1602,6 +1604,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
  boss_version=encounter_version
  in_run=run
  practice_mode=training
+ tutorial_active=guided
  ended=false
  results_shown=false
  status=""
@@ -1781,6 +1784,8 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
    status+=" | CHECKPOINT SAVED"
   else:
    status+=" | CHECKPOINT SAVE FAILED"
+ elif tutorial_active:
+  build_tutorial_route()
  elif practice_mode:
   build_practice_room()
  else:
@@ -1871,58 +1876,82 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
  Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 func open_tutorial() -> void:
  if in_run: return
- open_practice()
- tutorial_active=true
- tutorial_step=0
+ build_world(false,-1,false,{},"standard",true,true)
+func build_tutorial_route() -> void:
+ var steel:=Color(0.28,0.36,0.39)
+ player.position=Vector3(COURSE_X,0.1,5.5)
  tutorial_origin=player.position
- tutorial_reloads=0
- status="Guided training — no resources or progression consumed"
+ shot_rng.seed=19271
+ practice_ids.append("p9")
+ box_at(Vector3(COURSE_X,-0.25,-30),Vector3(6.8,0.5,73),steel)
+ box_at(Vector3(COURSE_X,3.8,-30),Vector3(6.8,0.3,73),steel)
+ for side in [-1,1]:
+  box_at(Vector3(COURSE_X+side*3.4,1.9,-30),Vector3(0.3,3.8,73),steel)
+  box_at(Vector3(COURSE_X+side*1.55,1.9,-8.25),Vector3(0.25,3.8,29.5),steel)
+ for z in [6.5,-66.5]:
+  box_at(Vector3(COURSE_X,1.9,z),Vector3(6.8,3.8,0.3),steel)
+ for z in [-23.0,-35.0,-45.0,-55.0,-58.0]:
+  var center:=Vector3(COURSE_X,0,z)
+  wall(center,Vector2i(0,-1),true,Vector2(3.4,0),3.8,steel)
+  tutorial_gates.append(box_at(center+Vector3.UP*1.5,Vector3(3.4,3.0,0.3),Color(0.65,0.43,0.18) if z==TUTORIAL_AIRLOCK.z else Color(0.29,0.59,0.58)))
+ tutorial_airlock=tutorial_gates.back()
+ build_practice_course()
+ add_practice_target(Vector3(COURSE_X+1.5,0,-31))
+ practice_targets[0].label.hide()
+ station(Vector3(COURSE_X+1.7,0.7,-39),"",111)
  build_tutorial_shop()
- build_tutorial_airlock()
+ station(Vector3(COURSE_X,0.7,-64),"",109)
 func tutorial_key(action: String) -> String:
  return binding_label(int(control_keys.get(action,DEFAULT_KEYS.get(action,KEY_NONE))))
 func tutorial_hint() -> String:
  match tutorial_step:
-  0: return loc("%s / %s / %s / %s — move two metres")%[tutorial_key("forward"),tutorial_key("left"),tutorial_key("back"),tutorial_key("right")]
-  1: return loc("%s aim / %s fire — hit a training target")%[tutorial_key("aim"),tutorial_key("fire")]
-  2: return loc("%s — reload after hitting a target")%tutorial_key("reload")
-  3: return loc("%s — turn on the flashlight")%tutorial_key("flashlight")
-  4: return loc("East lane: cross START, jump, crouch, climb the ramp and reach FINISH")
-  5: return loc("Return to the refill station at spawn and press %s")%tutorial_key("interact")
-  6: return loc("Buy Calibration at the gold training pedestal (+15% damage)")
-  7: return loc("Use the mock research terminal to unlock a training blueprint")
-  8: return loc("Buy the blue blueprint; it replaces your active weapon")
-  9: return loc("Walk through the training airlock") if tutorial_airlock_open else loc("Open the training airlock with %s")%tutorial_key("interact")
- return loc("Training complete. Use the exit station or Esc to return.")
+  0: return loc("%s — walk to the green line")%tutorial_key("forward")
+  1:
+   match course_step:
+    0: return loc("%s — walk to the green line")%tutorial_key("forward")
+    1: return loc("%s — jump over the orange hurdle")%tutorial_key("jump")
+    2: return loc("%s — crouch under the low beam")%tutorial_key("crouch")
+    _: return loc("%s — cross the ramp and reach the green line")%tutorial_key("forward")
+  2:
+   if weapon.magazine==0:
+    return loc("%s — reload to try again")%tutorial_key("reload")
+   return loc("%s — hit the target beyond the gate")%tutorial_key("fire")
+  3: return loc("%s — reload after hitting the target")%tutorial_key("reload")
+  4: return loc("%s — turn on the flashlight")%tutorial_key("flashlight")
+  5: return loc("%s — refill at the right-hand console in the next room")%tutorial_key("interact")
+  6: return loc("%s — buy Calibration at the gold pedestal (45 CR)")%tutorial_key("interact")
+  7: return loc("%s — research the blueprint at the right-hand console")%tutorial_key("interact")
+  8: return loc("%s — equip Compact SMG at the blue pedestal (80 CR)")%tutorial_key("interact")
+  9: return loc("%s — walk through the airlock")%tutorial_key("forward") if tutorial_airlock_open else loc("Open the training airlock with %s")%tutorial_key("interact")
+ return loc("%s — use the exit console to prepare your first expedition")%tutorial_key("interact")
 func update_tutorial() -> void:
- if not tutorial_active or tutorial_step>=TUTORIAL_TOTAL:
-  return
- var done:=false
  match tutorial_step:
-  0: done=Vector2(player.position.x-tutorial_origin.x,player.position.z-tutorial_origin.z).length()>=2.0
-  1: done=shots_hit>0
-  2: done=tutorial_reloads>0 and weapon.reload_left<=0.0
-  3: done=player.flashlight_enabled
-  4: done=course_step==5
+  0:
+   if course_step>=1: tutorial_step=1
+  1:
+   if course_step==5:
+    tutorial_step=2
+    open_training_gate(0)
+  2:
+   if shots_hit>0: tutorial_step=3
+  3:
+   if tutorial_reloads>0 and weapon.reload_left<=0.0:
+    tutorial_step=4
+    if player.flashlight_enabled: player.toggle_flashlight()
+  4:
+   if player.flashlight_enabled:
+    tutorial_step=5
+    open_training_gate(1)
   9:
-   var offset:=player.position-TUTORIAL_AIRLOCK
-   done=tutorial_airlock_open and player.is_on_floor() and absf(offset.x)<1.2 and offset.z>1.0 and offset.z<3.4
- if done:
-  tutorial_step+=1
-  status="Guided training complete — no XP awarded" if tutorial_step==TUTORIAL_TOTAL else loc("Training step %d/%d complete")%[tutorial_step,TUTORIAL_TOTAL]
-func build_tutorial_airlock() -> void:
- var steel:=Color(0.34,0.42,0.43)
- for side in [-1,1]:
-  box_at(TUTORIAL_AIRLOCK+Vector3(1.55*side,0.2,1.8),Vector3(0.3,3.0,3.6),steel)
- box_at(TUTORIAL_AIRLOCK+Vector3(0,1.45,0),Vector3(2.8,0.3,0.4),steel)
- tutorial_airlock=box_at(TUTORIAL_AIRLOCK,Vector3(2.8,2.6,0.26),Color(0.26,0.44,0.47))
- course_sign(TUTORIAL_AIRLOCK+Vector3(0,1.95,0),"TRAINING AIRLOCK")
- station(Vector3(TUTORIAL_AIRLOCK.x,0.7,11.3),"Training exit",109)
+   if tutorial_airlock_open and player.is_on_floor() and player.position.z<TUTORIAL_AIRLOCK.z-1:
+    tutorial_step=TUTORIAL_TOTAL
+func open_training_gate(index: int) -> void:
+ tutorial_gates[index].position.y=5.5
 func open_tutorial_airlock() -> bool:
  if not tutorial_active or tutorial_step!=9 or tutorial_airlock_open or not is_instance_valid(tutorial_airlock):
   return false
  tutorial_airlock_open=true
- tutorial_airlock.position.y=4.2
+ open_training_gate(4)
  status="Airlock open — proceed through the doorway"
  return true
 func build_tutorial_shop() -> void:
@@ -1938,25 +1967,15 @@ func build_tutorial_shop() -> void:
  for i in range(2):
   var pedestal:=Pedestal.new()
   world.add_child(pedestal)
-  pedestal.position=Vector3(-3.2 if i==0 else 3.2,0,6.0)
+  pedestal.position=Vector3(COURSE_X-1.6,0,-42.0 if i==0 else -52.0)
   tutorial_pedestals.append(pedestal)
- station(Vector3(0,0.7,9.5),"Training research / no permanent XP",112)
+ station(Vector3(COURSE_X+1.7,0.7,-49),"",112)
  update_tutorial_shop()
-func tutorial_offer_text(index: int) -> String:
- if index==1 and not tutorial_research_done:
-  return loc("LOCKED BLUEPRINT / Training research required")
- if tutorial_shop.offers[index].sold:
-  return loc("SOLD")
- if ui_language=="ru":
-  return loc("Calibration — 45 CR\n+15% weapon damage") if index==0 else loc("Compact SMG — 80 CR\nReplaces active weapon")
- return tutorial_shop.describe(index)
 func update_tutorial_shop() -> void:
- if tutorial_shop==null:
-  return
  for i in range(tutorial_pedestals.size()):
   var offer: Dictionary=tutorial_shop.offers[i]
-  var text:=tutorial_offer_text(i)
-  tutorial_pedestals[i].present(text,"empty" if offer.sold or (i==1 and not tutorial_research_done) else offer.kind)
+  var active:=tutorial_step==(6 if i==0 else 8)
+  tutorial_pedestals[i].present("",offer.kind if active else "empty")
 func tutorial_research() -> bool:
  if not tutorial_active or tutorial_step!=7 or tutorial_research_done:
   return false
@@ -1975,12 +1994,14 @@ func tutorial_purchase(index: int) -> bool:
   return false
  if index==0:
   tutorial_step=7
+  open_training_gate(2)
   status="Calibration purchased — training weapon damage increased"
  else:
   if tutorial_run.weapon not in practice_ids:
    practice_ids.append(tutorial_run.weapon)
   practice_reset(tutorial_run.weapon)
   tutorial_step=9
+  open_training_gate(3)
   status="Blueprint equipped — proceed to the training airlock"
  update_tutorial_shop()
  return true
@@ -2001,21 +2022,24 @@ func build_practice_room() -> void:
  weapon=Weapon.new()
  shot_rng.seed=19271
  for p in [Vector3(0,0,-6),Vector3(-3,0,-12),Vector3(3,0,-18)]:
-  var dummy:=Enemy.new()
-  dummy.hp=1000000
-  dummy.objective_name="TRAINING TARGET"
-  world.add_child(dummy)
-  dummy.position=p
-  dummy.set_physics_process(false)
-  dummy.label.text=loc("TRAINING TARGET / %.0f m")%player.position.distance_to(p)
-  dummy.damaged.connect(practice_hit.bind(dummy))
-  practice_targets.append(dummy)
+  add_practice_target(p)
  station(Vector3(-3,0.7,2),"T / E: Weapon selection",110)
  station(Vector3(3,0.7,2),"Reset ammunition / metrics",111)
  station(Vector3(0,0.7,7),"Return to main menu",109)
  build_practice_course()
  build_vertical_training()
  status="Practice only: no XP, discoveries or run progress"
+
+func add_practice_target(p: Vector3) -> void:
+ var dummy:=Enemy.new()
+ dummy.hp=1000000
+ dummy.objective_name="TRAINING TARGET"
+ world.add_child(dummy)
+ dummy.position=p
+ dummy.set_physics_process(false)
+ dummy.label.text=loc("TRAINING TARGET / %.0f m")%player.position.distance_to(p)
+ dummy.damaged.connect(practice_hit.bind(dummy))
+ practice_targets.append(dummy)
 
 func stair_flight(start: Vector3,count: int,rise: float,tread: float,width: float,color: Color,z_direction: float=-1.0) -> Array[StaticBody3D]:
  var steps: Array[StaticBody3D]=[]
@@ -2047,6 +2071,7 @@ func build_vertical_training() -> void:
  course_sign(Vector3(-6.8,2.4,-15.5),"MOVING PLATFORM / SHUTTLE")
 
 func course_sign(pos: Vector3,caption: String) -> void:
+ if tutorial_active: return
  var sign:=Label3D.new()
  sign.text=caption
  sign.billboard=BaseMaterial3D.BILLBOARD_ENABLED
@@ -2063,7 +2088,8 @@ func build_practice_course() -> void:
  var metal:=Color(0.42,0.48,0.46)
  var safety:=Color(0.65,0.43,0.18)
  # Separate movement lane from the shooting lanes; enter from the south.
- box_at(Vector3(4.95,1.35,-10.5),Vector3(0.25,2.7,23),metal)
+ if not tutorial_active:
+  box_at(Vector3(4.95,1.35,-10.5),Vector3(0.25,2.7,23),metal)
  course_marker(3.0,"MOVEMENT / START")
  box_at(Vector3(COURSE_X,0.18,-1),Vector3(2.8,0.36,0.6),safety)
  course_sign(Vector3(COURSE_X,2.4,-1),"SPACE / JUMP")
@@ -2164,20 +2190,21 @@ func tick_practice(delta: float) -> void:
  if shots_fired>0: practice_elapsed+=delta
  if fire_blocked and not Input.is_action_pressed("fire"): fire_blocked=false
  if Input.is_action_just_pressed("reload"):
+  if tutorial_active and tutorial_step in [2,3] and weapon.reserve==0:
+   weapon.reserve=int(weapon.spec()[4])
   var before_reload: float=weapon.reload_left
   weapon.reload()
-  if tutorial_active and tutorial_step==2 and before_reload<=0 and weapon.reload_left>0:
+  if tutorial_active and tutorial_step==3 and before_reload<=0 and weapon.reload_left>0:
    tutorial_reloads+=1
  var spec: Array=weapon.spec()
  var wants_fire:=Input.is_action_pressed("fire") if bool(spec[6]) else Input.is_action_just_pressed("fire")
- if wants_fire and not fire_blocked: practice_fire()
+ if wants_fire and not fire_blocked and (not tutorial_active or tutorial_step==2): practice_fire()
  weapon_view.update(delta,player.aiming,weapon.reload_left>0 or weapon.equip_left>0)
+ if tutorial_active:
+  tick_tutorial()
+  return
  heading.text=loc("TRAINING / NO PROGRESSION\n%s | %d / %d %s | %s\nShots %d | Hits %d | Damage %d | Avg DPS %.1f\n%s fire / %s aim / %s reload / %s stations\n%s")%[spec[0],weapon.magazine,weapon.reserve,weapon.ammo_type(),loc(weapon.state_name()),shots_fired,shots_hit,practice_damage,practice_damage/maxf(0.1,practice_elapsed),tutorial_key("fire"),tutorial_key("aim"),tutorial_key("reload"),tutorial_key("interact"),loc(status)]
  heading.text+=loc("\nMovement: %s | %.2fs | Best %s")%[loc(COURSE_NAMES[course_step]),course_time,("%.2fs"%course_best if course_best>0 else "—")]
- update_tutorial()
- if tutorial_active:
-  heading.text+=loc("\nGUIDED TRAINING %d/%d — %s")%[tutorial_step,TUTORIAL_TOTAL,tutorial_hint()]
-  if tutorial_run!=null: heading.text+=loc("\nTraining credits: %d / Cards: %d")%[tutorial_run.credits,tutorial_run.cards.size()]
  prompt.text=""
  prompt.size.y=0
  if is_instance_valid(player.ladder):
@@ -2188,24 +2215,9 @@ func tick_practice(delta: float) -> void:
   return
  var hit:=ray(2.5)
  if hit.is_empty(): return
- if tutorial_active and hit.collider==tutorial_airlock:
-  prompt.text=tutorial_key("interact")+": "+loc("Open training airlock") if tutorial_step==9 else "Training airlock locked until the blueprint lesson is complete"
-  if Input.is_action_just_pressed("interact"):
-   open_tutorial_airlock()
-  return
- if tutorial_active and hit.collider is Pedestal and hit.collider in tutorial_pedestals:
-  var index:=tutorial_pedestals.find(hit.collider)
-  prompt.text=tutorial_key("interact")+": "+tutorial_offer_text(index)
-  if Input.is_action_just_pressed("interact") and not tutorial_purchase(index):
-   status="Follow the current training step / offer unavailable"
-  return
  if not hit.collider in stations: return
  var stage: int=hit.collider.get_meta("stage")
  match stage:
-  112:
-   prompt.text=tutorial_key("interact")+": "+loc("Unlock training blueprint")
-   if Input.is_action_just_pressed("interact") and not tutorial_research():
-    status="Training research locked or already completed"
   109:
    prompt.text=tutorial_key("interact")+": "+loc("Return to main menu")
    if Input.is_action_just_pressed("interact"): show_menu.call_deferred()
@@ -2218,9 +2230,28 @@ func tick_practice(delta: float) -> void:
    prompt.text=tutorial_key("interact")+": "+loc("Refill ammunition and clear metrics")
    if Input.is_action_just_pressed("interact"):
     if not practice_reset(weapon.id): status="Wait for projectile to settle"
-    elif tutorial_active and tutorial_step==5:
+
+func tick_tutorial() -> void:
+ update_tutorial()
+ heading.text=loc("Guided training %d/%d")%[mini(tutorial_step+1,TUTORIAL_TOTAL),TUTORIAL_TOTAL]+"\n"+tutorial_hint()
+ prompt.text=""
+ if not Input.is_action_just_pressed("interact"):
+  return
+ var target: Variant=ray(2.5).get("collider")
+ if target==tutorial_airlock:
+  open_tutorial_airlock()
+ elif target is Pedestal and target in tutorial_pedestals:
+  tutorial_purchase(tutorial_pedestals.find(target))
+ elif target in stations:
+  match target.get_meta("stage"):
+   111:
+    if tutorial_step==5 and practice_reset(weapon.id):
      tutorial_step=6
-     status="Refill complete — visit the gold card pedestal"
+     update_tutorial_shop()
+   112:
+    tutorial_research()
+   109:
+    if tutorial_step==TUTORIAL_TOTAL: show_briefing.call_deferred()
 
 func wall(center: Vector3,direction: Vector2i,opening: bool,half: Vector2,height: float,color: Color) -> void:
  var normal:=Vector3(direction.x,0,direction.y)
@@ -3674,7 +3705,7 @@ func handle_out_of_bounds() -> bool:
   ended=true
   call_deferred("finish_run",false,"fall")
  else:
-  player.global_position=Vector3(0,0.12,3)
+  player.global_position=tutorial_origin if tutorial_active else Vector3(0,0.12,3)
   player.velocity=Vector3.ZERO
   player.recoil_offset=0.0
   player.leave_ladder()

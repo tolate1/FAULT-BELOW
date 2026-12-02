@@ -1,0 +1,232 @@
+extends SceneTree
+
+var scene: Node
+var language: String
+var failed := false
+
+func _initialize() -> void:
+ call_deferred("run_test")
+
+func check(ok: bool, message: String) -> bool:
+ if not ok:
+  failed=true
+  push_error("%s | lesson %d | %s"%[message,scene.tutorial_step,str(scene.player.position) if is_instance_valid(scene.player) else "menu"])
+ return ok
+
+func frames(count: int=2) -> void:
+ for i in range(count):
+  await physics_frame
+  await process_frame
+
+func tap(action: String) -> void:
+ Input.action_press(action)
+ await frames(1)
+ Input.action_release(action)
+ await frames()
+
+func key(code: int) -> void:
+ for down in [true,false]:
+  var event:=InputEventKey.new()
+  event.physical_keycode=code
+  event.keycode=code
+  event.pressed=down
+  Input.parse_input_event(event)
+  Input.flush_buffered_events()
+  await frames()
+
+func aim(point: Vector3) -> void:
+ var player=scene.player
+ var offset: Vector3=point-player.camera.global_position
+ var yaw:=atan2(-offset.x,-offset.z)
+ var pitch:=atan2(offset.y,Vector2(offset.x,offset.z).length())
+ var motion:=InputEventMouseMotion.new()
+ motion.relative=Vector2(wrapf(player.rotation.y-yaw,-PI,PI),player.pitch+player.recoil_offset-pitch)/(0.002*player.mouse_sensitivity)
+ Input.parse_input_event(motion)
+ Input.flush_buffered_events()
+
+func move_to(z: float, limit: int=300) -> bool:
+ var action:="forward" if z<scene.player.position.z else "back"
+ aim(Vector3(scene.COURSE_X,scene.player.camera.global_position.y,scene.player.position.z-10))
+ Input.action_press(action)
+ for i in range(limit):
+  await frames(1)
+  if (action=="forward" and scene.player.position.z<=z) or (action=="back" and scene.player.position.z>=z):
+   Input.action_release(action)
+   await frames()
+   return true
+ Input.action_release(action)
+ return check(false,"Could not walk to z=%s"%z)
+
+func button(caption: String) -> bool:
+ for item: Button in scene.ui.find_children("*","Button",true,false):
+  if (item.name==caption or item.text==scene.loc(caption)) and not item.disabled:
+   item.grab_focus()
+   await key(KEY_ENTER)
+   return true
+ return check(false,"Missing button "+caption)
+
+func interact(point: Vector3) -> void:
+ aim(point)
+ await frames()
+ await tap("interact")
+
+func capture(name: String) -> void:
+ if OS.get_environment("FAULT_BELOW_CAPTURE")!="1":
+  return
+ RenderingServer.render_loop_enabled=true
+ await RenderingServer.frame_post_draw
+ check(root.get_texture().get_image().save_png("res://captures/tutorial-"+name+".png")==OK,"Save evidence frame")
+ RenderingServer.render_loop_enabled=false
+
+func readable() -> bool:
+ var label: Label=scene.heading
+ return check(root.size==Vector2i(1280,720) and label.get_line_count()==2 and label.get_rect().end.y<140 and scene.prompt.text.is_empty() and not label.text.contains("DPS") and label.text.begins_with("Обучение" if language=="ru" else "Guided training"),"Readable two-line localized goal at 1280×720")
+
+func fresh(path: String) -> void:
+ for ext in ["",".tmp",".bak"]:
+  var candidate:=ProjectSettings.globalize_path(path+ext)
+  if FileAccess.file_exists(candidate):
+   DirAccess.remove_absolute(candidate)
+
+func open_game() -> void:
+ var profile_path:="user://guided-route-"+language+".cfg"
+ var controls_path:="user://guided-route-"+language+"-controls.cfg"
+ fresh(profile_path)
+ fresh(controls_path)
+ scene=load("res://main.tscn").instantiate()
+ scene.store.path=profile_path
+ scene.settings_path=controls_path
+ root.add_child(scene)
+ var select:=scene.ui.find_child("LanguageChoice",true,false) as OptionButton
+ if language=="ru":
+  for i in range(select.item_count):
+   if select.get_item_text(i).contains("Рус"):
+    select.select(i)
+    select.item_selected.emit(i)
+    break
+
+func course() -> bool:
+ if not await move_to(0.35):
+  return false
+ Input.action_press("forward")
+ Input.action_press("jump")
+ await frames(1)
+ Input.action_release("jump")
+ for i in range(70):
+  if scene.player.position.z< -3.0: break
+  await frames(1)
+ Input.action_release("forward")
+ if not check(scene.course_step==2,"Hurdle requires real jump") or not readable():
+  return false
+ Input.action_press("crouch")
+ var crossed:=await move_to(-7.3)
+ Input.action_release("crouch")
+ if not crossed or not check(scene.course_step==3,"Low beam requires crouching"):
+  return false
+ if not await move_to(-21.0) or not check(scene.course_step==5 and scene.tutorial_step==2,"Ramp and finish unlock shooting room"):
+  return false
+ await capture(language+"-transition")
+ return true
+
+func shooting() -> bool:
+ if not await move_to(-27.0):
+  return false
+ # Miss and spend both magazine and reserve through the ordinary weapon input.
+ aim(Vector3(scene.COURSE_X-3,1.6,-27))
+ while scene.weapon.magazine>0 or scene.weapon.reserve>0:
+  if scene.weapon.magazine==0:
+   await tap("reload")
+   await frames(85)
+  await tap("fire")
+  await frames(13)
+ if not check(scene.tutorial_step==2 and readable(),"Misses leave shooting lesson active"):
+  return false
+ await tap("reload")
+ await frames(85)
+ if not check(scene.weapon.magazine>0,"Reload recovers after running out"):
+  return false
+ var point: Vector3=scene.practice_targets[0].position+Vector3.UP*1.3
+ aim(point)
+ await frames()
+ await tap("fire")
+ if not check(scene.tutorial_step==3,"Real shot hits the target"):
+  return false
+ await tap("reload")
+ await frames(85)
+ if not check(scene.tutorial_step==4 and not scene.player.flashlight_enabled,"Wait for real reload completion"):
+  return false
+ await key(KEY_F)
+ return check(scene.tutorial_step==5 and scene.player.flashlight_enabled and readable(),"Flashlight unlocks supply room")
+
+func route() -> bool:
+ if not check(scene.profile.xp==0 and scene.profile.unlocked==["p9"],"Fresh gameplay profile"):
+  return false
+ if not await button("FirstSkip") or not await button("Guided training"):
+  return false
+ await frames()
+ if not check(scene.tutorial_step==0 and scene.practice_targets.size()==1 and readable(),"Guided training starts at the lane"):
+  return false
+ await capture(language+"-start")
+ if not await move_to(2.8):
+  return false
+ await key(KEY_ESCAPE)
+ if not await button("Main menu") or not await button("Guided training"):
+  return false
+ await frames()
+ if not check(scene.tutorial_step==0 and scene.tutorial_run.credits==150,"Exit and repeat reset tutorial"):
+  return false
+ if not await course() or not await shooting():
+  return false
+ if not await move_to(-33.0) or not await move_to(-29.0) or not await move_to(-38.5):
+  return false
+ await interact(Vector3(scene.COURSE_X+1.7,0.8,-39))
+ if not check(scene.tutorial_step==6,"Refill at right console"):
+  return false
+ if not await move_to(-41.5): return false
+ await interact(Vector3(scene.COURSE_X-1.6,0.85,-42))
+ if not check(scene.tutorial_step==7 and scene.tutorial_run.credits==105 and scene.tutorial_run.cards.get("damage",0)==1,"Buy Calibration using isolated CR"):
+  return false
+ if not await move_to(-48.5): return false
+ await interact(Vector3(scene.COURSE_X+1.7,0.8,-49))
+ if not check(scene.tutorial_step==8 and scene.tutorial_research_done,"Research at training console"):
+  return false
+ if not await move_to(-51.5): return false
+ await interact(Vector3(scene.COURSE_X-1.6,0.85,-52))
+ if not check(scene.tutorial_step==9 and scene.weapon.id=="compact_smg" and scene.tutorial_run.credits==25,"Equip the researched blueprint"):
+  return false
+ await key(KEY_F)
+ if not await move_to(-55.85) or not readable(): return false
+ await capture(language+"-airlock")
+ await interact(Vector3(scene.COURSE_X,1.4,-58))
+ if not check(scene.tutorial_airlock_open and scene.tutorial_step==9,"E opens final airlock before crossing"):
+  return false
+ if not await move_to(-62.5) or not check(scene.tutorial_step==10,"Walk through airlock"):
+  return false
+ await interact(Vector3(scene.COURSE_X,0.8,-64))
+ if not check(scene.ui.find_child("StartExpedition",true,false)!=null and scene.profile.xp==0 and scene.profile.unlocked==["p9"] and scene.profile.checkpoint.is_empty() and scene.profile.history.is_empty(),"Exit leads to normal briefing with unchanged profile"):
+  return false
+ var start: Button=scene.ui.find_child("StartExpedition",true,false)
+ start.grab_focus()
+ await key(KEY_ENTER)
+ if not check(scene.in_run and scene.sector==1 and scene.run_state.weapon=="p9" and scene.run_state.cards.is_empty() and scene.run_state.credits==100,"First expedition starts with original profile equipment and resources"):
+  return false
+ var checkpoint: Dictionary=scene.profile.checkpoint.duplicate(true)
+ await key(KEY_ESCAPE)
+ if not await button("Exit to previous checkpoint...") or not await button("Confirm exit to menu") or not await button("Guided training"):
+  return false
+ await key(KEY_ESCAPE)
+ if not await button("Main menu"):
+  return false
+ return check(scene.profile.checkpoint==checkpoint and not checkpoint.is_empty(),"Replaying training preserves the existing expedition checkpoint")
+
+func run_test() -> void:
+ RenderingServer.render_loop_enabled=false
+ var args:=OS.get_cmdline_user_args()
+ language=args[0] if not args.is_empty() else "en"
+ open_game()
+ root.size=Vector2i(1280,720)
+ await frames(4)
+ var ok:=await route()
+ if ok and not failed:
+  print("Guided route passed in ",language)
+ quit(0 if ok and not failed else 1)
