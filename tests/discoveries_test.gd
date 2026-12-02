@@ -16,6 +16,9 @@ func _initialize() -> void:
  r.grant_card("damage")
  E.add_curse(r,"mirror")
  r.events.publish("sector_generated",{"sector":1})
+ r.events.publish("room_entered",{"event_id":"reactor"})
+ r.events.publish("room_entered",{"event_id":"invalid"})
+ check(r.discoveries.seen.get("events",{})=={"reactor":true},"Visited events are discovered through the common event bus")
  r.events.publish("enemy_seen",{"enemy":"runner"})
  for i in range(3):
   r.events.publish("kill",{"enemy":"infected","source":"weapon","airborne":true,"critical":true})

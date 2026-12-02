@@ -254,8 +254,11 @@ func combat_audio_smoke(scene: Node) -> bool:
  scene.report_sound("hit")
  if not check(audio.caption_label.text=="[Taking damage]","Damage caption has priority over hit confirmation"):
   return false
- await create_timer(1.45).timeout
- if not check(not audio.caption_label.visible,"Sound caption expires"):
+ var caption_deadline: int=audio.caption_deadline_ms
+ while Time.get_ticks_msec()<caption_deadline+50:
+  await process_frame
+ await process_frame
+ if not check(not audio.caption_label.visible,"Sound caption expires by wall time despite rendering variability"):
   return false
  scene.set_paused(true)
  scene.show_av_settings()
@@ -638,6 +641,116 @@ func graphics_settings_smoke(scene: Node) -> bool:
  print("Accessibility smoke: transactional settings, hit shape, remapped map, compact and wide native windows")
  return true
 
+func menu_and_journal_smoke(scene: Node) -> bool:
+ scene.show_menu()
+ var taken: Dictionary=scene.profile.checkpoint.duplicate(true)
+ if not check(scene.ui.find_child("ContinueExpedition",true,false)==null and scene.ui.find_child("EmptyCheckpoint",true,false)!=null,"Empty main menu has a new expedition entry"):
+  return false
+ scene.profile.checkpoint={"broken":true}
+ scene.show_menu()
+ if not check(scene.ui.find_child("CheckpointError",true,false)!=null and scene.ui.find_child("ContinueExpedition",true,false)==null,"Invalid checkpoint has an explicit error and cannot continue"):
+  return false
+ var discard: Button=scene.ui.find_child("DiscardExpedition",true,false)
+ discard.pressed.emit()
+ var escape:=InputEventKey.new()
+ escape.physical_keycode=KEY_ESCAPE
+ escape.pressed=true
+ Input.parse_input_event(escape)
+ Input.flush_buffered_events()
+ await process_frame
+ if not check(scene.profile.checkpoint=={"broken":true} and scene.ui.find_child("DiscardExpedition",true,false)!=null,"Escape cancels checkpoint discard"):
+  return false
+ scene.profile.checkpoint=taken
+ scene.can_save=false
+ scene.store.error="Profile and backup unreadable; writes disabled."
+ scene.show_menu()
+ var disabled_new: Button=scene.ui.find_child("NewExpedition",true,false)
+ if not check(disabled_new.disabled and scene.ui.find_child("ProfileError",true,false)!=null,"Read-only profile gets an actionable error"):
+  return false
+ scene.can_save=true
+ scene.store.error=""
+ scene.ui_language="ru"
+ scene.show_briefing()
+ var class_control: OptionButton=scene.ui.find_child("ClassChoice",true,false)
+ var preview: SubViewportContainer=scene.ui.find_child("ClassPreview",true,false)
+ var details: Label=scene.ui.find_child("ClassDetails",true,false)
+ var start: Button=scene.ui.find_child("StartExpedition",true,false)
+ class_control.select(3)
+ class_control.item_selected.emit(3)
+ if not check(class_control.item_count==6 and preview.visible_class=="phantom" and preview.visible_locked and preview.figure.get_child_count()>=8 and start.disabled and details.text.contains("75 опыта"),"Locked class is previewable with localized requirements"):
+  return false
+ start.pressed.emit()
+ if not check(not scene.in_run and scene.profile.checkpoint==taken,"Locked class cannot start an expedition"):
+  return false
+ class_control.select(1)
+ class_control.item_selected.emit(1)
+ if not check(not start.disabled and preview.visible_class=="engineer" and not preview.visible_locked and details.text.contains("турель"),"Unlocked class has a working preview and abilities"):
+  return false
+ await capture("58-expedition-briefing")
+ scene.ui_language="en"
+ scene.show_history()
+ var rows: VBoxContainer=scene.ui.find_child("JournalEntries",true,false)
+ if not check(rows.get_child(0).text.contains("No completed"),"Empty journal text"):
+  return false
+ scene.show_menu()
+ print("Menu and briefing: empty, corrupt and read-only profiles, Escape cancel, localized class models and locked launch guard")
+ return true
+
+func visit_record_from_journal(scene: Node) -> bool:
+ scene.show_history()
+ var seed: LineEdit=scene.ui.find_child("JournalSeed",true,false)
+ var outcome: OptionButton=scene.ui.find_child("JournalOutcome",true,false)
+ var rows: VBoxContainer=scene.ui.find_child("JournalEntries",true,false)
+ seed.text="999999999999"
+ seed.text_changed.emit(seed.text)
+ if not check(rows.get_child_count()==1 and rows.get_child(0).text.contains("No expeditions match"),"Journal distinguishes empty filter results"):
+  return false
+ outcome.select(2)
+ outcome.item_selected.emit(2)
+ seed.text="42"
+ seed.text_changed.emit(seed.text)
+ var first: Button=scene.ui.find_child("JournalRecord0",true,false)
+ if not check(is_instance_valid(first) and first.text.begins_with("#42"),"Journal filters a real persisted record"):
+  return false
+ first.pressed.emit()
+ var replay: Button=scene.ui.find_child("ReplaySeed",true,false)
+ replay.pressed.emit()
+ var field: LineEdit=scene.ui.find_child("SeedInput",true,false)
+ var risk: OptionButton=scene.ui.find_child("DifficultyChoice",true,false)
+ if not check(field.text=="42" and risk.selected==0 and not scene.in_run and scene.profile.checkpoint.is_empty(),"Replay prefills the saved seed without launching"):
+  return false
+ var back: Button=scene.ui.find_child("ScreenBack",true,false)
+ back.pressed.emit()
+ if not check(scene.ui.find_child("RecordSeed",true,false)!=null,"Returning from replay preserves the selected record"):
+  return false
+ await capture("50-record-detail")
+ back=scene.ui.find_child("ScreenBack",true,false)
+ back.pressed.emit()
+ seed=scene.ui.find_child("JournalSeed",true,false)
+ outcome=scene.ui.find_child("JournalOutcome",true,false)
+ if not check(seed.text=="42" and outcome.selected==2,"Journal remembers filters on return"):
+  return false
+ var original_history: Array[Dictionary]=scene.profile.history.duplicate(true)
+ for index in range(10):
+  var fixture:=original_history[0].duplicate(true)
+  fixture.seed=4200+index
+  scene.profile.history.append(fixture)
+ seed.text=""
+ seed.text_changed.emit(seed.text)
+ var next: Button=scene.ui.find_child("JournalNext",true,false)
+ var earlier: Button=scene.ui.find_child("JournalPrevious",true,false)
+ if not check(not next.disabled and earlier.disabled,"Journal exposes additional pages"):
+  return false
+ next.pressed.emit()
+ if not check(scene.journal_page==1 and not earlier.disabled and scene.ui.find_child("JournalRecord0",true,false)==null,"Journal displays the next page without duplicating records"):
+  return false
+ scene.profile.history.assign(original_history)
+ scene.journal_outcome=0
+ scene.journal_page=0
+ scene.journal_seed=""
+ print("Journal: seed and outcome filters, pagination, replay and return state")
+ return true
+
 func run_test() -> void:
  var scene = load("res://main.tscn").instantiate()
  scene.settings_path="user://controls_smoke.cfg"
@@ -661,6 +774,8 @@ func run_test() -> void:
  scene.profile.unlocked.assign(["p9","compact_smg"])
  scene.can_save=true
  if not await settings_smoke(scene):
+  return
+ if not await menu_and_journal_smoke(scene):
   return
  await capture("01-menu")
  scene.profile.checkpoint={}
@@ -2277,16 +2392,15 @@ func run_test() -> void:
  scene.show_history()
  await process_frame
  await capture("49-expedition-records")
- scene.show_record(0)
- await process_frame
- await capture("50-record-detail")
+ if not await visit_record_from_journal(scene):
+  return
  if not check(scene.profile.discoveries.get("enemies",{}).size()>0 and scene.profile.discoveries.get("defeated",{}).size()>0,"Archive actual enemies"):
   return
  scene.open_menu_archive()
  await process_frame
  scene.show_archive("enemies")
  await process_frame
- if not check(scene.archive_entries("enemies").size()==10,"Bestiary entries"):
+ if not check(scene.archive_entries("enemies").size()==10 and scene.archive_entries("events").size()==11 and scene.archive_entries("documents").size()==4 and scene.archive_entries("challenges").size()==12,"Bestiary and archive collections"):
   return
  # New optional combat event: input activation and real enemies, no mandatory counters.
  scene.build_world(true,6)
@@ -2603,8 +2717,10 @@ func run_test() -> void:
  seed_control.text="12345"
  risk_control.select(2)
  start_control.pressed.emit()
+ if not check(scene.ui.find_child("LoadingScreen",true,false)!=null and not scene.in_run,"Launch shows a loading screen before generation"):
+  return
+ for frame in range(4): await process_frame
  await physics_frame
- await process_frame
  if not check(scene.in_run and scene.run_seed==12345 and scene.difficulty=="anomaly" and scene.run_state.curses.has("burden") and scene.profile.checkpoint.difficulty=="anomaly","Manual seeded anomalous start"):
   return
  var config_loaded=load("res://src/progression.gd").new()
@@ -2612,7 +2728,25 @@ func run_test() -> void:
   return
  scene.show_menu()
  scene.profile=config_loaded
- scene.resume_checkpoint()
+ scene.show_menu()
+ var resume_control: Button=scene.ui.find_child("ContinueExpedition",true,false)
+ var replace: Button=scene.ui.find_child("ReplaceExpedition",true,false)
+ if not check(is_instance_valid(resume_control) and is_instance_valid(replace),"Valid checkpoint exposes continue and replacement"):
+  return
+ replace.pressed.emit()
+ var confirm_replace: CheckButton=scene.ui.find_child("ConfirmReplacement",true,false)
+ start_control=scene.ui.find_child("StartExpedition",true,false)
+ if not check(start_control.disabled and is_instance_valid(confirm_replace),"Replacement requires explicit authorization"):
+  return
+ confirm_replace.button_pressed=true
+ if not check(not start_control.disabled and scene.profile.checkpoint.seed==12345,"Confirmation enables launch without changing the saved checkpoint"):
+  return
+ scene.show_menu()
+ resume_control=scene.ui.find_child("ContinueExpedition",true,false)
+ resume_control.pressed.emit()
+ if not check(scene.ui.find_child("LoadingScreen",true,false)!=null,"Continue loads from the main menu"):
+  return
+ for frame in range(4): await process_frame
  if not check(scene.difficulty=="anomaly" and scene.run_seed==12345 and scene.run_state.curses.burden==1,"Difficulty and curse preserved"):
   return
  await go(scene,1)

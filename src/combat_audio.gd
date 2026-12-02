@@ -20,7 +20,7 @@ const CAPTIONS := {
 var players: Dictionary={}
 var caption_label: Label
 var captions_enabled: bool=false
-var caption_time: float=0.0
+var caption_deadline_ms: int=0
 var caption_id: String=""
 
 func _ready() -> void:
@@ -31,7 +31,7 @@ func _ready() -> void:
   player.stream=make_stream(id)
   add_child(player)
   players[id]=player
- set_physics_process(false)
+ set_process(false)
 
 func make_stream(id: String) -> AudioStreamWAV:
  var spec: Array=SOUNDS[id]
@@ -63,25 +63,25 @@ func trigger(id: String,text: String="") -> void:
  if text.is_empty() or not captions_enabled or not is_instance_valid(caption_label):
   return
  # Keep urgent damage readable during automatic fire and back-to-back hits.
- if caption_id=="damage" and caption_time>0.55 and id!="damage":
+ var now:=Time.get_ticks_msec()
+ if caption_id=="damage" and caption_deadline_ms-now>550 and id!="damage":
   return
  caption_id=id
- caption_time=1.35
+ caption_deadline_ms=now+1350
  caption_label.text=text
  caption_label.show()
- set_physics_process(true)
+ set_process(true)
 
-func _physics_process(delta: float) -> void:
- caption_time=maxf(0.0,caption_time-delta)
- if caption_time<=0.0:
+func _process(_delta: float) -> void:
+ if Time.get_ticks_msec()>=caption_deadline_ms:
   clear_caption()
 
 func clear_caption() -> void:
  caption_id=""
- caption_time=0.0
+ caption_deadline_ms=0
  if is_instance_valid(caption_label):
   caption_label.hide()
- set_physics_process(false)
+ set_process(false)
 
 func stop() -> void:
  for player in players.values():

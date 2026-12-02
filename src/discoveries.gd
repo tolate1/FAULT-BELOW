@@ -2,9 +2,10 @@ extends RefCounted
 const Catalog=preload("res://src/card_catalog.gd")
 const Weapon=preload("res://src/weapon.gd")
 const Enemy=preload("res://src/enemy.gd")
+const EventCatalog=preload("res://src/event_catalog.gd")
 const BOSSES=["warden","overseer","null_guard"]
 const BIOMES=["research","maintenance","dead_zone"]
-const KINDS=["weapons","cards","curses","enemies","defeated","bosses","bosses_defeated","biomes"]
+const KINDS=["weapons","cards","curses","enemies","defeated","bosses","bosses_defeated","biomes","events"]
 var seen: Dictionary={}
 func add(kind: String,id: String) -> void:
  if not kind in KINDS or id.is_empty():
@@ -30,6 +31,9 @@ func observe(event: Dictionary) -> void:
     if Enemy.TYPES.has(id):
      add("enemies",id)
      if event.kind=="kill": add("defeated",id)
+  "room_entered":
+   var id: String=d.get("event_id","")
+   if id in EventCatalog.IDS: add("events",id)
   "sector_generated":
    var i:=int(d.get("sector",0))-1
    if i>=0 and i<BIOMES.size(): add("biomes",BIOMES[i])
@@ -41,6 +45,7 @@ static func pool(kind: String,curse_ids: Array) -> Array:
   "enemies","defeated": return Enemy.TYPES.keys()
   "bosses","bosses_defeated": return BOSSES
   "biomes": return BIOMES
+  "events": return EventCatalog.IDS
  return []
 static func valid(value: Variant,curse_ids: Array) -> bool:
  if not value is Dictionary:

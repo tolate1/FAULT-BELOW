@@ -18,6 +18,16 @@ func _initialize() -> void:
  r.events.publish("room_cleared",{"room":1})
  var record: Dictionary={"seed":42,"generator":1,"sector":1,"sectors":0,"won":false,"reason":"combat","time":31.5,"class":"operator","weapon":"p9","kills":1,"shots":1,"hits":1,"xp":0,"cards":{"damage":1},"curses":{},"metrics":r.metrics.snapshot()}
  check(History.valid_record(record) and record.metrics.totals.dealt==24 and record.metrics.totals.received==7 and record.metrics.totals.visited==2,"Real event metrics")
+ var won:=record.duplicate(true)
+ won.seed=1242
+ won.won=true
+ won.difficulty="high"
+ won.reason="evacuated"
+ won.xp=281
+ won.sector=3
+ won.sectors=3
+ check(History.matching_indices([record,won],"42",0,"")==[0,1] and History.matching_indices([record,won]," 42 ",2,"standard")==[0],"Journal matches seed, outcome and legacy standard difficulty")
+ check(History.matching_indices([record,won],"42",1,"high")==[1] and History.matching_indices([record,won],"439",0,"").is_empty(),"Journal handles matching wins and empty filters")
  var latest_geometry_record:=record.duplicate(true)
  latest_geometry_record.geometry_version=10
  check(History.valid_record(latest_geometry_record),"V10 geometry history record")

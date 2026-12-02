@@ -58,6 +58,19 @@ static func totals(records: Array) -> Dictionary:
   for id in r.metrics.weapon_shots:
    result.weapons[id]=int(result.weapons.get(id,0))+int(r.metrics.weapon_shots[id])
  return result
+static func matching_indices(records: Array,seed_query: String,outcome: int,difficulty: String) -> Array[int]:
+ var matching: Array[int]=[]
+ var seed_text:=seed_query.strip_edges()
+ for index in range(records.size()):
+  var record: Dictionary=records[index]
+  if outcome==1 and not record.won or outcome==2 and record.won:
+   continue
+  if not difficulty.is_empty() and record.get("difficulty","standard")!=difficulty:
+   continue
+  if not seed_text.is_empty() and not str(record.seed).contains(seed_text):
+   continue
+  matching.append(index)
+ return matching
 static func favorite(counts: Dictionary) -> String:
  var best: String=""
  var score:=0
