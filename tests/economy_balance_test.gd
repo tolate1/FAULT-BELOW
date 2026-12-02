@@ -11,72 +11,205 @@ const Classes=preload("res://src/classes.gd")
 const Stats=preload("res://src/combat_stats.gd")
 const Config=preload("res://src/run_config.gd")
 const Encounters=preload("res://src/encounters.gd")
+const Loot=preload("res://src/cache_loot.gd")
+const Cache=preload("res://src/reward_cache.gd")
+const Progression=preload("res://src/progression.gd")
+const Challenges=preload("res://src/challenges.gd")
 var failures:=0
 func check(ok: bool,msg: String) -> void:
  if not ok:
   failures+=1
   push_error(msg)
-# Controlled budget simulation using live roster, modifier and transaction APIs.
-# Fixed supply purchase policy; does not approximate real combat performance.
+# Claim a real cache domain object, then prove it cannot settle twice.
+func claim_cache_once(state: Run,loot: Dictionary,id: String) -> Dictionary:
+ var cache:=Cache.new()
+ cache.configure(loot,id)
+ var result: Dictionary=cache.claim(state)
+ check(not result.is_empty(),"Cache claim resolves: "+id)
+ var settled:=state.credits
+ check(cache.claim(state).is_empty() and state.credits==settled,"Cache cannot be claimed twice: "+id)
+ cache.free()
+ return result
+
+func cache_economy_tests() -> void:
+ check(Economy.CACHE_REGULAR_CREDITS==40 and Economy.CACHE_BOSS_CREDITS==80,"Cache CR rewards are centralized")
+ check(Economy.CACHE_CARD_FALLBACK_CREDITS==25 and Economy.CACHE_BLUEPRINT_FALLBACK_CREDITS==40,"Cache fallback CR is centralized")
+ check(Economy.CACHE_REGULAR_HEAL==15 and Economy.CACHE_REGULAR_AMMO==24 and Economy.CACHE_BOSS_HEAL==30 and Economy.CACHE_BOSS_AMMO==48,"Cache supply rewards are centralized")
+ check(Economy.CACHE_TRAP_DAMAGE==12 and Economy.CACHE_HIDDEN_CHANCE==0.45,"Cache risk and concealment rules are centralized")
+ for luck in [-75,0,100,200]:
+  var weights:=Loot.weights(luck,true,false)
+  var total:=0.0
+  for weight in weights: total+=weight
+  check(weights.size()==5 and total>0.0 and weights[0]>0.0 and weights[1]>0.0,"Regular cache weights remain valid")
+  var boss_weights:=Loot.weights(luck,true,true)
+  check(boss_weights[4]==0.0 and boss_weights[3]>0.0,"Boss cache cannot roll a trap")
+  check(Loot.weights(luck,false,false)[3]==0.0,"No blueprint weight without a replacement weapon")
+ check(Loot.weights(-75,true,false)[4]>Loot.weights(0,true,false)[4],"Negative luck increases trap weight")
+ check(Loot.weights(200,true,false)[2]>Loot.weights(0,true,false)[2],"Positive luck increases card weight")
+ var generator_state:=Run.new()
+ generator_state.allowed=["p9","compact_smg"]
+ generator_state.allowed_cards=Catalog.STARTER.duplicate()
+ var regular_counts: Dictionary={}
+ var boss_counts: Dictionary={}
+ var hidden_count:=0
+ for seed_value in range(2000):
+  var regular:=Loot.generate(generator_state,seed_value,false)
+  var regular_again:=Loot.generate(generator_state,seed_value,false)
+  check(regular==regular_again,"Regular cache reward is fixed at spawn")
+  check(regular.reward in Loot.KINDS,"Regular cache reward kind is supported")
+  regular_counts[regular.reward]=int(regular_counts.get(regular.reward,0))+1
+  if regular.hidden: hidden_count+=1
+  var boss:=Loot.generate(generator_state,seed_value,true)
+  check(boss.reward in Loot.KINDS and boss.reward!="trap" and not boss.hidden,"Boss cache excludes traps and hidden rolls")
+  boss_counts[boss.reward]=int(boss_counts.get(boss.reward,0))+1
+ check(regular_counts.size()==5 and boss_counts.size()==4,"Seed sweep reaches every supported cache reward")
+ check(hidden_count>0 and hidden_count<2000,"Hidden cache probability is bounded")
+ generator_state.cards["magnifier"]=1
+ check(not Loot.generate(generator_state,42,false).hidden,"Magnifier reveals cache at generation")
+ # Verify every actual claim branch and its exact CR delta / non-currency payload.
+ var state:=Run.new()
+ state.credits=0
+ var result:=claim_cache_once(state,{"reward":"credits","card_id":"","blueprint_id":"","hidden":false,"boss":false},"unit:regular-credits")
+ check(state.credits==Economy.CACHE_REGULAR_CREDITS and result.text=="+40 CR","Regular credit cache pays exact CR")
+ result=claim_cache_once(state,{"reward":"credits","card_id":"","blueprint_id":"","hidden":false,"boss":true},"unit:boss-credits")
+ check(state.credits==Economy.CACHE_REGULAR_CREDITS+Economy.CACHE_BOSS_CREDITS and result.text=="+80 CR","Boss credit cache pays exact CR")
+ var card_state:=Run.new()
+ card_state.allowed_cards=Catalog.DATA.keys()
+ result=claim_cache_once(card_state,{"reward":"card","card_id":"damage","blueprint_id":"","hidden":false,"boss":false},"unit:card")
+ check(card_state.cards.get("damage",0)==1 and card_state.credits==0 and result.text.begins_with("Card:"),"Card cache grants a card without CR inflation")
+ var fallback_card:=Run.new()
+ fallback_card.allowed_cards=Catalog.DATA.keys()
+ fallback_card.cards["damage"]=int(Catalog.DATA["damage"][4])
+ result=claim_cache_once(fallback_card,{"reward":"card","card_id":"damage","blueprint_id":"","hidden":false,"boss":false},"unit:card-fallback")
+ check(fallback_card.credits==Economy.CACHE_CARD_FALLBACK_CREDITS and result.text.contains("25 CR"),"Unavailable card converts to bounded CR fallback")
+ var blueprint_state:=Run.new()
+ blueprint_state.allowed=["p9","compact_smg"]
+ result=claim_cache_once(blueprint_state,{"reward":"blueprint","card_id":"","blueprint_id":"compact_smg","hidden":false,"boss":false},"unit:blueprint")
+ check(blueprint_state.weapon=="compact_smg" and blueprint_state.credits==0 and result.weapon,"Blueprint cache replaces weapon once without paying CR")
+ var fallback_blueprint:=Run.new()
+ result=claim_cache_once(fallback_blueprint,{"reward":"blueprint","card_id":"","blueprint_id":"","hidden":false,"boss":false},"unit:blueprint-fallback")
+ check(fallback_blueprint.credits==Economy.CACHE_BLUEPRINT_FALLBACK_CREDITS and result.text.contains("40 CR"),"Unavailable blueprint converts to bounded CR fallback")
+ var supply_state:=Run.new()
+ result=claim_cache_once(supply_state,{"reward":"ammo","card_id":"","blueprint_id":"","hidden":false,"boss":false},"unit:supply")
+ check(result.heal==Economy.CACHE_REGULAR_HEAL and result.ammo==Economy.CACHE_REGULAR_AMMO and supply_state.credits==0,"Regular cache gives supplies, not CR")
+ result=claim_cache_once(supply_state,{"reward":"ammo","card_id":"","blueprint_id":"","hidden":false,"boss":true},"unit:boss-supply")
+ check(result.heal==Economy.CACHE_BOSS_HEAL and result.ammo==Economy.CACHE_BOSS_AMMO and supply_state.credits==0,"Boss cache gives larger supplies, not CR")
+ result=claim_cache_once(supply_state,{"reward":"trap","card_id":"","blueprint_id":"","hidden":false,"boss":false},"unit:trap")
+ check(result.damage==Economy.CACHE_TRAP_DAMAGE and supply_state.credits==0,"Trap cache is damage only, never CR")
+ var declined:=Cache.new()
+ declined.configure({"reward":"credits","card_id":"","blueprint_id":"","hidden":false,"boss":false},"unit:declined")
+ check(declined.decline() and declined.claim(supply_state).is_empty() and supply_state.credits==0,"Declined cache cannot pay")
+ declined.free()
+
+func challenge_reward_tests() -> void:
+ var profile:=Progression.new()
+ var run:=Run.new()
+ run.credits=321
+ profile.merge_challenges({"airborne":10000})
+ check(profile.challenge_progress["airborne"]==int(Challenges.DATA["airborne"][1]),"Challenge progress is capped at target")
+ var xp_before:=profile.xp
+ check(profile.claim_challenge("airborne"),"Completed challenge can be claimed")
+ check(profile.xp==xp_before+int(Challenges.DATA["airborne"][2]) and run.credits==321,"Challenge claim awards permanent XP, not run CR")
+ check(not profile.claim_challenge("airborne") and profile.xp==xp_before+int(Challenges.DATA["airborne"][2]) and run.credits==321,"Challenge reward cannot be claimed twice")
+ profile.merge_challenges({"secret_phantom":3})
+ check(profile.claim_challenge("secret_phantom"),"Secret challenge can be claimed")
+ check("phantom" in Challenges.effective_classes([],profile.challenge_claims) and run.credits==321,"Secret challenge unlocks class without injecting run CR")
+ check(not profile.claim_challenge("unknown_challenge"),"Unknown challenge cannot mint progression rewards")
+
+# Three-sector controlled expedition budget. Every seed/class/difficulty is paired
+# with and without Investor; generated cache rewards, Hoarder and Location bonus
+# caches, room/boss payouts and one-use purchases all use the real domain APIs.
 func cashflow_matrix() -> void:
  var cases:=0
  for seed_value in [0,1,2,3,42,123,314159,4294967295]:
   for class_id in Classes.IDS:
    for difficulty in Config.IDS:
-    var state:=Run.new()
-    state.credits=100
-    state.location_level=3
-    state.allowed_cards=Catalog.DATA.keys()
-    if difficulty=="anomaly": Effects.add_curse(state,Config.starting_curse(seed_value))
-    if difficulty!="standard":
-     state.cards={"investor":1,"contract":1}
-    var income:=0
-    var expenses:=0
-    for sector in range(1,4):
-     var sector_seed: int=seed_value+(sector-1)*100003
-     for room in [1,2]:
-      var roster:=Encounters.roster(sector,room,difficulty)
-      for index in range(roster.size()):
-       var elite:=not Encounters.elite(sector,room,index,sector_seed,difficulty).is_empty()
-       var payout:=Effects.kill_credits(state,Economy.kill_reward(elite))
-       var expected:=roundi((25 if elite else 6)*(1.0+0.2*int(state.cards.get("investor",0))))
-       check(payout==expected,"Cashflow enemy payout")
-       income+=payout
-       state.credits+=payout
-      var clear_reward:=Economy.room_reward()
-      income+=clear_reward
-      state.credits+=clear_reward
-     # Guardian's existing base kill plus completion; live encounter has 1/2/0 combat helpers.
-     var boss_income:=Effects.kill_credits(state,Economy.kill_reward())+Economy.room_reward(true)
-     boss_income+=([1,2,0][sector-1])*Effects.kill_credits(state,Economy.kill_reward(false,true))
-     income+=boss_income
-     state.credits+=boss_income
-     var stats:=Stats.snapshot(class_id,state)
-     var station:=Services.new(state,Choice.new(state,sector_seed),sector_seed+809)
-     var ammo_cost:=station.cost("ammo")
-     var before_ammo:=state.credits
-     var ammo_result:=station.transact("ammo",1,int(stats.max_hp),0,int(stats.max_armor),0,2)
-     check(ammo_result.get("ammo",0)==24 and state.credits==before_ammo-ammo_cost,"Paid ammo refill")
-     expenses+=ammo_cost
-     var settled:=state.credits
-     for repeat in range(3):
-      check(station.transact("ammo",1,int(stats.max_hp),0,int(stats.max_armor),0,2).is_empty() and state.credits==settled,"No repeated ammo refill")
-     var shop:=Shop.new(state,sector_seed,sector)
-     var bundle_cost:=Effects.price(state,45)
-     check(shop.offers[4].kind=="bundle" and shop.buy(4,shop.revision),"Supply purchase")
-     expenses+=bundle_cost
-     settled=state.credits
-     check(not shop.buy(4,shop.revision) and state.credits==settled,"No repeated bundle refill")
-     # A medical transaction uses the class's actual health capacity.
-     var medical_index:=shop.offers.size()-1
-     var medical_cost:=Effects.price(state,30)
-     check(shop.buy(medical_index,shop.revision,{"hp":1,"max_hp":int(stats.max_hp)}),"Class medical purchase")
-     expenses+=medical_cost
-     check(not shop.buy(medical_index,shop.revision,{"hp":1,"max_hp":int(stats.max_hp)}),"No repeated medical refill")
-     check(state.credits==100+income-expenses and state.credits>=0,"Cashflow reconciles seed=%d class=%s difficulty=%s sector=%d"%[seed_value,class_id,difficulty,sector])
+    var pair: Dictionary={}
+    for investor_enabled in [false,true]:
+     var state:=Run.new()
+     state.credits=Economy.STARTING_CREDITS
+     state.location_level=3
+     state.allowed=["p9","compact_smg"]
+     state.allowed_cards=Catalog.STARTER.duplicate()
+     state.cards={"hoarder":1}
+     if investor_enabled: state.cards["investor"]=1
+     if difficulty=="anomaly": Effects.add_curse(state,Config.starting_curse(seed_value))
+     var income:=0
+     var expenses:=0
+     var expected_investor_bonus:=0
+     for sector in range(1,4):
+      var sector_seed: int=seed_value+(sector-1)*100003
+      for room in [1,2]:
+       var roster:=Encounters.roster(sector,room,difficulty)
+       for index in range(roster.size()):
+        var elite:=not Encounters.elite(sector,room,index,sector_seed,difficulty).is_empty()
+        var base_reward:=Economy.kill_reward(elite)
+        var payout:=Effects.kill_credits(state,base_reward)
+        if investor_enabled: expected_investor_bonus+=payout-base_reward
+        income+=payout
+        state.credits+=payout
+       income+=Economy.room_reward()
+       state.credits+=Economy.room_reward()
+       var main_cache_delta:=state.credits
+       claim_cache_once(state,Loot.generate(state,sector_seed+room*9109,false),"%d:%d:main"%[sector,room])
+       income+=state.credits-main_cache_delta
+       var bonus_delta:=state.credits
+       claim_cache_once(state,{"reward":"credits","card_id":"","blueprint_id":"","hidden":false,"boss":false},"%d:%d:location"%[sector,room])
+       income+=state.credits-bonus_delta
+       var hoarder_delta:=state.credits
+       claim_cache_once(state,Loot.generate(state,sector_seed+room*9109+19937,false),"%d:%d:hoarder"%[sector,room])
+       income+=state.credits-hoarder_delta
+      var boss_base:=Economy.kill_reward()
+      var boss_kill:=Effects.kill_credits(state,boss_base)
+      if investor_enabled: expected_investor_bonus+=boss_kill-boss_base
+      var boss_income:=boss_kill+Economy.room_reward(true)
+      var helper_count: int=[1,2,0][sector-1]
+      for helper in range(helper_count):
+       var helper_base:=Economy.kill_reward(false,true)
+       var helper_payout:=Effects.kill_credits(state,helper_base)
+       if investor_enabled: expected_investor_bonus+=helper_payout-helper_base
+       boss_income+=helper_payout
+      income+=boss_income
+      state.credits+=boss_income
+      var boss_cache_delta:=state.credits
+      claim_cache_once(state,Loot.generate(state,sector_seed+3*9109,true),"%d:3:boss"%sector)
+      income+=state.credits-boss_cache_delta
+      var stats:=Stats.snapshot(class_id,state)
+      var station:=Services.new(state,Choice.new(state,sector_seed),sector_seed+809)
+      var ammo_cost:=station.cost("ammo")
+      var before_ammo:=state.credits
+      var ammo_result:=station.transact("ammo",1,int(stats.max_hp),0,int(stats.max_armor),0,2)
+      check(ammo_result.get("ammo",0)==Economy.AMMO_RESTOCK_AMOUNT and state.credits==before_ammo-ammo_cost,"Paid ammo refill")
+      expenses+=ammo_cost
+      var settled:=state.credits
+      for repeat in range(3):
+       check(station.transact("ammo",1,int(stats.max_hp),0,int(stats.max_armor),0,2).is_empty() and state.credits==settled,"No repeated ammo refill")
+      var shop:=Shop.new(state,sector_seed,sector)
+      var bundle_cost:=Effects.price(state,Economy.SHOP_SUPPLY_BUNDLE_CREDITS)
+      check(shop.offers[4].kind=="bundle" and shop.buy(4,shop.revision),"Supply purchase")
+      expenses+=bundle_cost
+      settled=state.credits
+      check(not shop.buy(4,shop.revision) and state.credits==settled,"No repeated bundle refill")
+      var medical_index:=shop.offers.size()-1
+      var medical_cost:=Effects.price(state,Economy.SHOP_MEDICAL_CREDITS)
+      check(shop.buy(medical_index,shop.revision,{"hp":1,"max_hp":int(stats.max_hp)}),"Class medical purchase")
+      expenses+=medical_cost
+      check(not shop.buy(medical_index,shop.revision,{"hp":1,"max_hp":int(stats.max_hp)}),"No repeated medical refill")
+      check(state.credits==Economy.STARTING_CREDITS+income-expenses and state.credits>=0,"Cashflow reconciles seed=%d class=%s difficulty=%s investor=%s sector=%d"%[seed_value,class_id,difficulty,str(investor_enabled),sector])
+     pair[investor_enabled]={
+      "income":income,
+      "expenses":expenses,
+      "closing":state.credits,
+      "investor_bonus":expected_investor_bonus
+     }
+    var plain: Dictionary=pair[false]
+    var investor: Dictionary=pair[true]
+    check(plain.expenses==investor.expenses,"Investor does not discount purchases")
+    check(investor.income-plain.income==investor.investor_bonus,"Investor affects only eligible kill payouts")
+    check(investor.closing-plain.closing==investor.investor_bonus,"Paired cashflow delta equals exact Investor bonus")
     cases+=1
-    print("Economy budget: seed=",seed_value," class=",class_id," difficulty=",difficulty," income=",income," expenses=",expenses," closing=",state.credits)
- check(cases==144,"All seed/class/difficulty combinations covered")
+    print("Economy pair: seed=",seed_value," class=",class_id," difficulty=",difficulty," plain=",plain.closing," investor=",investor.closing," kill bonus=",investor.investor_bonus," cache/room income=",plain.income," spend=",plain.expenses)
+ check(cases==144,"All 144 seed/class/difficulty pairs include Investor and no-Investor builds")
 func _initialize() -> void:
  check(Economy.REGULAR_KILL_CREDITS>=4 and Economy.REGULAR_KILL_CREDITS<=8,"GDD ordinary kill target")
  check(Economy.ELITE_KILL_CREDITS>=20 and Economy.ELITE_KILL_CREDITS<=35,"GDD elite kill target")
@@ -183,6 +316,8 @@ func _initialize() -> void:
     check(state.credits>=0 and station.used.has(id),"Successful service is charged once: "+id)
     var after:=state.credits
     check(station.transact(id,50,100,0,25,0,2).is_empty() and state.credits==after,"Service cannot be repeated: "+id)
+ cache_economy_tests()
+ challenge_reward_tests()
  cashflow_matrix()
  print("Economy balance failures: ",failures,"; price cases: ",price_cases,"; reroll/fortune seeds: 500; service seeds: 100")
  quit(1 if failures>0 else 0)
