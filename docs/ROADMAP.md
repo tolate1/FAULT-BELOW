@@ -1,8 +1,8 @@
 # FAULT BELOW — генеральный Roadmap
 Версия плана 1.0 • 2026-12-01 • базовая сборка 0.1.6 • main
-Статус: рабочий план разработки, не обещание сроков. Дизайн: [GDD.md](GDD.md). Контроль качества: [QA.md](QA.md). Последняя подтверждённая функциональная сборка — v0.5e ([CI 46826991867](https://github.com/tolate1/FAULT-BELOW/actions/runs/46826991867), SHA `377a1561ee9feb6d5b2bcdf9816a53e7b33e7ce0`). Последний независимый визуальный benchmark не обновлён.
+Статус: рабочий план разработки, не обещание сроков. Дизайн: [GDD.md](GDD.md). Контроль качества: [QA.md](QA.md). Последняя подтверждённая функциональная сборка — v0.5f ([CI 46829953032](https://github.com/tolate1/FAULT-BELOW/actions/runs/46829953032), SHA `6e2e4d199e222aace03fd30d55dd1843244b2384`). Последний независимый визуальный benchmark не обновлён.
 
-## Прогресс Roadmap — v0.5e
+## Прогресс Roadmap — v0.5f
 **28/107 групп задач (26.2%)** подтверждены; 6 строк — повторяемый процесс QA. Продуктовый показатель: **28/101 (27.7%)**. Предыдущий 20/107 (18.7%). 3 уникальных guardian encounters, 3 сложности, выбор seed/класса, 56 карточных идентификаторов, 6 классов, 10 архетипов, 5 элит, 16 оружий, 8 гранат, 5 устройств, 11 событий, 12 испытаний. CI 46653040509: 24 доменных набора, 30 000 планировок и OpenGL regression. Счётчик групп, не трудозатраты до релиза.
 
 ## 0. Правила исполнения и приоритеты
@@ -157,6 +157,8 @@ v0.4.5d/e: geometry v10 is now the default for new expeditions; legacy checkpoin
 
 **v0.5e — первый запуск принят (7/7 критериев).** 1) безопасный пресет; 2) язык; 3) яркость; 4) громкость; 5) необязательное повторяемое обучение (10 уроков, включая реальную покупку карты, учебное исследование чертежа и физический шлюз); 6) офлайн без регистрации; 7) повторный запуск с сохранёнными настройками. [CI 46826991867](https://github.com/tolate1/FAULT-BELOW/actions/runs/46826991867) PASS: Godot import, доменные и боевые тесты, OpenGL smoke, безопасный/сбалансированный/пользовательский пресеты, откат ошибки записи, миграция старых конфигураций, сохранение мира в паузе, 10 уроков на русском, регрессия сохранений. Источник: `377a1561ee9feb6d5b2bcdf9816a53e7b33e7ce0`. [Devlog](devlog/2026-12-02-first-launch-language.md). Общий прогресс — 28/107 (26,2%). Строки Settings, HUD и проверка полной локализации/разрешений остаются открытыми.
 
+**v0.5f — HUD/accessibility subpackage accepted (4/4).** Persisted HUD scale 75–150%; independent compact/expanded minimap and three-panel bottom HUD layout; geometric hit reticle whose hit state is readable without relying on color; independent reduced muzzle/hit-marker flashes. Regression exercises pause-time apply and failed-write rollback, a fresh main-scene restart, checkpoint-preserving restore, actual 1280×720 (16:9) and 2560×1080 (21:9) viewports, compact/expanded minimap bounds, non-overlapping HUD panels, legacy/malformed settings migration, and identical training-shot ammo/damage/hits/recoil with flashes enabled or disabled. CI [46829953032](https://github.com/tolate1/FAULT-BELOW/actions/runs/46829953032) PASS (Godot 4.3 import, domain/combat, OpenGL scene smoke, full save/scene regression). Source SHA `6e2e4d199e222aace03fd30d55dd1843244b2384`. This is a subpackage only: the full HUD row still requires ally/target/status hierarchy and remaining feedback states; the Settings and final viewport/accessibility group remain open. Overall remains 28/107 (26.2%).
+
 ## 10. v0.6 — Persistence, Modes & Architecture
 Схемы и авторитетные контракты вводить уже с 0.1.7, здесь закрыть все сценарии.
 - [ ] Разделить разросшийся main на Domain/Application/Presentation/Infrastructure: run, profile, stats, combat, events, cards, economy, world, AI, save, network, UI/audio. Config IDs, валидатор и события; не позволять UI произвольно мутировать домен. Чистые тесты без рендера.
@@ -224,4 +226,4 @@ Closed: 10,000 current-geometry v10 layouts and key-before-vault state checks; 1
 
 Final evidence: CI [46794644210](https://github.com/tolate1/FAULT-BELOW/actions/runs/46794644210) PASS, including 16 seeds / 192 rooms, 48 arenas, all ten current room kinds, 90 role configurations, 9,999 topologies and 10,000 distinct envelope/decor signatures. Overall: 27/107 (25.2%), product 27/101 (26.7%). Future module content and navigation work remain open.
 
-**Текущий следующий пакет v0.5f:** §9 HUD scale, accessible color/symbol feedback, reduced flashes; low resolution/ultrawide functional layout checks. See [NEXT_AGENT.md](NEXT_AGENT.md). Current overall 28/107 (26.2%).
+**Текущий следующий пакет v0.5g:** §9 localization coverage for main menu, briefing, pause, records/statistics and challenge navigation; keep English fallback for world content not yet translated. See [NEXT_AGENT.md](NEXT_AGENT.md). Current overall 28/107 (26.2%).
