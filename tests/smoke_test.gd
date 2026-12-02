@@ -476,6 +476,15 @@ func hud_accessibility_smoke(scene: Node) -> bool:
  # Test real expedition pause UI without touching its checkpoint file.
  var saved: Dictionary=scene.profile.checkpoint.duplicate(true)
  var profile_bytes:=FileAccess.get_file_as_string(scene.store.path)
+ if not check(scene.change_language("ru"),"Switch to Russian for pause localization"):
+  return false
+ scene.set_paused(true)
+ await process_frame
+ if not check(tree_has_text(scene.ui,"ПАУЗА") and tree_has_text(scene.ui,"Продолжить") and tree_has_text(scene.ui,"Настройки"),"Pause menu translated"):
+  return false
+ scene.set_paused(false)
+ if not check(scene.change_language("en"),"Restore English after pause localization"):
+  return false
  var retained_world: Node3D=scene.world
  var retained_player: Node3D=scene.player
  var baseline: Array[Rect2]=scene.ability_hud.panel_rects(root.get_visible_rect().size)
@@ -650,6 +659,8 @@ func run_test() -> void:
  scene.profile.unlocked.assign(["p9","compact_smg"])
  scene.can_save=true
  if not await settings_smoke(scene):
+  return
+ if not await localization_navigation_smoke(scene):
   return
  await capture("01-menu")
  scene.profile.checkpoint={}

@@ -852,7 +852,7 @@ func screen_backdrop(panel: VBoxContainer) -> void:
  panel.add_theme_constant_override("separation",10)
 func button(panel: VBoxContainer,title: String,callback: Callable) -> Button:
  var b := Button.new()
- b.text = title
+ b.text = loc(title)
  b.custom_minimum_size = Vector2(260,42)
  b.pressed.connect(callback)
  panel.add_child(b)
@@ -1008,7 +1008,7 @@ func show_menu(message: String="") -> void:
   dossier_line(panel,message,16,Color(0.94,0.65,0.43))
  if not profile.checkpoint.is_empty():
   var saved:=Label.new()
-  saved.text=loc("Checkpoint: sector %d / %d | Seed %d\n%s")%[profile.checkpoint.sector,SECTORS,profile.checkpoint.seed,loc("Safe-room snapshot; resumes saved room and transactions.") if profile.checkpoint.has("world") else loc("Resumes at sector entrance; later actions are lost.")] if Checkpoint.valid(profile.checkpoint) else "Checkpoint invalid — cannot resume."
+  saved.text=loc("Checkpoint: sector %d / %d | Seed %d\n%s")%[profile.checkpoint.sector,SECTORS,profile.checkpoint.seed,loc("Safe-room snapshot; resumes saved room and transactions.") if profile.checkpoint.has("world") else loc("Resumes at sector entrance; later actions are lost.")] if Checkpoint.valid(profile.checkpoint) else loc("Checkpoint invalid — cannot resume.")
   panel.add_child(saved)
   if Checkpoint.valid(profile.checkpoint) and can_save:
    button(panel,"Continue expedition",resume_checkpoint)
@@ -1016,7 +1016,7 @@ func show_menu(message: String="") -> void:
   replace_button.name="ReplaceExpedition"
   replace_button.disabled=not can_save
   var discard:=Button.new()
-  discard.text="Discard checkpoint..."
+  discard.text=loc("Discard checkpoint...")
   panel.add_child(discard)
   discard.pressed.connect(func():
    discard.disabled=true
@@ -1024,7 +1024,7 @@ func show_menu(message: String="") -> void:
     if discard_checkpoint():
      show_menu.call_deferred()
     else:
-     discard.text="SAVE FAILED"))
+     discard.text=loc("SAVE FAILED")))
  else:
   button(panel,"Enter hub",func(): build_world(false))
   button(panel,"New expedition",func(): show_briefing(false))
@@ -1188,25 +1188,25 @@ func show_briefing(from_hub: bool=false,replace_existing: bool=false) -> void:
  for id in Classes.IDS:
   if profile.class_available(id):
    available.append(id)
-   class_select.add_item(str(Classes.spec(id)[0]))
+   class_select.add_item(loc(str(Classes.spec(id)[0])))
  class_select.select(maxi(0,available.find(profile.selected_class)))
  panel.add_child(class_select)
  var class_details:=dossier_line(panel,"",16)
  var update_class:=func():
   var spec: Array=Classes.spec(available[class_select.selected])
-  class_details.text="%d HP / %d armor / %.1f m/s / %.1fs cooldown\n%s\n%s"%[spec[1],spec[2],spec[3],spec[4],spec[6],spec[7]]
+  class_details.text=loc("%d HP / %d armor / %.1f m/s / %.1fs cooldown\n%s\n%s")%[spec[1],spec[2],spec[3],spec[4],loc(str(spec[6])),loc(str(spec[7]))]
  class_select.item_selected.connect(func(_index: int): update_class.call())
  update_class.call()
  var risk:=OptionButton.new()
  risk.name="DifficultyChoice"
- for title in RunConfig.NAMES: risk.add_item(title)
+ for title in RunConfig.NAMES: risk.add_item(loc(title))
  risk.select(0)
  panel.add_child(risk)
- var details:=dossier_line(panel,RunConfig.DETAILS[0],16)
- risk.item_selected.connect(func(index: int): details.text=RunConfig.DETAILS[index])
+ var details:=dossier_line(panel,loc(RunConfig.DETAILS[0]),16)
+ risk.item_selected.connect(func(index: int): details.text=loc(RunConfig.DETAILS[index]))
  var seed_field:=LineEdit.new()
  seed_field.name="SeedInput"
- seed_field.placeholder_text="Random seed (blank), or 0–4294967295"
+ seed_field.placeholder_text=loc("Random seed (blank), or 0–4294967295")
  seed_field.max_length=10
  panel.add_child(seed_field)
  var notice:=dossier_line(panel,("Your saved expedition will be replaced only after a new checkpoint is successfully saved." if replacing else "Existing checkpoint must be discarded from the main menu.") if not profile.checkpoint.is_empty() else (store.error if not can_save else ""),15,Color(0.94,0.65,0.43))
@@ -1214,12 +1214,12 @@ func show_briefing(from_hub: bool=false,replace_existing: bool=false) -> void:
  if replacing:
   confirmation=CheckButton.new()
   confirmation.name="ConfirmReplacement"
-  confirmation.text="I understand that the previous expedition will be lost."
+  confirmation.text=loc("I understand that the previous expedition will be lost.")
   panel.add_child(confirmation)
 
  var start:=Button.new()
  start.name="StartExpedition"
- start.text="Replace checkpoint and begin" if replacing else "Begin descent"
+ start.text=loc("Replace checkpoint and begin") if replacing else loc("Begin descent")
  start.custom_minimum_size.y=44
  start.disabled=not can_save or not profile.checkpoint.is_empty()
  panel.add_child(start)
@@ -1228,11 +1228,11 @@ func show_briefing(from_hub: bool=false,replace_existing: bool=false) -> void:
  start.pressed.connect(func():
   var parsed:=RunConfig.parse_seed(seed_field.text)
   if parsed==-2:
-   notice.text="Invalid seed: enter a decimal number from 0 to 4294967295."
+   notice.text=loc("Invalid seed: enter a decimal number from 0 to 4294967295.")
    return
   var id: String=available[class_select.selected]
   if not start_configured(id,RunConfig.IDS[risk.selected],parsed,replacing and confirmation.button_pressed):
-   notice.text="Cannot start: invalid configuration, existing checkpoint or save failure.")
+   notice.text=loc("Cannot start: invalid configuration, existing checkpoint or save failure."))
  button(panel,"Back",func():
   if briefing_from_hub: build_world(false)
   else: show_menu())
@@ -1329,12 +1329,12 @@ func show_archive(category: String="weapons") -> void:
 func show_history() -> void:
  var panel:=records_panel("EXPEDITION RECORDS")
  var totals:=History.totals(profile.history)
- dossier_line(panel,"LAST %d RUNS  /  %d WINS  /  %d XP EARNED"%[totals.runs,totals.wins,totals.xp],19,Color(0.62,0.81,0.79))
- dossier_line(panel,"Eliminations %d   |   Accuracy %s   |   Time %s"%[totals.kills,History.accuracy(totals.shots,totals.hits),History.duration(totals.time)],17)
+ dossier_line(panel,loc("LAST %d RUNS  /  %d WINS  /  %d XP EARNED")%[totals.runs,totals.wins,totals.xp],19,Color(0.62,0.81,0.79))
+ dossier_line(panel,loc("Eliminations %d   |   Accuracy %s   |   Time %s")%[totals.kills,History.accuracy(totals.shots,totals.hits),History.duration(totals.time)],17)
  var favorite_class:=History.favorite(totals.classes)
  var favorite_weapon:=History.favorite(totals.weapons)
- dossier_line(panel,"Damage dealt %d   |   Damage received %d"%[totals.dealt,totals.received],17)
- dossier_line(panel,"Most played: %s   |   Most fired: %s"%[Classes.spec(favorite_class)[0] if not favorite_class.is_empty() else "—",Weapon.DATA[favorite_weapon][0] if not favorite_weapon.is_empty() else "—"],16)
+ dossier_line(panel,loc("Damage dealt %d   |   Damage received %d")%[totals.dealt,totals.received],17)
+ dossier_line(panel,loc("Most played: %s   |   Most fired: %s")%[loc(Classes.spec(favorite_class)[0]) if not favorite_class.is_empty() else "—",Weapon.DATA[favorite_weapon][0] if not favorite_weapon.is_empty() else "—"],16)
  if totals.partial>0:
   dossier_line(panel,"Some legacy checkpoints contain only partial damage/room telemetry.",15,Color(0.92,0.72,0.45))
  var scroll:=ScrollContainer.new()
@@ -1348,7 +1348,7 @@ func show_history() -> void:
  for i in range(profile.history.size()):
   var record: Dictionary=profile.history[i]
   var b:=Button.new()
-  b.text="%s   |   %s   |   %d/3 sectors   |   %s   |   +%d XP"%[History.reason_name(record.reason),Classes.spec(record["class"])[0],record.sectors,History.duration(record.time),record.xp]
+  b.text=loc("%s   |   %s   |   %d/3 sectors   |   %s   |   +%d XP")%[loc(History.reason_name(record.reason)),loc(Classes.spec(record["class"])[0]),record.sectors,History.duration(record.time),record.xp]
   b.custom_minimum_size.y=44
   b.alignment=HORIZONTAL_ALIGNMENT_LEFT
   b.pressed.connect(show_record.bind(i))
@@ -1358,12 +1358,12 @@ func show_record(index: int) -> void:
  if index<0 or index>=profile.history.size():
   return
  var r: Dictionary=profile.history[index]
- var panel:=records_panel(History.reason_name(r.reason).to_upper())
- dossier_line(panel,"SEED %d  /  GENERATOR %d  /  +%d XP"%[r.seed,r.generator,r.xp],16,Color(0.62,0.81,0.79))
- dossier_line(panel,"%s  |  %s  |  Sector %d/3  |  %s"%[Classes.spec(r["class"])[0],Weapon.DATA[r.weapon][0],r.sector,History.duration(r.time)],19)
- dossier_line(panel,"Difficulty: "+RunConfig.name_for(r.get("difficulty","standard")),16)
- dossier_line(panel,"%d sectors completed  /  %d eliminations  /  %s accuracy (%d/%d)"%[r.sectors,r.kills,History.accuracy(r.shots,r.hits),r.hits,r.shots],17)
- dossier_line(panel,"Dealt %d  /  Received %d  /  Rooms visited %d  /  Rooms cleared %d  /  Bosses %d"%[r.metrics.totals.dealt,r.metrics.totals.received,r.metrics.totals.visited,r.metrics.totals.cleared,r.metrics.totals.bosses],16)
+ var panel:=records_panel(loc(History.reason_name(r.reason)).to_upper())
+ dossier_line(panel,loc("SEED %d  /  GENERATOR %d  /  +%d XP")%[r.seed,r.generator,r.xp],16,Color(0.62,0.81,0.79))
+ dossier_line(panel,loc("%s  |  %s  |  Sector %d/3  |  %s")%[loc(Classes.spec(r["class"])[0]),Weapon.DATA[r.weapon][0],r.sector,History.duration(r.time)],19)
+ dossier_line(panel,loc("Difficulty: ") + loc(RunConfig.name_for(r.get("difficulty","standard"))),16)
+ dossier_line(panel,loc("%d sectors completed  /  %d eliminations  /  %s accuracy (%d/%d)")%[r.sectors,r.kills,History.accuracy(r.shots,r.hits),r.hits,r.shots],17)
+ dossier_line(panel,loc("Dealt %d  /  Received %d  /  Rooms visited %d  /  Rooms cleared %d  /  Bosses %d")%[r.metrics.totals.dealt,r.metrics.totals.received,r.metrics.totals.visited,r.metrics.totals.cleared,r.metrics.totals.bosses],16)
  if not r.metrics.complete:
   dossier_line(panel,"Partial telemetry: restored from a legacy checkpoint.",15,Color(0.92,0.72,0.45))
  panel.add_child(HSeparator.new())
@@ -1413,7 +1413,7 @@ func show_challenges() -> void:
  var panel:=make_ui()
  screen_backdrop(panel)
  var title:=Label.new()
- title.text="FIELD CHALLENGES  /  XP %d"%profile.xp
+ title.text=loc("FIELD CHALLENGES  /  XP %d")%profile.xp
  title.add_theme_font_size_override("font_size",26)
  panel.add_child(title)
  var scroll:=ScrollContainer.new()
@@ -1430,21 +1430,21 @@ func show_challenges() -> void:
   rows.add_child(row)
   var label:=Label.new()
   label.custom_minimum_size.x=420
-  label.text="%s   %d/%d"%[data[0],count,data[1]]
+  label.text=loc("%s   %d/%d")%[loc(str(data[0])),count,data[1]]
   if Challenges.SECRET_REWARDS.has(id):
-   label.text+="\nSecret discovery: "+str(Classes.spec(Challenges.SECRET_REWARDS[id])[0])
+   label.text+="\n"+loc("Secret discovery: ")+loc(str(Classes.spec(Challenges.SECRET_REWARDS[id])[0]))
   row.add_child(label)
   var claim:=Button.new()
-  claim.text="CLAIM %d XP"%data[2] if not id in profile.challenge_claims else "CLAIMED"
+  claim.text=loc("CLAIM %d XP")%data[2] if not id in profile.challenge_claims else loc("CLAIMED")
   if Challenges.SECRET_REWARDS.has(id) and not id in profile.challenge_claims:
-   claim.text+=" + CLASS"
+   claim.text+=loc(" + CLASS")
   claim.disabled=not can_save or id in profile.challenge_claims or count<int(data[1])
   row.add_child(claim)
   claim.pressed.connect(func():
    if claim_challenge(id):
     show_challenges.call_deferred()
    else:
-    claim.text="SAVE FAILED")
+    claim.text=loc("SAVE FAILED"))
  button(panel,"Back",show_menu)
 func box_at(pos: Vector3,size: Vector3,color: Color) -> StaticBody3D:
  var body := StaticBody3D.new()
@@ -4012,7 +4012,7 @@ func _physics_process(delta: float) -> void:
    research(stage)
 func dossier_line(parent: Control,text: String,size: int,color: Color=Color(0.85,0.89,0.88)) -> Label:
  var label:=Label.new()
- label.text=text
+ label.text=loc(text)
  label.add_theme_font_size_override("font_size",size)
  label.modulate=color
  label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -4113,14 +4113,14 @@ func set_paused(value: bool) -> void:
   panel.custom_minimum_size=Vector2(300,0)
   pause_overlay.add_child(panel)
   var title:=Label.new()
-  title.text="PAUSED"
+  title.text=loc("PAUSED")
   title.add_theme_font_size_override("font_size",28)
   panel.add_child(title)
   button(panel,"Resume",func(): set_paused(false))
   button(panel,"Settings",show_controls)
   if in_run:
    var save_button:=Button.new()
-   save_button.text="Save safe room and exit"
+   save_button.text=loc("Save safe room and exit")
    save_button.modulate=Color(0.75,0.95,0.85)
    var reason:=safe_save_reason()
    save_button.disabled=not reason.is_empty()
@@ -4128,26 +4128,26 @@ func set_paused(value: bool) -> void:
    save_button.pressed.connect(save_and_exit)
    if not reason.is_empty():
     var unavailable:=Label.new()
-    unavailable.text=reason
+    unavailable.text=loc(reason)
     panel.add_child(unavailable)
    var exit_save:=Button.new()
-   exit_save.text="Exit to previous checkpoint..."
+   exit_save.text=loc("Exit to previous checkpoint...")
    exit_save.disabled=not can_save or profile.checkpoint.is_empty()
    panel.add_child(exit_save)
    exit_save.pressed.connect(func():
     exit_save.disabled=true
     var note:=Label.new()
-    note.text="Resume from the previous checkpoint.\nAll subsequent actions will be lost."
+    note.text=loc("Resume from the previous checkpoint.\nAll subsequent actions will be lost.")
     panel.add_child(note)
     button(panel,"Confirm exit to menu",show_menu))
    var confirm:=Button.new()
-   confirm.text="Abandon expedition..."
+   confirm.text=loc("Abandon expedition...")
    confirm.modulate=Color(1.0,0.68,0.62)
    panel.add_child(confirm)
    confirm.pressed.connect(func():
     confirm.disabled=true
     var warning:=Label.new()
-    warning.text="Current sector progress is lost.\nCompleted sector XP is retained."
+    warning.text=loc("Current sector progress is lost.\nCompleted sector XP is retained.")
     panel.add_child(warning)
     button(panel,"Confirm abandon",func():
      set_paused(false)
