@@ -117,18 +117,18 @@ const RU={
  "Walk through the training airlock": "Пройдите через учебный шлюз",
  "Open the training airlock with %s": "Откройте учебный шлюз клавишей %s",
  "Training complete. Use the exit station or Esc to return.": "Обучение завершено. Вернитесь через станцию выхода или Esc.",
- "Guided training — no resources or progression consumed": "Обучение — ресурсы и прогресс не расходуются",
- "Guided training complete — no XP awarded": "Обучение завершено — XP не начисляются",
+ "Guided training — no resources or progression consumed": "Обучение — без расхода ресурсов и изменения прогресса",
+ "Guided training complete — no XP awarded": "Обучение завершено — опыт не начисляется",
  "Training step %d/%d complete": "Учебный шаг %d/%d завершён",
  "TRAINING AIRLOCK": "УЧЕБНЫЙ ШЛЮЗ",
  "Training exit": "Учебный выход",
  "Training research / no permanent XP": "Учебные исследования / без расхода XP",
- "Airlock open — proceed through the doorway": "Шлюз открыт — пройдите внутрь",
+ "Airlock open — proceed through the doorway": "Шлюз открыт — пройдите через дверь",
  "LOCKED BLUEPRINT / Training research required": "ЧЕРТЁЖ ЗАКРЫТ / Требуется учебное исследование",
- "Training blueprint unlocked — no permanent XP used": "Учебный чертёж открыт — XP не потрачены",
- "Calibration purchased — training weapon damage increased": "Калибровка куплена — учебный урон повышен",
- "Blueprint equipped — proceed to the training airlock": "Чертёж экипирован — идите к учебному шлюзу",
- "Practice only: no XP, discoveries or run progress": "Тренировка: без XP, открытий и прогресса забега",
+ "Training blueprint unlocked — no permanent XP used": "Учебный чертёж открыт — постоянный опыт не потрачен",
+ "Calibration purchased — training weapon damage increased": "Калибровка приобретена — урон учебного оружия повышен",
+ "Blueprint equipped — proceed to the training airlock": "Чертёж установлен — пройдите к учебному шлюзу",
+ "Practice only: no XP, discoveries or run progress": "Тренировка: без опыта, открытий и прогресса забега",
  "TRAINING TARGET / %.0f m": "МИШЕНЬ / %.0f м",
  "TRAINING TARGET / HIT %d": "МИШЕНЬ / УРОН %d",
  "T / E: Weapon selection": "Выбор оружия",
@@ -150,8 +150,8 @@ const RU={
  "Climb ramp": "Подъём",
  "Finish": "Финиш",
  "Complete": "Завершено",
- "Movement course complete — %.2fs": "Полоса препятствий пройдена — %.2f сек.",
- "Ready — training metrics reset": "Готово — статистика сброшена",
+ "Movement course complete — %.2fs": "Полоса препятствий пройдена — %.2f с",
+ "Ready — training metrics reset": "Готово — показатели тренировки сброшены",
  "TRAINING / NO PROGRESSION\n%s | %d / %d %s | %s\nShots %d | Hits %d | Damage %d | Avg DPS %.1f\n%s fire / %s aim / %s reload / %s stations\n%s": "ТРЕНИРОВКА / БЕЗ ПРОГРЕССА\n%s | %d / %d %s | %s\nВыстрелы %d | Попадания %d | Урон %d | DPS %.1f\n%s огонь / %s прицел / %s перезарядка / %s станции\n%s",
  "\nMovement: %s | %.2fs | Best %s": "\nДвижение: %s | %.2f сек. | Рекорд %s",
  "\nGUIDED TRAINING %d/%d — %s": "\nОБУЧЕНИЕ %d/%d — %s",
@@ -159,14 +159,14 @@ const RU={
  "%s / %s climb | %s / %s detach": "%s / %s подъём | %s / %s отсоединение",
  "Mount ladder": "Взобраться на лестницу",
  "Open training airlock": "Открыть учебный шлюз",
- "Training airlock locked until the blueprint lesson is complete": "Шлюз закрыт до завершения урока чертежа",
- "Follow the current training step / offer unavailable": "Следуйте текущему уроку / предложение недоступно",
+ "Training airlock locked until the blueprint lesson is complete": "Учебный шлюз закрыт до завершения урока с чертежом",
+ "Follow the current training step / offer unavailable": "Следуйте текущему шагу обучения / предложение недоступно",
  "Unlock training blueprint": "Открыть учебный чертёж",
- "Training research locked or already completed": "Учебное исследование закрыто или уже завершено",
+ "Training research locked or already completed": "Исследование обучения закрыто или уже завершено",
  "Next researched blueprint — %s": "Следующий изученный чертёж — %s",
  "Refill ammunition and clear metrics": "Пополнить боеприпасы и сбросить статистику",
- "Wait for projectile to settle": "Дождитесь завершения полёта снаряда",
- "Refill complete — visit the gold card pedestal": "Боезапас пополнен — посетите золотой пьедестал",
+ "Wait for projectile to settle": "Дождитесь остановки снаряда",
+ "Refill complete — visit the gold card pedestal": "Пополнение завершено — подойдите к золотому пьедесталу карт",
  "Calibration — 45 CR\n+15% weapon damage": "Калибровка — 45 CR\n+15% урона оружия",
  "Compact SMG — 80 CR\nReplaces active weapon": "Компактный ПП — 80 CR\nЗаменяет активное оружие",
  "SOLD": "ПРОДАНО",
@@ -186,9 +186,9 @@ const RU={
  "Safe display defaults: windowed, VSync on, FOV 75°.": "Безопасные параметры экрана: оконный режим, VSync включён, FOV 75°.",
  "READY": "ГОТОВО",
  "RELOADING": "ПЕРЕЗАРЯДКА",
- "CLEARING": "УСТРАНЕНИЕ КЛИНА",
+ "CLEARING": "УСТРАНЕНИЕ ЗАКЛИНИВАНИЯ",
  "JAMMED": "ЗАКЛИНИЛО",
- "EQUIPPING": "ЭКИПИРОВКА",
+ "EQUIPPING": "СМЕНА ОРУЖИЯ",
  "EMPTY": "ПУСТО",
  "RECOVERY": "ВОССТАНОВЛЕНИЕ",
  "Already assigned to %s. Choose another.": "Уже назначено на «%s». Выберите другую клавишу.",
@@ -568,12 +568,163 @@ const RU={
  "TURRET": "ТУРЕЛЬ",
  "SCANNER": "СКАНЕР",
  "MEDIC": "МЕДИК",
- "BARRIER": "БАРЬЕР"
+ "BARRIER": "БАРЬЕР",
+ "Save unavailable": "Сохранение недоступно",
+ "Enter a safe room": "Перейдите в безопасную комнату",
+ "Stand on the floor": "Встаньте на пол",
+ "Finish active combat first": "Сначала завершите бой",
+ "Wait for reward generation": "Дождитесь создания награды",
+ "Finish active room event first": "Сначала завершите событие комнаты",
+ "Wait for active ability or projectile": "Дождитесь завершения способности или полёта снаряда",
+ "Wait for active device": "Дождитесь завершения работы устройства",
+ "CHECKPOINT RESTORED": "КОНТРОЛЬНАЯ ТОЧКА ВОССТАНОВЛЕНА",
+ "CHECKPOINT SAVED": "КОНТРОЛЬНАЯ ТОЧКА СОХРАНЕНА",
+ "CHECKPOINT SAVE FAILED": "ОШИБКА СОХРАНЕНИЯ КОНТРОЛЬНОЙ ТОЧКИ",
+ "Card research locked, complete or insufficient XP": "Исследование карты закрыто, завершено или недостаточно опыта",
+ "Research save failed; rolled back": "Ошибка сохранения исследования; изменения отменены",
+ "Research complete or insufficient XP": "Исследование завершено или недостаточно опыта",
+ "Completed or insufficient XP": "Уже завершено или недостаточно опыта",
+ "Save failed; purchase rolled back": "Ошибка сохранения; покупка отменена",
+ "Class research save failed": "Ошибка сохранения исследования класса",
+ "Grenade research save failed": "Ошибка сохранения исследования гранаты",
+ "Class selection save failed": "Ошибка сохранения выбора класса",
+ "Purchased": "Покупка выполнена",
+ "Starting credits: %d": "Стартовые кредиты: %d",
+ "Rare card": "Редкая карта",
+ "Curse": "Проклятие",
+ "80 CR": "80 CR",
+ "25 HP": "25 HP",
+ "Empty": "Пусто",
+ "200 CR": "200 CR",
+ "Cleanse": "Очищение",
+ "Card": "Карта",
+ "Curse at limit": "Достигнут лимит проклятий",
+ "Card unavailable: +25 CR": "Карта недоступна: +25 CR",
+ "Blueprint unavailable: +40 CR": "Чертёж недоступен: +40 CR",
+ "No eligible curse: +25 CR": "Нет подходящего проклятия: +25 CR",
+ "Trap: electrical discharge": "Ловушка: электрический разряд",
+ "Decline": "Отказаться",
+ "Stabilize: remain within 2.5 m for 5 seconds / +80 CR": "Стабилизируйте реактор: оставайтесь в радиусе 2,5 м 5 секунд / +80 CR",
+ "Route channel A": "Направить питание по каналу A",
+ "Route channel B": "Направить питание по каналу B",
+ "Route channel C": "Направить питание по каналу C",
+ "Take 65 CR": "Получить 65 CR",
+ "Take 36 reserve ammo + 20 HP": "Получить 36 запасных патронов и 20 HP",
+ "Accept 100 CR and 22 incoming damage": "Получить 100 CR и принять 22 урона",
+ "Defend device / eliminate 2 hostiles in 22s / +100 CR": "Защитите устройство: уничтожьте 2 противников за 22 с / +100 CR",
+ "Eliminate elite within 20s / +110 CR": "Уничтожьте элиту за 20 с / +110 CR",
+ "Traverse pads in indicated order within 16s / +90 CR": "Пройдите платформы в указанном порядке за 16 с / +90 CR",
+ "Reach TURN pad and return here in 12s / +80 CR": "Доберитесь до разворотной платформы и вернитесь за 12 с / +80 CR",
+ "UNKNOWN / may contain a trap": "НЕИЗВЕСТНО / может быть ловушка",
+ "Required channel: %s": "Требуемый канал: %s",
+ "T: cycle | E: %s": "T: сменить вариант | E: %s",
+ "Reactor stabilization": "Стабилизация реактора",
+ "Power routing": "Переключение питания",
+ "Sealed treasury": "Запечатанное хранилище",
+ "Anomaly bargain": "Сделка с аномалией",
+ "Salvage exchange": "Обмен утильсырья",
+ "Device defense": "Защита устройства",
+ "Elite hunt": "Охота на элиту",
+ "Anomalous route": "Аномальный маршрут",
+ "Timed route": "Маршрут на время",
+ "Unknown cache": "Неизвестный тайник",
+ "STABILIZING %.1f s / Stay near terminal": "СТАБИЛИЗАЦИЯ %.1f с / Оставайтесь рядом с терминалом",
+ "DEFEND / %.1f s / Integrity %d%% / %d left": "ЗАЩИТА / %.1f с / Целостность %d%% / осталось %d",
+ "HUNT / %.1f s / %d left": "ОХОТА / %.1f с / осталось %d",
+ "ROUTE / %.1f s / Next %s (%d/3)": "МАРШРУТ / %.1f с / следующая точка %s (%d/3)",
+ "%.1f s / RETURN TO TERMINAL": "%.1f с / ВЕРНИТЕСЬ К ТЕРМИНАЛУ",
+ "%.1f s / REACH TURN PAD": "%.1f с / ДОБЕРИТЕСЬ ДО ПЛАТФОРМЫ",
+ "ACTIVE": "АКТИВНО",
+ "SUCCESS": "УСПЕШНО",
+ "FAILED": "ПРОВАЛЕНО",
+ "DECLINED": "ОТКЛОНЕНО",
+ "CACHE TRAP": "ЛОВУШКА ТАЙНИКА",
+ "TRAINING TARGET": "УЧЕБНАЯ МИШЕНЬ"
 }
+
+const EVENT_NAMES=["Reactor stabilization","Power routing","Sealed treasury","Anomaly bargain","Salvage exchange","Hazardous salvage","Device defense","Elite hunt","Anomalous route","Timed route","Unknown cache"]
+const EVENT_STATES_RU={"active":"активно","success":"успешно","failed":"провалено","declined":"отклонено","ACTIVE":"АКТИВНО","SUCCESS":"УСПЕШНО","FAILED":"ПРОВАЛЕНО","DECLINED":"ОТКЛОНЕНО"}
 static func normalize(value: Variant) -> String:
  return value if value is String and value in IDS else "en"
+
 static func message(locale: String, source: String) -> String:
- return str(RU.get(source,source)) if locale=="ru" else source
+ if locale!="ru":
+  return source
+ if RU.has(source):
+  return str(RU[source])
+ var checkpoint_suffixes: Array=[
+  [" | CHECKPOINT RESTORED"," | "+str(RU["CHECKPOINT RESTORED"])],
+  [" | CHECKPOINT SAVED"," | "+str(RU["CHECKPOINT SAVED"])],
+  [" | CHECKPOINT SAVE FAILED"," | "+str(RU["CHECKPOINT SAVE FAILED"])]]
+ for pair in checkpoint_suffixes:
+  if source.ends_with(pair[0]):
+   return source.trim_suffix(pair[0])+pair[1]
+ var separator:=source.find(": ")
+ if separator>0:
+  var event_name:=source.substr(0,separator)
+  if RU.has(event_name) and event_name in EVENT_NAMES:
+   var state:=source.substr(separator+2)
+   return str(RU[event_name])+": "+str(EVENT_STATES_RU.get(state,state))
+ var slash:=source.find(" / ")
+ if slash>0:
+  var event_name:=source.substr(0,slash)
+  if RU.has(event_name) and event_name in EVENT_NAMES:
+   var state:=source.substr(slash+3)
+   return str(RU[event_name])+" / "+str(EVENT_STATES_RU.get(state,state))
+ if source.begins_with("Required channel: "):
+  var newline:=source.find("\\n")
+  if newline>=0:
+   var channel:=source.substr("Required channel: ".length(),newline-"Required channel: ".length())
+   return "Требуемый канал: "+channel+"\\n"+message(locale,source.substr(newline+1))
+ if source.begins_with("T: cycle | E: "):
+  return "T: сменить вариант | E: "+message(locale,source.substr("T: cycle | E: ".length()))
+ var prefixes: Array=[
+  ["Card: ","Карта: "],["Curse: ","Проклятие: "],["Blueprint: ","Чертёж: "],
+  ["Trap: ","Ловушка: "],["Cleansed ","Очищено: "],["Entered ","Вход: "],
+  ["Unlocked ","Открыто: "],["Blueprint unlocked: ","Чертёж открыт: "],
+  ["Class unlocked: ","Класс открыт: "],["Selected ","Выбрано: "],
+  ["Ability: ","Способность: "],["Grenade: ","Граната: "],
+  ["Removed ","Снято: "],["Card researched: ","Карта исследована: "],
+  ["Discovered: ","Обнаружено: "],["Open cache: ","Открыть тайник: "]]
+ for pair in prefixes:
+  var prefix: String=pair[0]
+  if source.begins_with(prefix):
+   return str(pair[1])+message(locale,source.substr(prefix.length()))
+ if source.begins_with("Starting credits: "):
+  return "Стартовые кредиты: "+source.substr("Starting credits: ".length())
+ if source.begins_with("Movement course complete — ") and source.ends_with("s"):
+  var duration:=source.trim_prefix("Movement course complete — ").trim_suffix("s")
+  return "Полоса препятствий пройдена — "+duration+" с"
+ if source.begins_with("+") and source.ends_with(" CR"):
+  return source.trim_suffix(" CR")+" кредитов"
+ if source.begins_with("+") and source.contains(" HP / +") and source.ends_with(" ammo"):
+  var rewards:=source.split(" / ")
+  if rewards.size()==2:
+   return rewards[0]+" / "+rewards[1].trim_suffix(" ammo")+" патронов"
+ if source.begins_with("STABILIZING ") and source.ends_with(" s / Stay near terminal"):
+  var duration:=source.trim_prefix("STABILIZING ").trim_suffix(" s / Stay near terminal")
+  return "СТАБИЛИЗАЦИЯ "+duration+" с / Оставайтесь рядом с терминалом"
+ var parts:=source.split(" / ")
+ if source.begins_with("DEFEND / ") and parts.size()==4:
+  return "ЗАЩИТА / "+parts[1].trim_suffix(" s")+" с / Целостность "+parts[2].trim_prefix("Integrity ")+" / Осталось "+parts[3].trim_suffix(" left")
+ if source.begins_with("HUNT / ") and parts.size()==3:
+  return "ОХОТА / "+parts[1].trim_suffix(" s")+" с / Осталось "+parts[2].trim_suffix(" left")
+ if source.begins_with("ROUTE / ") and parts.size()==3:
+  return "МАРШРУТ / "+parts[1].trim_suffix(" s")+" с / Следующая точка "+parts[2].trim_prefix("Next ")
+ var time_separator:=source.find(" s / ")
+ if time_separator>0:
+  var destination:=source.substr(time_separator+5)
+  if destination=="RETURN TO TERMINAL":
+   return source.substr(0,time_separator)+" с / ВЕРНИТЕСЬ К ТЕРМИНАЛУ"
+  if destination=="REACH TURN PAD":
+   return source.substr(0,time_separator)+" с / ДОБЕРИТЕСЬ ДО ПЛАТФОРМЫ"
+ return source
+static func make_translation() -> Translation:
+ var resource:=Translation.new()
+ resource.locale="ru"
+ for key in RU:
+  resource.add_message(key,RU[key])
+ return resource
 static func make_translation() -> Translation:
  var resource:=Translation.new()
  resource.locale="ru"
