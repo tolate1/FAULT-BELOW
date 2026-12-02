@@ -636,6 +636,50 @@ func hud_accessibility_smoke(scene: Node) -> bool:
  print("HUD accessibility: pause apply/rollback, fresh restart, 1280x720 and 2560x1080 bounds, monochrome hit geometry, identical shot results, legacy config/checkpoint")
  return true
 
+func tree_has_text(node: Node,expected: String) -> bool:
+ if node is Label and node.text==expected:
+  return true
+ if node is Button and node.text==expected:
+  return true
+ if node is LineEdit and node.placeholder_text==expected:
+  return true
+ if node is OptionButton:
+  for i in range(node.item_count):
+   if node.get_item_text(i)==expected:
+    return true
+ for child in node.get_children():
+  if tree_has_text(child,expected):
+   return true
+ return false
+func localization_navigation_smoke(scene: Node) -> bool:
+ if not check(scene.change_language("ru"),"Switch to Russian for navigation localization"):
+  return false
+ scene.show_menu()
+ await process_frame
+ if not check(tree_has_text(scene.ui,"Войти в хаб") and tree_has_text(scene.ui,"Новая экспедиция") and tree_has_text(scene.ui,"Полевой архив") and tree_has_text(scene.ui,"Выход"),"Main menu navigation translated"):
+  return false
+ scene.show_briefing(false)
+ await process_frame
+ var start: Button=scene.ui.find_child("StartExpedition",true,false)
+ var seed: LineEdit=scene.ui.find_child("SeedInput",true,false)
+ var difficulty: OptionButton=scene.ui.find_child("DifficultyChoice",true,false)
+ if not check(is_instance_valid(start) and start.text=="Начать спуск" and is_instance_valid(seed) and seed.placeholder_text=="Случайный seed (пусто) или число от 0 до 4294967295" and is_instance_valid(difficulty) and difficulty.get_item_text(0)=="Стандартная" and difficulty.get_item_text(2)=="Аномальная" and tree_has_text(scene.ui,"Выберите класс, сложность и seed. Исследования определяют доступную добычу.") and tree_has_text(scene.ui,"Оператор"),"Expedition briefing translated including class and difficulty controls"):
+  return false
+ scene.show_history()
+ await process_frame
+ if not check(tree_has_text(scene.ui,"ЗАПИСИ ЭКСПЕДИЦИЙ") and tree_has_text(scene.ui,"Завершённых экспедиций пока нет."),"Statistics empty state translated"):
+  return false
+ scene.show_challenges()
+ await process_frame
+ if not check(tree_has_text(scene.ui,"ПОЛЕВЫЕ ИСПЫТАНИЯ  /  XP 0") and tree_has_text(scene.ui,"Уничтожения в воздухе") and tree_has_text(scene.ui,"ПОЛУЧИТЬ 40 XP"),"Challenge navigation, descriptions and claim states translated"):
+  return false
+ if not check(scene.change_language("en"),"Restore English after localization smoke"):
+  return false
+ scene.show_menu()
+ await process_frame
+ print("Localization smoke: main menu, briefing, classes, difficulty, statistics empty state, challenge labels and actions")
+ return true
+
 func run_test() -> void:
  var scene = load("res://main.tscn").instantiate()
  scene.settings_path="user://controls_smoke.cfg"
