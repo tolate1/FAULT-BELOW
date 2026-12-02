@@ -617,7 +617,18 @@ const RU={
  "Reach TURN pad and return here in 12s / +80 CR": "Доберитесь до разворотной платформы и вернитесь за 12 с / +80 CR",
  "UNKNOWN / may contain a trap": "НЕИЗВЕСТНО / может быть ловушка",
  "Required channel: %s": "Требуемый канал: %s",
- "T: cycle | E: %s": "T: сменить вариант | E: %s",
+ "%s: cycle | %s: %s": "%s: сменить вариант | %s: %s",
+ "Requires confirmation": "Требуется подтверждение",
+ "%s again: confirm": "%s ещё раз: подтвердить",
+ "Accept %s [%s]\n%s / Curse: %s": "Принять карту «%s» [%s]\n%s / Проклятие: %s",
+ "Accept unavailable / Curse: %s": "Карта недоступна / Проклятие: %s",
+ "Trade %s CR for %s reserve ammo + %s HP": "Обменять %s CR на %s запасных патронов и %s HP",
+ "+30 ammo and +20 HP": "+30 патронов и +20 HP",
+ "Electrical trap: 18 incoming damage": "Электрическая ловушка: 18 урона",
+ "TURN": "РАЗВОРОТ",
+ "SECOND WIND": "ВТОРОЕ ДЫХАНИЕ",
+ "ABILITY EXPIRED": "ДЕЙСТВИЕ СПОСОБНОСТИ ЗАКОНЧИЛОСЬ",
+ "%s / ACTIVE": "%s / АКТИВНО",
  "Reactor stabilization": "Стабилизация реактора",
  "Power routing": "Переключение питания",
  "Sealed treasury": "Запечатанное хранилище",
@@ -643,7 +654,7 @@ const RU={
 }
 
 const EVENT_NAMES=["Reactor stabilization","Power routing","Sealed treasury","Anomaly bargain","Salvage exchange","Hazardous salvage","Device defense","Elite hunt","Anomalous route","Timed route","Unknown cache"]
-const EVENT_STATES_RU={"active":"активно","success":"успешно","failed":"провалено","declined":"отклонено","ACTIVE":"АКТИВНО","SUCCESS":"УСПЕШНО","FAILED":"ПРОВАЛЕНО","DECLINED":"ОТКЛОНЕНО"}
+const EVENT_STATES_RU={"IDLE":"ОЖИДАЕТ","active":"активно","success":"успешно","failed":"провалено","declined":"отклонено","ACTIVE":"АКТИВНО","SUCCESS":"УСПЕШНО","FAILED":"ПРОВАЛЕНО","DECLINED":"ОТКЛОНЕНО"}
 static func normalize(value: Variant) -> String:
  return value if value is String and value in IDS else "en"
 
@@ -672,12 +683,27 @@ static func message(locale: String, source: String) -> String:
    var slash_state:=source.substr(slash+3)
    return str(RU[slash_name])+" / "+str(EVENT_STATES_RU.get(slash_state,slash_state))
  if source.begins_with("Required channel: "):
-  var newline:=source.find("\n")
-  if newline>=0:
-   var channel:=source.substr("Required channel: ".length(),newline-"Required channel: ".length())
-   return "Требуемый канал: "+channel+"\n"+message(locale,source.substr(newline+1))
+  var lines:=source.split("\n",true,1)
+  var header:=str(RU["Required channel: %s"])%lines[0].trim_prefix("Required channel: ")
+  return header+"\n"+message(locale,lines[1]) if lines.size()==2 else header
  if source.begins_with("T: cycle | E: "):
-  return "T: сменить вариант | E: "+message(locale,source.substr("T: cycle | E: ".length()))
+  return event_prompt(locale,source,"T","E")
+ if source.begins_with("Trade ") and source.ends_with(" HP"):
+  var exchange:=source.trim_prefix("Trade ").trim_suffix(" HP").split(" CR for ",true,1)
+  if exchange.size()==2:
+   var supplies:=exchange[1].split(" reserve ammo + ",true,1)
+   if supplies.size()==2:
+    return str(RU["Trade %s CR for %s reserve ammo + %s HP"])%[exchange[0],supplies[0],supplies[1]]
+ if source.begins_with("Accept ") and source.contains(" / Curse: "):
+  var offer:=source.rsplit(" / Curse: ",true,1)
+  var curse_name:=message(locale,offer[1])
+  if offer[0]=="Accept unavailable":
+   return str(RU["Accept unavailable / Curse: %s"])%curse_name
+  var card:=offer[0].trim_prefix("Accept ").split(" [",true,1)
+  if card.size()==2:
+   var detail:=card[1].split("]\n",true,1)
+   if detail.size()==2:
+    return str(RU["Accept %s [%s]\n%s / Curse: %s"])%[message(locale,card[0]),message(locale,detail[0]),message(locale,detail[1]),curse_name]
  var prefixes: Array=[
   ["Card: ","Карта: "],["Curse: ","Проклятие: "],["Blueprint: ","Чертёж: "],
   ["Trap: ","Ловушка: "],["Cleansed ","Очищено: "],["Entered ","Вход: "],
@@ -719,6 +745,15 @@ static func message(locale: String, source: String) -> String:
   if destination=="REACH TURN PAD":
    return source.substr(0,time_separator)+" с / ДОБЕРИТЕСЬ ДО ПЛАТФОРМЫ"
  return source
+static func event_prompt(locale: String, source: String, cycle_key: String, interact_key: String) -> String:
+ var prefix:="T: cycle | E: "
+ if source.begins_with(prefix):
+  return message(locale,"%s: cycle | %s: %s")%[cycle_key,interact_key,message(locale,source.trim_prefix(prefix))]
+ var newline:=source.find("\n")
+ if newline>=0 and source.substr(newline+1).begins_with(prefix):
+  return message(locale,source.left(newline))+"\n"+event_prompt(locale,source.substr(newline+1),cycle_key,interact_key)
+ return message(locale,source)
+
 static func make_translation() -> Translation:
  var resource:=Translation.new()
  resource.locale="ru"
