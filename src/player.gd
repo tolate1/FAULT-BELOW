@@ -9,6 +9,12 @@ var pitch: float=0.0
 var base_fov: float=75.0
 var mouse_sensitivity: float=1.0
 var invert_mouse_y: bool=false
+var toggle_crouch: bool=false
+var toggle_aim: bool=false
+var toggle_sprint: bool=false
+var crouch_latched: bool=false
+var aim_latched: bool=false
+var sprint_latched: bool=false
 var active: bool=true
 var speed_multiplier: float=1.0
 var walk_speed: float=5.2
@@ -161,8 +167,17 @@ func _physics_process(delta: float) -> void:
   return
  if InputMap.has_action("flashlight") and Input.is_action_just_pressed("flashlight"):
   toggle_flashlight()
- set_crouch(not is_instance_valid(ladder) and Input.is_action_pressed("crouch"))
- aiming=Input.is_action_pressed("aim")
+ if is_instance_valid(ladder):
+  crouch_latched=false
+  sprint_latched=false
+ elif toggle_crouch and Input.is_action_just_pressed("crouch"):
+  crouch_latched=not crouch_latched
+ if toggle_aim and Input.is_action_just_pressed("aim"):
+  aim_latched=not aim_latched
+ if toggle_sprint and Input.is_action_just_pressed("sprint"):
+  sprint_latched=not sprint_latched
+ set_crouch(not is_instance_valid(ladder) and (crouch_latched if toggle_crouch else Input.is_action_pressed("crouch")))
+ aiming=aim_latched if toggle_aim else Input.is_action_pressed("aim")
  camera.fov=move_toward(camera.fov,base_fov-20.0 if aiming else base_fov,100.0*delta)
  camera.position.y=move_toward(camera.position.y,0.95 if crouched else 1.6,4.0*delta)
  if recoil_offset>0:
@@ -171,13 +186,15 @@ func _physics_process(delta: float) -> void:
  if tick_ladder(delta):
   return
  var axis:=Input.get_vector("left","right","forward","back")
+ if axis.is_zero_approx() or aiming or crouched:
+  sprint_latched=false
  var direction:=transform.basis*Vector3(axis.x,0,axis.y)
  var speed:=walk_speed
  if crouched:
   speed*=0.52
  elif aiming:
   speed*=0.7
- elif Input.is_action_pressed("sprint"):
+ elif (sprint_latched if toggle_sprint else Input.is_action_pressed("sprint")):
   speed*=7.5/5.2*sprint_multiplier
  velocity.x=direction.x*speed*speed_multiplier
  velocity.z=direction.z*speed*speed_multiplier
