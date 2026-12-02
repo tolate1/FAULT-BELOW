@@ -505,7 +505,7 @@ func play(seed_value: int, risk: int, investor: bool) -> bool:
 func collect_victory_claim(store: Store,xp: int) -> bool:
  var saved:=Profile.new()
  await pause_key()
- if not check(menu("Main menu") and menu("Challenges"),"Open field challenges after returning to hub"):
+ if not check(menu("Main menu") and menu("More") and menu("Challenges"),"Open field challenges after returning to hub"):
   return false
  var claim:=victory_claim()
  if not check(is_instance_valid(claim) and not claim.disabled,"Victory unlocks permanent XP claim"):
