@@ -145,8 +145,185 @@ func training_interact(scene: Node,body: Node3D,target_y: float) -> void:
  await process_frame
  Input.action_release("interact")
  await physics_frame
+func settings_smoke(scene: Node) -> bool:
+ # Exercise the actual first-launch UI and settings file on an isolated path.
+ var volume: HSlider=scene.ui.find_child("FirstVolume",true,false)
+ var brightness: HSlider=scene.ui.find_child("FirstBrightness",true,false)
+ var skip: Button=scene.ui.find_child("FirstSkip",true,false)
+ if not check(not scene.first_launch_complete and is_instance_valid(volume) and is_instance_valid(brightness) and is_instance_valid(skip),"Clean first launch opens setup"):
+  return false
+ volume.value=72
+ brightness.value=115
+ skip.pressed.emit()
+ await process_frame
+ if not check(scene.first_launch_complete and FileAccess.file_exists(scene.settings_path) and is_equal_approx(scene.master_volume,0.72) and is_equal_approx(scene.graphics_brightness,1.15),"First launch preferences saved"):
+  return false
+ scene.first_launch_complete=false
+ scene.load_controls()
+ if not check(scene.first_launch_complete,"First launch completion persists"):
+  return false
+ scene.show_controls()
+ var fov: HSlider=scene.ui.find_child("ControlFOV",true,false)
+ var sensitivity: HSlider=scene.ui.find_child("ControlSensitivity",true,false)
+ var invert: CheckButton=scene.ui.find_child("ControlInvert",true,false)
+ var crouch: CheckButton=scene.ui.find_child("ToggleCrouch",true,false)
+ var aim: CheckButton=scene.ui.find_child("ToggleAim",true,false)
+ var sprint: CheckButton=scene.ui.find_child("ToggleSprint",true,false)
+ var apply: Button=scene.ui.find_child("ApplyControls",true,false)
+ if not check(is_instance_valid(fov) and is_instance_valid(sensitivity) and is_instance_valid(invert) and is_instance_valid(crouch) and is_instance_valid(aim) and is_instance_valid(sprint) and is_instance_valid(apply),"Control settings widgets"):
+  return false
+ fov.value=92
+ sensitivity.value=1.5
+ invert.button_pressed=true
+ crouch.button_pressed=true
+ aim.button_pressed=true
+ sprint.button_pressed=true
+ apply.pressed.emit()
+ if not check(scene.control_fov==92.0 and scene.control_invert and scene.control_toggle_crouch and scene.control_toggle_aim and scene.control_toggle_sprint,"Control settings apply"):
+  return false
+ scene.control_fov=75.0
+ scene.control_sensitivity=1.0
+ scene.control_invert=false
+ scene.control_toggle_aim=false
+ scene.load_controls()
+ if not check(scene.control_fov==92.0 and is_equal_approx(scene.control_sensitivity,1.5) and scene.control_invert and scene.control_toggle_aim,"Control settings disk roundtrip"):
+  return false
+ var real_path: String=scene.settings_path
+ scene.settings_path="user://missing-settings-smoke-directory/controls.cfg"
+ fov.value=100
+ apply.pressed.emit()
+ if not check(scene.control_fov==92.0,"Failed settings write rolls back"):
+  return false
+ scene.settings_path=real_path
+ var legacy: Dictionary=scene.DEFAULT_KEYS.duplicate()
+ legacy.erase("fire")
+ legacy.erase("aim")
+ legacy["flashlight"]=KEY_Z
+ var migrated: Dictionary=scene.migrate_bindings(legacy)
+ if not check(migrated.flashlight==KEY_Z and migrated.fire==-MOUSE_BUTTON_LEFT and migrated.aim==-MOUSE_BUTTON_RIGHT,"Legacy keyboard settings migrate"):
+  return false
+ scene.show_bindings()
+ scene.binding_buttons["flashlight"].pressed.emit()
+ var conflict:=InputEventKey.new()
+ conflict.physical_keycode=KEY_E
+ conflict.pressed=true
+ if not check(scene.capture_binding(conflict) and scene.binding_capture=="flashlight" and scene.pending_keys.flashlight==KEY_F,"Conflicting binding rejected"):
+  return false
+ var cancel:=InputEventKey.new()
+ cancel.physical_keycode=KEY_ESCAPE
+ cancel.pressed=true
+ if not check(scene.capture_binding(cancel) and scene.binding_capture.is_empty(),"Binding capture cancel"):
+  return false
+ scene.binding_buttons["flashlight"].pressed.emit()
+ var mouse:=InputEventMouseButton.new()
+ mouse.button_index=MOUSE_BUTTON_MIDDLE
+ mouse.pressed=true
+ if not check(scene.capture_binding(mouse) and scene.pending_keys.flashlight==-MOUSE_BUTTON_MIDDLE,"Mouse button capture"):
+  return false
+ var apply_keys: Button=scene.ui.find_child("ApplyBindings",true,false)
+ apply_keys.pressed.emit()
+ var events: Array[InputEvent]=InputMap.action_get_events("flashlight")
+ if not check(events.size()==1 and events[0] is InputEventMouseButton and events[0].button_index==MOUSE_BUTTON_MIDDLE,"Remapped action installed"):
+  return false
+ scene.open_practice()
+ await physics_frame
+ await physics_frame
+ if not check(scene.player.base_fov==92.0 and scene.player.toggle_crouch and scene.player.toggle_aim and scene.player.toggle_sprint,"Saved options applied to new controller"):
+  return false
+ Input.parse_input_event(mouse)
+ await physics_frame
+ await process_frame
+ var mouse_up:=InputEventMouseButton.new()
+ mouse_up.button_index=MOUSE_BUTTON_MIDDLE
+ mouse_up.pressed=false
+ Input.parse_input_event(mouse_up)
+ await physics_frame
+ if not check(scene.player.flashlight_enabled,"Remapped physical mouse event drives flashlight"):
+  return false
+ Input.action_press("crouch")
+ await physics_frame
+ await process_frame
+ Input.action_release("crouch")
+ await physics_frame
+ if not check(scene.player.crouched,"Toggle crouch remains after release"):
+  return false
+ Input.action_press("crouch")
+ await physics_frame
+ await process_frame
+ Input.action_release("crouch")
+ await physics_frame
+ if not check(not scene.player.crouched,"Toggle crouch releases"):
+  return false
+ Input.action_press("aim")
+ await physics_frame
+ await process_frame
+ Input.action_release("aim")
+ await physics_frame
+ if not check(scene.player.aiming,"Toggle aim remains after release"):
+  return false
+ Input.action_press("aim")
+ await physics_frame
+ await process_frame
+ Input.action_release("aim")
+ await physics_frame
+ if not check(not scene.player.aiming,"Toggle aim releases"):
+  return false
+ Input.action_press("forward")
+ Input.action_press("sprint")
+ await physics_frame
+ await process_frame
+ Input.action_release("sprint")
+ await physics_frame
+ if not check(scene.player.sprint_latched and absf(scene.player.velocity.z)>6.0,"Toggle sprint remains while moving"):
+  Input.action_release("forward")
+  return false
+ Input.action_release("forward")
+ await physics_frame
+ await physics_frame
+ if not check(not scene.player.sprint_latched,"Toggle sprint stops at rest"):
+  return false
+ # Pause settings must retain the actual world/player, not build another scene.
+ var retained_world: Node3D=scene.world
+ var retained_player: Node3D=scene.player
+ scene.set_paused(true)
+ scene.show_controls()
+ if not check(scene.paused and scene.world==retained_world and scene.player==retained_player and is_instance_valid(scene.pause_settings_panel),"Pause settings retain live scene"):
+  return false
+ var reset: Button=scene.ui.find_child("ResetControls",true,false)
+ var apply_paused: Button=scene.ui.find_child("ApplyControls",true,false)
+ reset.pressed.emit()
+ apply_paused.pressed.emit()
+ if not check(scene.player.base_fov==75.0 and not scene.player.toggle_crouch and not scene.player.toggle_aim and not scene.player.toggle_sprint,"Reset controls applies during pause"):
+  return false
+ scene.settings_back()
+ if not check(scene.paused and not is_instance_valid(scene.pause_settings_panel),"Back returns to pause"):
+  return false
+ scene.set_paused(false)
+ if not check(scene.player.active and scene.world==retained_world,"Resume retains same player world"):
+  return false
+ scene.show_menu()
+ scene.show_bindings()
+ var reset_keys: Button=scene.ui.find_child("ResetBindings",true,false)
+ var apply_defaults: Button=scene.ui.find_child("ApplyBindings",true,false)
+ reset_keys.pressed.emit()
+ apply_defaults.pressed.emit()
+ if not check(scene.control_keys==scene.DEFAULT_KEYS,"Restore default keyboard and mouse"):
+  return false
+ scene.master_volume=1.0
+ scene.graphics_brightness=1.0
+ scene.apply_av_settings()
+ if not check(scene.save_controls(),"Restore default smoke settings"):
+  return false
+ scene.show_menu()
+ await process_frame
+ print("Settings smoke: onboarding, disk roundtrip, failure rollback, migration, mouse remap, toggle controls, pause preservation")
+ return true
 func run_test() -> void:
  var scene = load("res://main.tscn").instantiate()
+ scene.settings_path="user://controls_smoke.cfg"
+ for suffix in ["",".tmp"]:
+  var controls_file: String=ProjectSettings.globalize_path(scene.settings_path+suffix)
+  if FileAccess.file_exists(controls_file): DirAccess.remove_absolute(controls_file)
  root.add_child(scene)
  await process_frame
  # Isolate test XP from any real profile.
@@ -163,6 +340,8 @@ func run_test() -> void:
  scene.profile.location_level=0
  scene.profile.unlocked.assign(["p9","compact_smg"])
  scene.can_save=true
+ if not await settings_smoke(scene):
+  return
  await capture("01-menu")
  scene.profile.checkpoint={}
  scene.build_world(false)
