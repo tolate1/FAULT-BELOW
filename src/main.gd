@@ -44,6 +44,7 @@ const Run = preload("res://src/run_state.gd")
 const Shop = preload("res://src/shop.gd")
 const Pedestal = preload("res://src/pedestal.gd")
 const Effects = preload("res://src/effects.gd")
+const Economy=preload("res://src/economy_rules.gd")
 const Fortune = preload("res://src/fortune.gd")
 const Wheel = preload("res://src/wheel.gd")
 const Layout = preload("res://src/floor_layout.gd")
@@ -2440,7 +2441,7 @@ func connect_boss_auxiliary(foe: Enemy) -> void:
 func on_boss_auxiliary_killed(foe: Enemy) -> void:
  if ended or not foe.objective_name.is_empty(): return
  kills+=1
- run_state.credits+=Effects.kill_credits(run_state,10)
+ run_state.credits+=Effects.kill_credits(run_state,Economy.kill_reward(false,true))
  heal(Effects.kill_heal(run_state))
  weapon.reserve+=2*Catalog.count(run_state.cards,"scavenger")
  ability.cooldown=maxf(0,ability.cooldown-Catalog.count(run_state.cards,"synchrony"))
@@ -2623,7 +2624,7 @@ func on_kill(room_id: int,foe: Enemy) -> void:
  if ended or not room_enemies.has(room_id) or int(room_enemies[room_id])<=0:
   return
  kills += 1
- run_state.credits += Effects.kill_credits(run_state,15)
+ run_state.credits += Effects.kill_credits(run_state,Economy.kill_reward(not foe.elite.is_empty()))
  heal(Effects.kill_heal(run_state))
  weapon.reserve+=2*Catalog.count(run_state.cards,"scavenger")
  spread_burning_death(foe)
@@ -2633,7 +2634,7 @@ func on_kill(room_id: int,foe: Enemy) -> void:
  if room_enemies[room_id]==0:
   cleared[room_id]=true
   run_state.events.publish("room_cleared",{"room":room_id,"sector":sector})
-  run_state.credits+=30 if room_id!=3 else 100
+  run_state.credits+=Economy.room_reward(room_id==3)
   status="Room cleared — reward cache available"
   if room_id!=3:
    ability.refill_grenades(Catalog.count(run_state.cards,"replenish"))

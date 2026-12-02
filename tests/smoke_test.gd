@@ -48,15 +48,28 @@ func corridor_checks(scene: Node,gate_open: bool) -> bool:
    if not check(not hit.is_empty() and absf(hit.position.y)<0.02 or (expected and i==5),"Missing corridor floor: "+str(edge)):
     return false
  return true
+# Deliberately assert literal GDD amounts, not the production constants.
+func expected_kill_cr(scene: Node,base: int) -> int:
+ return roundi(base*(1.0+0.2*int(scene.run_state.cards.get("investor",0))))
+func kill_combat_room(scene: Node,id: int) -> bool:
+ var n:=0
+ for node in scene.world.get_children():
+  if node is Enemy and node.room_center==scene.layout.center(id) and not node.dead:
+   n+=1
+   var before: int=scene.run_state.credits
+   var count: int=scene.room_enemies[id]
+   var expected:=expected_kill_cr(scene,25 if not node.elite.is_empty() else 6)+(15 if count==1 else 0)
+   node.hurt(1000)
+   if not check(node.dead and scene.run_state.credits-before==expected and int(scene.room_enemies[id])==count-1,"Combat payout seed=%d class=%s difficulty=%s room=%d elite=%s last=%s expected=%d actual=%d"%[scene.run_seed,scene.ability.class_id,scene.difficulty,id,node.elite,str(count==1),expected,scene.run_state.credits-before]):
+    return false
+   var settled: int=scene.run_state.credits
+   if not check(not node.hurt(1000) and scene.run_state.credits==settled,"Dead enemy cannot pay twice"):
+    return false
+ return check(n==(2 if id==1 else 3) and scene.cleared.has(id),"Combat room reward")
 func kill_rooms(scene: Node) -> bool:
  for id in [1,2]:
   await go(scene,id)
-  var n := 0
-  for node in scene.world.get_children():
-   if node is Enemy and node.room_center==scene.layout.center(id):
-    n+=1
-    node.hurt(1000)
-  if not check(n==(2 if id==1 else 3) and scene.cleared.has(id),"Combat room reward"):
+  if not kill_combat_room(scene,id):
    return false
   await process_frame
   await physics_frame
@@ -93,7 +106,10 @@ func kill_rooms(scene: Node) -> bool:
  return corridor_checks(scene,true)
 func defeat_guardian(scene: Node,foe: Enemy) -> bool:
  foe.set_physics_process(false)
+ var phase_balance: int=scene.run_state.credits
  foe.hurt(100000)
+ if not check(scene.run_state.credits==phase_balance,"Boss phase change does not pay CR"):
+  return false
  if not check(foe.phase==2 and not foe.dead and foe.hp==ceili(foe.max_hp*0.7) and foe.boss_rules.objectives>0,"Large hit stops at phase two"):
   return false
  var saved_hp:=foe.hp
@@ -105,14 +121,26 @@ func defeat_guardian(scene: Node,foe: Enemy) -> bool:
   return false
  for helper in encounter.minions:
   helper.set_physics_process(false)
+  var helper_before: int=scene.run_state.credits
+  var helper_reward:=expected_kill_cr(scene,10) if helper.objective_name.is_empty() else 0
   helper.hurt(100000)
+  if not check(helper.dead and scene.run_state.credits-helper_before==helper_reward,"Boss helper/objective payout"):
+   return false
+  var helper_settled: int=scene.run_state.credits
+  if not check(not helper.hurt(100000) and scene.run_state.credits==helper_settled,"Boss helper cannot pay twice"):
+   return false
  if not check(foe.boss_rules.objectives==0 and not scene.cleared.has(3),"Objectives cleared without mandatory room reward"):
   return false
+ var final_phase_balance: int=scene.run_state.credits
  foe.hurt(100000)
- if not check(foe.phase==3 and not foe.dead and foe.hp==ceili(foe.max_hp*0.35),"Large hit stops at phase three"):
+ if not check(foe.phase==3 and not foe.dead and foe.hp==ceili(foe.max_hp*0.35) and scene.run_state.credits==final_phase_balance,"Large hit stops at phase three without payout"):
   return false
+ var boss_reward:=expected_kill_cr(scene,6)+100
  foe.hurt(100000)
- return check(foe.dead and encounter.stopped,"Boss defeat cleans hazards")
+ if not check(foe.dead and encounter.stopped and scene.run_state.credits-final_phase_balance==boss_reward,"Boss defeat pays kill and room clear exactly once"):
+  return false
+ var boss_settled: int=scene.run_state.credits
+ return check(not foe.hurt(100000) and scene.run_state.credits==boss_settled,"Boss cannot pay twice")
 func use_exit(scene: Node) -> bool:
  await go(scene,4,Vector3(3,0.1,-1.1))
  var sector: int=scene.sector
@@ -688,6 +716,46 @@ func localization_navigation_smoke(scene: Node) -> bool:
  scene.show_menu()
  await process_frame
  print("Localization smoke: main menu, briefing, classes, difficulty, statistics empty state, challenge labels and actions")
+ return true
+
+# Actual scene transactions across all six classes and all three difficulties.
+# This is a controlled sector-one cashflow sample, not a human balance playtest.
+func economy_scene_matrix(scene: Node) -> bool:
+ var cases: Array=[["operator","standard",42],["engineer","high",123],["medic","anomaly",2],["phantom","standard",314159],["conductor","high",907],["bastion","anomaly",6]]
+ scene.profile.class_unlocks.assign(["phantom","conductor","bastion"])
+ scene.profile.card_level=34
+ scene.profile.location_level=3
+ for entry in cases:
+  scene.profile.selected_class=entry[0]
+  scene.profile.checkpoint={}
+  scene.build_world(true,int(entry[2]),false,{},str(entry[1]))
+  await physics_frame
+  await process_frame
+  if not check(scene.ability.class_id==entry[0] and scene.difficulty==entry[1] and scene.run_seed==entry[2],"Cashflow case initialized"):
+   return false
+  if entry[1]!="standard":
+   if not check(scene.run_state.grant_card("investor") and scene.run_state.grant_card("contract"),"Economic build is available"):
+    return false
+   scene.apply_effects()
+  var initial: int=scene.run_state.credits
+  for room in [1,2]:
+   await go(scene,room)
+   if not kill_combat_room(scene,room): return false
+   await process_frame
+  var income: int=scene.run_state.credits-initial
+  var before_ammo: int=scene.weapon.reserve
+  var ammo_price: int=scene.services.cost("ammo")
+  var bundle_price: int=Effects.price(scene.run_state,45)
+  if not check(scene.use_service("ammo") and scene.weapon.reserve==before_ammo+24,"Cashflow ammo purchase"):
+   return false
+  if not check(scene.buy_offer(4) and scene.weapon.reserve==before_ammo+48,"Cashflow bundle purchase"):
+   return false
+  var final_balance: int=scene.run_state.credits
+  if not check(final_balance==initial+income-ammo_price-bundle_price and final_balance>=0,"Cashflow reconciles actual income and expenses"):
+   return false
+  if not check(not scene.use_service("ammo") and not scene.buy_offer(4) and scene.run_state.credits==final_balance and scene.weapon.reserve==before_ammo+48,"Repeated refill cannot create profit"):
+   return false
+  print("Economy scene: seed=",entry[2]," class=",entry[0]," difficulty=",entry[1]," opening=",initial," income=",income," spent=",ammo_price+bundle_price," closing=",final_balance)
  return true
 
 func run_test() -> void:
@@ -2254,7 +2322,25 @@ func run_test() -> void:
   return
  if not check(scene.shop.reroll() and scene.buy_offer(2),"Save sold stock and revision"):
   return
- if not check(scene.use_service("ammo") and scene.claim_choice(-1),"Save used service and declined choice"):
+ var paid_before: int=scene.run_state.credits
+ var paid_ammo_before: int=scene.weapon.reserve
+ var ammo_price: int=scene.services.cost("ammo")
+ if not check(scene.use_service("ammo") and scene.run_state.credits==paid_before-ammo_price and scene.weapon.reserve==paid_ammo_before+24,"Paid refill debits exact CR"):
+  return
+ if not check(not scene.use_service("ammo") and scene.run_state.credits==paid_before-ammo_price and scene.weapon.reserve==paid_ammo_before+24 and scene.claim_choice(-1),"Repeated paid refill cannot yield supplies or CR"):
+  return
+ var supply: Node3D
+ for body in scene.stations:
+  if body.get_meta("stage",0)==-6: supply=body
+ if not check(is_instance_valid(supply),"Physical supply cache exists"):
+  return
+ var free_before: int=scene.run_state.credits
+ var free_ammo_before: int=scene.weapon.reserve
+ await training_interact(scene,supply,0.7)
+ if not check(scene.supply_used and scene.run_state.credits==free_before and scene.weapon.reserve==free_ammo_before+36,"Free physical refill pays no CR and grants ammo once"):
+  return
+ await training_interact(scene,supply,0.7)
+ if not check(scene.run_state.credits==free_before and scene.weapon.reserve==free_ammo_before+36,"Repeated physical refill cannot yield supplies or CR"):
   return
  await go(scene,6,Vector3(3,0.1,1.8))
  for frame in range(12):
@@ -2317,7 +2403,16 @@ func run_test() -> void:
  for node in scene.world.get_children():
   if node is Enemy and node.room_center==scene.layout.center(1):
    duplicate_enemies+=1
- if not check(duplicate_enemies==0 and scene.caches[1].claimed,"Cleared room does not respawn"):
+ if not check(duplicate_enemies==0 and scene.caches[1].claimed and scene.run_state.credits==after_spin,"Cleared room does not respawn or pay again on return"):
+  return
+ var restored_supply: Node3D
+ for body in scene.stations:
+  if body.get_meta("stage",0)==-6: restored_supply=body
+ if not check(is_instance_valid(restored_supply) and scene.supply_used,"Free refill consumption restored"):
+  return
+ var restored_ammo: int=scene.weapon.reserve
+ await training_interact(scene,restored_supply,0.7)
+ if not check(not scene.use_service("ammo") and scene.run_state.credits==after_spin and scene.weapon.reserve==restored_ammo,"Reload cannot reset either refill or produce CR"):
   return
  var history_before: int=scene.profile.history.size()
  scene.finish_run(false,"abandoned")
@@ -3379,6 +3474,8 @@ func run_test() -> void:
   if not await use_exit(scene):
    return
  if not check(scene.results_shown and scene.completed_sectors==3 and scene.run_seed==314159 and scene.geometry_version==10 and scene.profile.xp==225 and scene.kills==21 and scene.profile.history.size()==1 and scene.profile.history[0].seed==314159 and scene.profile.history[0].geometry_version==10 and scene.profile.checkpoint.is_empty(),"Second full v10 walkthrough and persisted rewards: seed=%d xp=%d kills=%d history=%s"%[scene.run_seed,scene.profile.xp,scene.kills,str(scene.profile.history)]):
+  return
+ if not await economy_scene_matrix(scene):
   return
  scene.show_menu()
  for suffix in ["",".bak",".tmp"]:

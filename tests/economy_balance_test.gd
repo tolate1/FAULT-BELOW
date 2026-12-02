@@ -7,11 +7,76 @@ const Services=preload("res://src/service_station.gd")
 const Choice=preload("res://src/card_choice.gd")
 const Fortune=preload("res://src/fortune.gd")
 const Catalog=preload("res://src/card_catalog.gd")
+const Classes=preload("res://src/classes.gd")
+const Stats=preload("res://src/combat_stats.gd")
+const Config=preload("res://src/run_config.gd")
+const Encounters=preload("res://src/encounters.gd")
 var failures:=0
 func check(ok: bool,msg: String) -> void:
  if not ok:
   failures+=1
   push_error(msg)
+# Controlled budget simulation using live roster, modifier and transaction APIs.
+# Fixed supply purchase policy; does not approximate real combat performance.
+func cashflow_matrix() -> void:
+ var cases:=0
+ for seed_value in [0,1,2,3,42,123,314159,4294967295]:
+  for class_id in Classes.IDS:
+   for difficulty in Config.IDS:
+    var state:=Run.new()
+    state.credits=100
+    state.location_level=3
+    state.allowed_cards=Catalog.DATA.keys()
+    if difficulty=="anomaly": Effects.add_curse(state,Config.starting_curse(seed_value))
+    if difficulty!="standard":
+     state.cards={"investor":1,"contract":1}
+    var income:=0
+    var expenses:=0
+    for sector in range(1,4):
+     var sector_seed: int=seed_value+(sector-1)*100003
+     for room in [1,2]:
+      var roster:=Encounters.roster(sector,room,difficulty)
+      for index in range(roster.size()):
+       var elite:=not Encounters.elite(sector,room,index,sector_seed,difficulty).is_empty()
+       var payout:=Effects.kill_credits(state,Economy.kill_reward(elite))
+       var expected:=roundi((25 if elite else 6)*(1.0+0.2*int(state.cards.get("investor",0))))
+       check(payout==expected,"Cashflow enemy payout")
+       income+=payout
+       state.credits+=payout
+      var clear_reward:=Economy.room_reward()
+      income+=clear_reward
+      state.credits+=clear_reward
+     # Guardian's existing base kill plus completion; live encounter has 1/2/0 combat helpers.
+     var boss_income:=Effects.kill_credits(state,Economy.kill_reward())+Economy.room_reward(true)
+     boss_income+=([1,2,0][sector-1])*Effects.kill_credits(state,Economy.kill_reward(false,true))
+     income+=boss_income
+     state.credits+=boss_income
+     var stats:=Stats.snapshot(class_id,state)
+     var station:=Services.new(state,Choice.new(state,sector_seed),sector_seed+809)
+     var ammo_cost:=station.cost("ammo")
+     var before_ammo:=state.credits
+     var ammo_result:=station.transact("ammo",1,int(stats.max_hp),0,int(stats.max_armor),0,2)
+     check(ammo_result.get("ammo",0)==24 and state.credits==before_ammo-ammo_cost,"Paid ammo refill")
+     expenses+=ammo_cost
+     var settled:=state.credits
+     for repeat in range(3):
+      check(station.transact("ammo",1,int(stats.max_hp),0,int(stats.max_armor),0,2).is_empty() and state.credits==settled,"No repeated ammo refill")
+     var shop:=Shop.new(state,sector_seed,sector)
+     var bundle_cost:=Effects.price(state,45)
+     check(shop.offers[4].kind=="bundle" and shop.buy(4,shop.revision),"Supply purchase")
+     expenses+=bundle_cost
+     settled=state.credits
+     check(not shop.buy(4,shop.revision) and state.credits==settled,"No repeated bundle refill")
+     # A medical transaction uses the class's actual health capacity.
+     var medical_index:=shop.offers.size()-1
+     var medical_cost:=Effects.price(state,30)
+     check(shop.buy(medical_index,shop.revision,{"hp":1,"max_hp":int(stats.max_hp)}),"Class medical purchase")
+     expenses+=medical_cost
+     check(not shop.buy(medical_index,shop.revision,{"hp":1,"max_hp":int(stats.max_hp)}),"No repeated medical refill")
+     check(state.credits==100+income-expenses and state.credits>=0,"Cashflow reconciles seed=%d class=%s difficulty=%s sector=%d"%[seed_value,class_id,difficulty,sector])
+    cases+=1
+    print("Economy budget: seed=",seed_value," class=",class_id," difficulty=",difficulty," income=",income," expenses=",expenses," closing=",state.credits)
+ check(cases==144,"All seed/class/difficulty combinations covered")
 func _initialize() -> void:
  check(Economy.REGULAR_KILL_CREDITS>=4 and Economy.REGULAR_KILL_CREDITS<=8,"GDD ordinary kill target")
  check(Economy.ELITE_KILL_CREDITS>=20 and Economy.ELITE_KILL_CREDITS<=35,"GDD elite kill target")
@@ -118,5 +183,6 @@ func _initialize() -> void:
     check(state.credits>=0 and station.used.has(id),"Successful service is charged once: "+id)
     var after:=state.credits
     check(station.transact(id,50,100,0,25,0,2).is_empty() and state.credits==after,"Service cannot be repeated: "+id)
+ cashflow_matrix()
  print("Economy balance failures: ",failures,"; price cases: ",price_cases,"; reroll/fortune seeds: 500; service seeds: 100")
  quit(1 if failures>0 else 0)
