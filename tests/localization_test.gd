@@ -58,6 +58,7 @@ func _initialize() -> void:
  check(fits_line(font,map_objective,284,12),"Russian minimap objective fits its panel")
  check(fits_line(font,ability_line,260,14),"Long Russian ability/device line fits HUD center panel")
  check(fits_line(font,ability_state,260,14),"Russian ability/grenade state line fits HUD center panel")
+ hud.free()
 
  for key in UiLocale.RU:
   check(format_tokens(str(key))==format_tokens(str(UiLocale.RU[key])),"Translation placeholders match: "+str(key))
