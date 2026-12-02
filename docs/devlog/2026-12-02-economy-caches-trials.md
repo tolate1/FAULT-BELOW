@@ -9,7 +9,7 @@ Date: 2026-12-02
 - Implementation head: `8451d4b83b486b907213e7548b39c9ff594c1984`.
 - Draft PR: [#4 — cache economy and three-sector cashflow](https://github.com/tolate1/FAULT-BELOW/pull/4).
 - Earlier live scene matrix PR: [#3](https://github.com/tolate1/FAULT-BELOW/pull/3), CI run [46855738597](https://github.com/tolate1/FAULT-BELOW/actions/runs/46855738597) PASS.
-- Full CI for the package: [46861965179](https://github.com/tolate1/FAULT-BELOW/actions/runs/46861965179) PASS and final three-sector scene smoke [46863209898](https://github.com/tolate1/FAULT-BELOW/actions/runs/46863209898) PASS: import/parse, domain/combat, OpenGL scene smoke.
+- Full CI for the package: [46861965179](https://github.com/tolate1/FAULT-BELOW/actions/runs/46861965179) PASS, three-sector scene smoke [46863209898](https://github.com/tolate1/FAULT-BELOW/actions/runs/46863209898) PASS, and full-stock budget stress [46864061279](https://github.com/tolate1/FAULT-BELOW/actions/runs/46864061279) PASS: import/parse, domain/combat, OpenGL scene smoke.
 
 PR #2 remains open and unmerged. It overlaps `src/main.gd`, `src/world_event.gd` and `tests/smoke_test.gd`; this package stays isolated until those changes can be reconciled. No branch was force-pushed and PR #2 was not rewritten.
 
@@ -42,7 +42,7 @@ No XP rewards, shop prices, save format or GDD reward targets were changed.
 
 ## Three-sector budget results
 
-Purchase policy attempts one weapon blueprint, one card, ammo, grenades, armor where available and medical each sector. The expanded profile also attempts the supply bundle. An unaffordable purchase is rejected without debit and counted as skipped; no test assumes the player can buy every optional item.
+Purchase policy attempts one weapon blueprint, one card, ammo, grenades, armor where available and medical each sector. The expanded profile also attempts the supply bundle and both weapon/card offers (two blueprints and two cards per sector). An unaffordable purchase is rejected without debit and counted as skipped; no test assumes the player can buy every optional item.
 
 Baseline profile: Location level 0, no Hoarder and no guaranteed trial payout.
 
@@ -56,17 +56,17 @@ Expanded profile: Location level 3, Hoarder acquired after sector one, one succe
 
 | Difficulty | Mean CR income | Mean spend | Mean closing CR without Investor | With Investor |
 |---|---:|---:|---:|---:|
-| Standard | 1,266 | 850 | 516 | 548 |
-| High | 1,323 | 850 | 573 | 617 |
-| Anomaly | 1,399 | 913 | 586 | 646 |
+| Standard | 1,266 | 1,250 | 116 | 148 |
+| High | 1,323 | 1,250 | 173 | 217 |
+| Anomaly | 1,399 | 1,321 | 178 | 229 |
 
 Investor adds exactly 32 / 44 / 60 CR to kill income over three sectors for Standard / High / Anomaly. It does not modify fixed room or event payouts. Investor can also unlock additional purchases, so the final balance delta is reconciled against both extra income and extra spending.
 
-All 288 paired rows completed with no negative CR balance. In the baseline Anomaly profile, 12 of 48 no-Investor rows skipped one or two optional purchases because the balance was insufficient; all other profile/difficulty combinations completed the planned purchases. The lowest observed closing balance was 1 CR (baseline Standard, no Investor). This is a deliberately active shopping policy, not a prediction of every player's behavior.
+All 288 paired rows completed with no negative CR balance. Baseline Anomaly without Investor skipped one or two optional purchases in some rows (0.3 average skipped purchases). The expanded full-stock stress profile skipped up to four optional purchases in Anomaly (0.5 average); Standard and High completed the full planned purchases. The lowest observed closing balance was 1 CR (baseline Standard, no Investor) and 4 CR (expanded Anomaly, with Investor). This is a deliberately active shopping policy, not a prediction of every player's behavior.
 
 ## Interpretation and remaining gate
 
-The baseline profile is tight but solvent under the tested purchase policy. Investor is a modest, bounded income increase rather than a dominant economy multiplier. The expanded profile retains a large surplus because it deliberately stacks Location caches, Hoarder caches and a successful trial in every sector. That surplus is a balance signal, not proof of an exploit or proof that the economy is balanced; additional station, reroll, Fortune and player-choice spending was not fully represented.
+The baseline profile is tight but solvent under the tested purchase policy. Investor is a modest, bounded income increase rather than a dominant economy multiplier. The expanded profile stacks Location caches, Hoarder caches and a successful trial in every sector, but the full-stock shopping stress (two weapon blueprints and two cards per sector plus core supplies and bundle) reduces the mean closing balance to 116–178 CR without Investor. Remaining optional station, reroll, Fortune and player-choice spending is not fully represented, so this still does not prove final balance.
 
 No unbounded positive loop was found in the tested cache, event, Recycler, Purifier, Fortune, service, reroll or refill paths. All one-time transactions rejected repeats.
 
