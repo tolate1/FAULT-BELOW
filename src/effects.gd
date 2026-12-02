@@ -27,6 +27,7 @@ static func total_curses(state: Run) -> int:
 static func curse_description(id: String) -> String:
  if not CURSES.has(id): return ""
  if id=="leaky_pocket": return "Lose %d CR per missed shot per copy"%Economy.LEAKY_POCKET_LOSS_PER_MISS
+ if id=="inflation": return "+%d%% prices"%roundi(Economy.INFLATION_PER_COPY*100.0)
  return str(CURSES[id][1])
 
 static func luck(state: Run) -> int:
