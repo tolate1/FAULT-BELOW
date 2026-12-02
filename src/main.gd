@@ -692,6 +692,7 @@ var tutorial_supply_exit: Label3D
 const SupplyRoomArt=preload("res://scenes/tutorial/supply_room_art.tscn")
 const SupplyGate=preload("res://assets/tutorial/supply/models/PressureGate.glb")
 const SupplyTerminal=preload("res://assets/tutorial/supply/models/RefillTerminal.glb")
+const TutorialRouteArt=preload("res://src/tutorial_route_art.gd")
 const TUTORIAL_AIRLOCK:=Vector3(COURSE_X,1.5,-58.0)
 const TUTORIAL_TOTAL:=10
 var practice_ids: Array[String]=[]
@@ -1905,21 +1906,42 @@ func build_tutorial_route() -> void:
  build_practice_course()
  add_practice_target(Vector3(COURSE_X+1.5,0,-31))
  practice_targets[0].label.hide()
+ dress_tutorial_gate(tutorial_gates[0],false)
+ dress_tutorial_gate(tutorial_gates[1],false)
+ var range_art:=TutorialRouteArt.new()
+ range_art.name="ShootingRangeArt"
+ world.add_child(range_art)
+ range_art.position=Vector3(COURSE_X,0,-29)
+ range_art.shooting_range()
  station(Vector3(COURSE_X+1.7,0.7,-39),"",111)
  dress_tutorial_supply_room(stations.back(),tutorial_gates[2])
+ var research_art:=TutorialRouteArt.new()
+ research_art.name="ResearchEntryArt"
+ world.add_child(research_art)
+ research_art.position=Vector3(COURSE_X,0,-47.6)
+ research_art.research_entry()
  build_tutorial_shop()
+ research_art.finish_research_console(stations.back())
  station(Vector3(COURSE_X,0.7,-64),"",109)
-func dress_tutorial_supply_room(terminal: StaticBody3D,gate: StaticBody3D) -> void:
- var room:=SupplyRoomArt.instantiate() as Node3D
- world.add_child(room)
- room.position=Vector3(COURSE_X,0,-40)
+
+func dress_tutorial_gate(gate: StaticBody3D,supply: bool) -> Node3D:
  var gate_art:=SupplyGate.instantiate() as Node3D
  world.add_child(gate_art)
  gate_art.position=gate.position
  # Only the leaf follows the existing moving physics body.
  var leaf: Node3D=gate_art.get_node("Leaf")
+ if not supply:
+  gate_art.get_node("Frame/SERVICE PASSAGE").hide()
+  leaf.get_node("A-04").hide()
  leaf.reparent(gate,false)
  (gate.get_child(0) as MeshInstance3D).hide()
+ return gate_art
+
+func dress_tutorial_supply_room(terminal: StaticBody3D,gate: StaticBody3D) -> void:
+ var room:=SupplyRoomArt.instantiate() as Node3D
+ world.add_child(room)
+ room.position=Vector3(COURSE_X,0,-40)
+ var gate_art:=dress_tutorial_gate(gate,true)
  (terminal.get_child(0) as MeshInstance3D).hide()
  terminal.add_child(SupplyTerminal.instantiate())
  tutorial_refill_label=terminal.get_child(2) as Label3D
@@ -1948,7 +1970,7 @@ func tutorial_hint() -> String:
   2:
    if weapon.magazine==0:
     return loc("%s — reload to try again")%tutorial_key("reload")
-   return loc("%s — hit the target beyond the gate")%tutorial_key("fire")
+   return loc("%s — hit the target between the orange bars")%loc(tutorial_key("fire"))
   3: return loc("%s — reload after hitting the target")%tutorial_key("reload")
   4: return loc("%s — turn on the flashlight")%tutorial_key("flashlight")
   5: return loc("%s — refill at the right-hand console in the next room")%tutorial_key("interact")
@@ -2273,7 +2295,7 @@ func tick_tutorial() -> void:
 
 func handle_tutorial_interaction() -> void:
  var pressed:=Input.is_action_just_pressed("interact")
- if not pressed and tutorial_step not in [5,6]:
+ if not pressed and tutorial_step not in [5,6,7]:
   return
  var target: Variant=ray(2.5).get("collider")
  if target==tutorial_airlock:
@@ -2295,7 +2317,10 @@ func handle_tutorial_interaction() -> void:
       update_tutorial_shop()
       prompt.text=""
    112:
-    if pressed: tutorial_research()
+    if tutorial_step==7:
+     prompt.text=tutorial_key("interact")+": "+loc("Research blueprint")
+     if pressed and tutorial_research():
+      prompt.text=""
    109:
     if pressed and tutorial_step==TUTORIAL_TOTAL: show_briefing.call_deferred()
 
