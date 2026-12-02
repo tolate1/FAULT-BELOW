@@ -37,6 +37,16 @@ jobs:
           command -v xvfb-run || (sudo apt-get update && sudo apt-get install -y xvfb xauth)
           timeout 180 xvfb-run -a Godot_v4.3-stable_linux.x86_64 --path . --audio-driver Dummy --rendering-method gl_compatibility --script res://tests/smoke_test.gd 2>&1 | tee /tmp/scene.log
           if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' /tmp/scene.log; then exit 1; fi
+      - name: Guided tutorial from a clean profile in English and Russian
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          FAULT_BELOW_CAPTURE: "1"
+        run: |
+          set -eo pipefail
+          for language in en ru; do
+            timeout 90 xvfb-run -a Godot_v4.3-stable_linux.x86_64 --path . --audio-driver Dummy --rendering-method gl_compatibility --resolution 1280x720 --fixed-fps 60 --script res://tests/guided_route_test.gd -- "$language" 2>&1 | tee "/tmp/tutorial-$language.log"
+            if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' "/tmp/tutorial-$language.log"; then exit 1; fi
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
