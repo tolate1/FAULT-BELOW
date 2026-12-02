@@ -177,7 +177,21 @@ const RU={
  "Replace checkpoint and begin": "Заменить контрольную точку и начать",
  "I understand that the previous expedition will be lost.": "Я понимаю, что прежняя экспедиция будет потеряна.",
  "EXPEDITION RECORDS": "ИСТОРИЯ ЭКСПЕДИЦИЙ",
- "No completed expeditions recorded yet.": "Завершённых экспедиций пока нет."
+ "No completed expeditions recorded yet.": "Завершённых экспедиций пока нет.",
+ "Graphics preset": "Графический пресет",
+ "Safe (shadows and fog off)": "Безопасный (без теней и тумана)",
+ "Balanced (shadows and fog on)": "Сбалансированный (с тенями и туманом)",
+ "Custom": "Пользовательский",
+ "Choose the safe preset for lower graphics load. You can change it later.": "Безопасный пресет снижает нагрузку на графику. Его можно изменить позже.",
+ "Safe display defaults: windowed, VSync on, FOV 75°.": "Безопасные параметры экрана: оконный режим, VSync включён, FOV 75°.",
+ "READY": "ГОТОВО",
+ "RELOADING": "ПЕРЕЗАРЯДКА",
+ "CLEARING": "УСТРАНЕНИЕ КЛИНА",
+ "JAMMED": "ЗАКЛИНИЛО",
+ "EQUIPPING": "ЭКИПИРОВКА",
+ "EMPTY": "ПУСТО",
+ "RECOVERY": "ВОССТАНОВЛЕНИЕ",
+ "Already assigned to %s. Choose another.": "Уже назначено на «%s». Выберите другую клавишу."
 }
 static func normalize(value: Variant) -> String:
  return value if value is String and value in IDS else "en"
