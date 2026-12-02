@@ -45,6 +45,15 @@ jobs:
           set -o pipefail
           timeout 120 xvfb-run -a Godot_v4.3-stable_linux.x86_64 --path . --audio-driver Dummy --rendering-method gl_compatibility --fixed-fps 60 --script res://tests/reward_pickup_scene_test.gd 2>&1 | tee /tmp/pickups.log
           if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' /tmp/pickups.log; then exit 1; fi
+      - name: Full expedition economy and clean-profile garage through game input
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -eo pipefail
+          for route in baseline investor garage garage-restart; do
+            timeout 180 xvfb-run -a Godot_v4.3-stable_linux.x86_64 --path . --audio-driver Dummy --rendering-method gl_compatibility --disable-render-loop --fixed-fps 60 --script res://tests/full_run_economy_test.gd -- "$route" 2>&1 | tee "/tmp/full-run-$route.log"
+            if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' "/tmp/full-run-$route.log"; then exit 1; fi
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
