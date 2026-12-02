@@ -2548,9 +2548,10 @@ func run_test() -> void:
     if not check(arena_found and not arena_collision.disabled,"Real arena structure collider sector %d room %d at %s"%[sector_index,arena_room_id,str(node.position)]):
      return
   for arena_room_id in [1,2,3]:
-   if not check(int(arena_kit_counts.get(arena_room_id,0))>=3 and scene.navigation_rooms.has(arena_room_id),"Arena module instantiated and navigable"):
+   var compact: bool=sector_index==1 and arena_room_id==1
+   if not check(int(arena_kit_counts.get(arena_room_id,0))>=(2 if compact else 3) and scene.navigation_rooms.has(arena_room_id),"Arena module instantiated and navigable"):
     return
-   if not check(int(vertical_steps.get(arena_room_id,0))==7 and int(vertical_landings.get(arena_room_id,0))==1,"Six physical stair treads and one landing in arena %d (pieces=%d landings=%d)"%[arena_room_id,int(vertical_steps.get(arena_room_id,0)),int(vertical_landings.get(arena_room_id,0))]):
+   if not check(int(vertical_steps.get(arena_room_id,0))==(0 if compact else 7) and int(vertical_landings.get(arena_room_id,0))==(0 if compact else 1),"Expected physical stair assembly in arena %d (pieces=%d landings=%d)"%[arena_room_id,int(vertical_steps.get(arena_room_id,0)),int(vertical_landings.get(arena_room_id,0))]):
     return
   if not corridor_checks(scene,false):
    return

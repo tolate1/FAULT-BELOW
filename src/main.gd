@@ -2351,6 +2351,8 @@ func build_first_arena(center: Vector3,obstacles: Array) -> void:
  var frame:=Color(0.16,0.25,0.29)
  var cabinet:=box_at(center+Vector3(-2.6,1.15,1.65),Vector3(1.25,2.3,1.55),frame)
  var cart:=box_at(center+Vector3(3.35,0.53,1.8),Vector3(1.6,1.06,1.2),Color(0.28,0.36,0.38))
+ cabinet.set_meta("module_structure",1)
+ cart.set_meta("module_structure",1)
  obstacles.append(Rect2(-3.225,0.875,1.25,1.55))
  obstacles.append(Rect2(2.55,1.2,1.6,1.2))
  for side in [-1,1]:
