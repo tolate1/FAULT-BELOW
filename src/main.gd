@@ -142,6 +142,9 @@ var can_save: bool = true
 const SETTINGS_PATH="user://controls.cfg"
 var settings_path: String=SETTINGS_PATH
 var first_launch_complete: bool=false
+var tutorial_complete: bool=false
+const MenuScreen=preload("res://scenes/menu/main_menu.tscn")
+const MenuBackground=preload("res://scenes/menu/airlock_background.tscn")
 const DEFAULT_KEYS={"left":KEY_A,"right":KEY_D,"forward":KEY_W,"back":KEY_S,"sprint":KEY_SHIFT,"jump":KEY_SPACE,"crouch":KEY_CTRL,"interact":KEY_E,"reload":KEY_R,"cycle":KEY_T,"ability":KEY_Q,"grenade":KEY_G,"grenade_cycle":KEY_H,"deploy":KEY_J,"map":KEY_M,"build":KEY_TAB,"flashlight":KEY_F,"fire":-MOUSE_BUTTON_LEFT,"aim":-MOUSE_BUTTON_RIGHT}
 const MOUSE_LABELS={-MOUSE_BUTTON_LEFT:"LMB",-MOUSE_BUTTON_RIGHT:"RMB",-MOUSE_BUTTON_MIDDLE:"MMB",-MOUSE_BUTTON_XBUTTON1:"Mouse 4",-MOUSE_BUTTON_XBUTTON2:"Mouse 5"}
 var control_keys: Dictionary=DEFAULT_KEYS.duplicate()
@@ -589,6 +592,8 @@ func load_controls() -> void:
  apply_language(ui_language)
  var first: Variant=cfg.get_value("onboarding","complete",true)
  if first is bool: first_launch_complete=first
+ var training: Variant=cfg.get_value("onboarding","tutorial_complete",false)
+ tutorial_complete=training is bool and training
  var fov: Variant=cfg.get_value("controls","fov",75.0)
  var sensitivity: Variant=cfg.get_value("controls","sensitivity",1.0)
  var invert: Variant=cfg.get_value("controls","invert_y",false)
@@ -651,6 +656,7 @@ func save_controls() -> bool:
  cfg.set_value("accessibility","reduced_flashes",reduced_flashes)
  cfg.set_value("display","ambient_brightness",graphics_brightness)
  cfg.set_value("onboarding","complete",first_launch_complete)
+ cfg.set_value("onboarding","tutorial_complete",tutorial_complete)
  cfg.set_value("interface","language",ui_language)
  var temp:=settings_path+".tmp"
  if cfg.save(temp)!=OK:
@@ -733,10 +739,7 @@ func _ready() -> void:
  apply_window_settings(display_fullscreen,display_window_size,display_window_size!=Vector2i.ZERO)
  install_bindings()
  get_viewport().size_changed.connect(apply_hud_layout)
- if first_launch_complete:
-  show_menu()
- else:
-  show_first_launch()
+ show_menu()
 func _exit_tree() -> void:
  if ui_translation!=null:
   TranslationServer.remove_translation(ui_translation)
@@ -1141,56 +1144,90 @@ func show_first_launch() -> void:
  button(panel,"Continue without saving",func():
   apply_language(ui_language)
   show_menu())
+func needs_first_expedition() -> bool:
+ return not tutorial_complete and profile.checkpoint.is_empty() and profile.history.is_empty() and profile.unlocked==["p9"] and profile.xp==0
+
 func show_menu(message: String="") -> void:
  clear_scene()
- in_run = false
- ended = false
- Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
- var panel := menu_scroll_panel()
- var title := Label.new()
- title.text = "FAULT BELOW"
- title.add_theme_font_size_override("font_size",40)
- panel.add_child(title)
- var version:=Label.new()
- version.text="0.5g / GRAYBOX"
- version.modulate=Color(0.62,0.72,0.73)
- panel.add_child(version)
- var info := Label.new()
- info.text = loc("XP: %d | Blueprints: %d") % [profile.xp,profile.unlocked.size()]
+ in_run=false
+ ended=false
+ Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+ var entrance:=MenuBackground.instantiate()
+ entrance.reduced_motion=reduced_motion
+ world=entrance
+ add_child(world)
+ ui=CanvasLayer.new()
+ add_child(ui)
+ var menu:=MenuScreen.instantiate()
+ ui.add_child(menu)
+ var resumable:=not profile.checkpoint.is_empty() and Checkpoint.valid(profile.checkpoint)
+ var first:=needs_first_expedition()
+ var caption:="New expedition"
+ var primary_action:=func(): show_briefing(false,not profile.checkpoint.is_empty())
+ var description:=""
+ if resumable:
+  caption="Continue"
+  primary_action=resume_checkpoint
+  description=loc("Sector %d of %d")%[profile.checkpoint.sector,SECTORS]
+ elif first:
+  caption="Start game"
+  primary_action=open_tutorial
+  description=loc("Training first, then your first expedition")
+ var nav: Array=[
+  ["MainGarage",loc("Garage"),func(): build_world(false)],
+  ["MainTraining",loc("Training"),show_training_menu],
+  ["MainSettings",loc("Settings"),show_controls],
+  ["MainMore",loc("More"),show_more_menu]
+ ]
+ var error:=loc(message)
  if not can_save:
-  info.text += "\n" + store.error
- panel.add_child(info)
- if not message.is_empty():
-  dossier_line(panel,message,16,Color(0.94,0.65,0.43))
- if not profile.checkpoint.is_empty():
-  var saved:=Label.new()
-  saved.text=loc("Checkpoint: sector %d / %d | Seed %d\n%s")%[profile.checkpoint.sector,SECTORS,profile.checkpoint.seed,loc("Safe-room snapshot; resumes saved room and transactions.") if profile.checkpoint.has("world") else loc("Resumes at sector entrance. Combat XP is retained.")] if Checkpoint.valid(profile.checkpoint) else loc("Checkpoint invalid — cannot resume.")
-  panel.add_child(saved)
-  if Checkpoint.valid(profile.checkpoint) and can_save:
-   button(panel,"Continue expedition",resume_checkpoint)
-  var replace_button:=button(panel,"New expedition...",func(): show_briefing(false,true))
-  replace_button.name="ReplaceExpedition"
-  replace_button.disabled=not can_save
-  var discard:=Button.new()
-  discard.text=loc("Discard checkpoint...")
-  panel.add_child(discard)
-  discard.pressed.connect(func():
-   discard.disabled=true
-   button(panel,"Confirm discard",func():
-    if discard_checkpoint():
-     show_menu.call_deferred()
-    else:
-     discard.text=loc("SAVE FAILED")))
- else:
-  button(panel,"Enter hub (%d XP to collect)"%profile.pending_xp if profile.pending_xp>0 else "Enter hub",func(): build_world(false))
-  button(panel,"New expedition",func(): show_briefing(false))
- button(panel,"Training range",open_practice)
+  error=loc(store.error) if message.is_empty() else error+"\n"+loc(store.error)
+ menu.setup(loc(caption),primary_action,description,nav,loc("Quit"),func(): get_tree().quit(),
+  loc("Skip training") if first else "",func(): show_briefing(false,false,true),error,can_save or first)
+
+func show_training_menu() -> void:
+ var panel:=records_panel("Training")
  button(panel,"Guided training",open_tutorial)
+ button(panel,"Training range",open_practice)
+ button(panel,"Back",show_menu)
+
+func show_more_menu() -> void:
+ var panel:=records_panel("More")
  button(panel,"Challenges",show_challenges)
  button(panel,"Expedition records",show_history)
  button(panel,"Field archive",open_menu_archive)
- button(panel,"Settings",show_controls)
- button(panel,"Quit",func(): get_tree().quit())
+ if not first_launch_complete:
+  button(panel,"First-run preferences",show_first_launch)
+ if not profile.checkpoint.is_empty():
+  var replace:=button(panel,"New expedition...",func(): show_briefing(false,true))
+  replace.name="ReplaceExpedition"
+  replace.disabled=not can_save
+  var discard:=button(panel,"Discard checkpoint...",func(): confirm_discard_checkpoint(panel))
+  discard.disabled=not can_save
+ button(panel,"Back",show_menu)
+
+func confirm_discard_checkpoint(panel: VBoxContainer) -> void:
+ if panel.has_node("ConfirmDiscard"):
+  return
+ var confirm:=button(panel,"Confirm discard",func():
+  if discard_checkpoint():
+   show_menu.call_deferred()
+  else:
+   show_menu.call_deferred("SAVE FAILED"))
+ confirm.name="ConfirmDiscard"
+ confirm.grab_focus()
+
+func finish_guided_training() -> void:
+ if not tutorial_complete and needs_first_expedition():
+  tutorial_complete=true
+  first_launch_complete=true
+  save_controls()
+  show_briefing(false,false,true)
+ elif not profile.checkpoint.is_empty():
+  show_menu()
+ else:
+  show_briefing()
+
 func show_controls() -> void:
  var panel:=settings_panel("CONTROLS")
  var fov_label:=Label.new()
@@ -1333,7 +1370,7 @@ func records_panel(title_text: String) -> VBoxContainer:
  panel.custom_minimum_size.x=width
  dossier_line(panel,title_text,28,Color(0.82,0.91,0.90))
  return panel
-func show_briefing(from_hub: bool=false,replace_existing: bool=false) -> void:
+func show_briefing(from_hub: bool=false,replace_existing: bool=false,first_expedition: bool=false) -> void:
  briefing_from_hub=from_hub
  var replacing:=replace_existing and not profile.checkpoint.is_empty()
  var panel:=records_panel("EXPEDITION BRIEFING")
@@ -1376,6 +1413,8 @@ func show_briefing(from_hub: bool=false,replace_existing: bool=false) -> void:
  var start:=Button.new()
  start.name="StartExpedition"
  start.text=loc("Replace checkpoint and begin") if replacing else loc("Begin descent")
+ if first_expedition:
+  start.text=loc("Start first expedition")
  start.custom_minimum_size.y=44
  start.disabled=not can_save or not profile.checkpoint.is_empty()
  panel.add_child(start)
@@ -2508,7 +2547,7 @@ func handle_tutorial_interaction() -> void:
      if pressed and tutorial_research():
       prompt.text=""
    109:
-    if pressed and tutorial_step==TUTORIAL_TOTAL: show_briefing.call_deferred()
+    if pressed and tutorial_step==TUTORIAL_TOTAL: finish_guided_training.call_deferred()
 
 func wall(center: Vector3,direction: Vector2i,opening: bool,half: Vector2,height: float,color: Color) -> void:
  var normal:=Vector3(direction.x,0,direction.y)

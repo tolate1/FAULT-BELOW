@@ -243,7 +243,8 @@ func display_settings_smoke(scene: Node) -> bool:
  print("Display settings: real resize, fullscreen, timeout, Escape, failed write rollback and disk roundtrip")
  return true
 func settings_smoke(scene: Node) -> bool:
- # Exercise the actual first-launch UI and settings file on an isolated path.
+ # Exercise first-run preferences, available from More, on an isolated path.
+ scene.show_first_launch()
  var volume: HSlider=scene.ui.find_child("FirstVolume",true,false)
  var brightness: HSlider=scene.ui.find_child("FirstBrightness",true,false)
  var skip: Button=scene.ui.find_child("FirstSkip",true,false)
@@ -690,7 +691,10 @@ func localization_navigation_smoke(scene: Node) -> bool:
   return false
  scene.show_menu()
  await process_frame
- if not check(tree_has_text(scene.ui,"Войти в хаб") and tree_has_text(scene.ui,"Новая экспедиция") and tree_has_text(scene.ui,"Полевой архив") and tree_has_text(scene.ui,"Выход"),"Main menu navigation translated"):
+ if not check(tree_has_text(scene.ui,"Гараж") and tree_has_text(scene.ui,"Тренировка") and tree_has_text(scene.ui,"Дополнительно") and tree_has_text(scene.ui,"Выход"),"Main menu navigation translated"):
+  return false
+ scene.show_more_menu()
+ if not check(tree_has_text(scene.ui,"Полевой архив"),"More contains the localized field archive"):
   return false
  scene.show_briefing(false)
  await process_frame

@@ -171,27 +171,25 @@ func route() -> bool:
  if not check(scene.profile.xp==0 and scene.profile.unlocked==["p9"],"Fresh gameplay profile"):
   return false
  if language=="ru":
+  if not await button("MainMore") or not await button("First-run preferences"):
+   return false
   var language_choice:=scene.ui.find_child("LanguageChoice",true,false) as OptionButton
   language_choice.grab_focus()
   await key(KEY_ENTER)
   await key(KEY_DOWN)
   await key(KEY_ENTER)
-  if not await button("FirstSkip") or not await button("Guided training"):
+  if not await button("FirstSkip"):
    return false
- elif not await button("FirstTraining"):
+ var primary:=scene.ui.find_child("MainPrimary",true,false) as Button
+ if not check(primary.text==scene.loc("Start game").to_upper() and scene.ui.find_child("SkipTraining",true,false)!=null,"Clean main menu offers training and a secondary skip"):
+  return false
+ await capture(language+"-main-menu")
+ if not await button("MainPrimary"):
   return false
  await frames()
- if not check(scene.tutorial_step==0 and scene.practice_targets.size()==1 and readable(),"Guided training starts at the lane"):
+ if not check(scene.tutorial_step==0 and scene.practice_targets.size()==1 and readable(),"Main action starts guided training at the lane"):
   return false
  await capture(language+"-start")
- if not await move_to(2.8):
-  return false
- await key(KEY_ESCAPE)
- if not await button("Main menu") or not await button("Guided training"):
-  return false
- await frames()
- if not check(scene.tutorial_step==0 and scene.tutorial_run.credits==150,"Exit and repeat reset tutorial"):
-  return false
  if not await course() or not await shooting():
   return false
  if not await supply():
@@ -287,6 +285,9 @@ func verify_expedition() -> bool:
  if not check(scene.ui.find_child("StartExpedition",true,false)!=null and scene.profile.xp==0 and scene.profile.unlocked==["p9"] and scene.profile.checkpoint.is_empty() and scene.profile.history.is_empty(),"Exit leads to normal briefing with unchanged profile"):
   return false
  var start: Button=scene.ui.find_child("StartExpedition",true,false)
+ var settings:=ConfigFile.new()
+ if not check(start.text==scene.loc("Start first expedition") and settings.load(scene.settings_path)==OK and settings.get_value("onboarding","tutorial_complete",false),"Training goes directly to the first expedition briefing and records completion"):
+  return false
  start.grab_focus()
  await key(KEY_ENTER)
  if not check(scene.in_run and scene.sector==1 and scene.run_state.weapon=="p9" and scene.run_state.cards.is_empty() and scene.run_state.credits==100,"First expedition starts with original profile equipment and resources"):
@@ -296,7 +297,7 @@ func verify_expedition() -> bool:
  if not check(not checkpoint.is_empty() and not saved_profile.is_empty(),"The expedition has a checkpoint on disk before replay"):
   return false
  await key(KEY_ESCAPE)
- if not await button("Exit to previous checkpoint...") or not await button("Confirm exit to menu") or not await button("Guided training"):
+ if not await button("Exit to previous checkpoint...") or not await button("Confirm exit to menu") or not await button("MainTraining") or not await button("Guided training"):
   return false
  if not await course() or not await shooting(false) or not await supply():
   return false
@@ -305,7 +306,17 @@ func verify_expedition() -> bool:
   return false
  if not check(scene.profile.checkpoint==checkpoint and FileAccess.get_sha256(scene.store.path)==saved_profile,"Replaying through A-04 preserves the expedition profile on disk"):
   return false
- if not await button("Continue expedition"):
+ var profile_path: String=scene.store.path
+ var preferences: String=scene.settings_path
+ scene.queue_free()
+ await frames()
+ scene=load("res://main.tscn").instantiate()
+ scene.store.path=profile_path
+ scene.settings_path=preferences
+ root.add_child(scene)
+ await frames()
+ var resume:=scene.ui.find_child("MainPrimary",true,false) as Button
+ if not check(resume.text==scene.loc("Continue").to_upper(),"Saved expedition takes priority as the main action") or not await button("MainPrimary"):
   return false
  return check(scene.in_run and scene.sector==1 and scene.run_state.weapon=="p9" and scene.run_state.cards.is_empty() and scene.run_state.credits==100,"Continue restores the expedition after the A-04 replay")
 

@@ -135,7 +135,9 @@ func station(stage: int) -> Node3D:
 
 func menu(text: String) -> bool:
  for button: Button in scene.ui.find_children("*","Button",true,false):
-  if button.text==text and not button.disabled:
+  var main_garage:=text.begins_with("Enter hub") and button.name=="MainGarage"
+  var main_resume:=text=="Continue expedition" and button.name=="MainPrimary" and button.text=="CONTINUE"
+  if (button.text==text or main_garage or main_resume) and not button.disabled:
    button.pressed.emit()
    return true
  return false

@@ -4,6 +4,16 @@ extends RefCounted
 const IDS=["en","ru"]
 const NAMES=["English","Русский"]
 const RU={
+ "Start game": "Начать игру",
+ "Continue": "Продолжить",
+ "Garage": "Гараж",
+ "Training": "Тренировка",
+ "More": "Дополнительно",
+ "Skip training": "Пропустить обучение",
+ "First-run preferences": "Настройки первого запуска",
+ "Training first, then your first expedition": "Сначала обучение, затем первая экспедиция",
+ "Start first expedition": "Начать первую экспедицию",
+ "Sector %d of %d": "Сектор %d из %d",
  "Language": "Язык",
  "LANGUAGE": "ЯЗЫК",
  "WELCOME TO FAULT BELOW": "ДОБРО ПОЖАЛОВАТЬ В FAULT BELOW",
