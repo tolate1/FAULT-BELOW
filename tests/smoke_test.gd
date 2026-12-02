@@ -845,8 +845,13 @@ func run_test() -> void:
  if not check(not scene.request_exit(),"Premature exit blocked"):
   return
  for floor_index in range(1,4):
+  var sector_opening_credits: int=scene.run_state.credits
   if not await kill_rooms(scene):
    return
+  var sector_closing_credits: int=scene.run_state.credits
+  if not check(sector_closing_credits>sector_opening_credits and sector_closing_credits>=0,"Live scene sector CR is positive and nonnegative"):
+   return
+  print("Live scene cashflow: sector=",scene.sector," opening=",sector_opening_credits," income=",sector_closing_credits-sector_opening_credits," closing=",sector_closing_credits)
   var cards: Dictionary=scene.run_state.cards.duplicate()
   var curses: Dictionary=scene.run_state.curses.duplicate()
   var balance: int=scene.run_state.credits
