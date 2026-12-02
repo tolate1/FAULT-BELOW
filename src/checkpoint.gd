@@ -1,4 +1,5 @@
 extends RefCounted
+const RewardPickup=preload("res://src/reward_pickup.gd")
 const Run=preload("res://src/run_state.gd")
 const Catalog=preload("res://src/card_catalog.gd")
 const Effects=preload("res://src/effects.gd")
@@ -117,12 +118,14 @@ static func valid(d: Variant) -> bool:
  var capacity:=maxi(1,roundi(float(Weapon.DATA[d.weapon][3])*float(stats.magazine)))
  if not (integer(d,"hp",1,int(stats.max_hp)) and integer(d,"armor",0,int(stats.max_armor)) and integer(d,"magazine",0,capacity) and integer(d,"grenades",0,2+Catalog.count(r.cards,"reserve"))):
   return false
+ if not RewardPickup.valid_run_rewards(d.get("pickups",[])):
+  return false
  return Sector.valid(d.get("world"),d,r) if d.version==SAFE_VERSION else not d.has("world")
 static func capture(scene: Node) -> Dictionary:
  var r: Run=scene.run_state
  var w: Weapon=scene.weapon
  return {"version":VERSION,"seed":scene.run_seed,"sector":scene.sector,"completed":scene.completed_sectors,"event_count":scene.layout.event_count,"event_catalog":scene.event_catalog,"boss_version":scene.boss_version,"geometry_version":scene.geometry_version,"difficulty":scene.difficulty,"rule_cache_enabled":scene.rule_cache_enabled,
- "credits":r.credits,"weapon":r.weapon,"allowed":r.allowed.duplicate(),"allowed_cards":r.allowed_cards.duplicate(),
+ "pickups":scene.reward_snapshot(),"credits":r.credits,"weapon":r.weapon,"allowed":r.allowed.duplicate(),"allowed_cards":r.allowed_cards.duplicate(),
  "sold":r.sold.duplicate(true),"cards":r.cards.duplicate(true),"curses":r.curses.duplicate(true),
  "second_wind_used":r.second_wind_used,"location_level":r.location_level,"starter_claimed":r.starter_claimed,
  "portable_unlocked":r.portable_unlocked,"portable_charges":r.portable_charges,"portable_tier":r.portable_tier,"portable_id":r.portable_id,"challenges":r.challenges.progress.duplicate(true),"event_serial":r.events.serial,"metrics":r.metrics.snapshot(),"discoveries":r.discoveries.seen.duplicate(true),

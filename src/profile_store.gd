@@ -79,6 +79,9 @@ func decode(file: String, profile: Progression) -> bool:
   for id in checkpoint.grenade_options:
    if Checkpoint.Grenades.IDS.find(id)>=grenade_level:
     return false
+ var pending_xp: Variant=cfg.get_value("profile","pending_xp",0)
+ if not pending_xp is int or pending_xp<0:
+  return false
  var history: Variant=cfg.get_value("profile","history",[])
  if not History.valid(history):
   return false
@@ -94,6 +97,7 @@ func decode(file: String, profile: Progression) -> bool:
  profile.class_unlocks.assign(checked_classes)
  profile.selected_class=chosen
  profile.xp = points
+ profile.pending_xp=pending_xp
  profile.unlocked.assign(ids)
  return true
 func load_profile(profile: Progression) -> bool:
@@ -111,6 +115,7 @@ func save_profile(profile: Progression) -> bool:
  var cfg := ConfigFile.new()
  cfg.set_value("profile","version",1)
  cfg.set_value("profile","xp",profile.xp)
+ cfg.set_value("profile","pending_xp",profile.pending_xp)
  cfg.set_value("profile","selected_class",profile.selected_class)
  cfg.set_value("profile","class_unlocks",profile.class_unlocks)
  cfg.set_value("profile","grenade_level",profile.grenade_level)

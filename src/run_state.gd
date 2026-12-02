@@ -13,6 +13,31 @@ func _init() -> void:
  events.delivered.connect(metrics.observe)
  events.delivered.connect(discoveries.observe)
 var credits: int = 0
+var reward_sink: Callable
+var loot_sink: Callable
+var reward_origin:=Vector3.INF
+func grant_credits(amount: int,origin: Vector3=Vector3.INF) -> void:
+ if amount<=0:
+  return
+ if reward_sink.is_valid():
+  reward_sink.call(amount,origin if origin.is_finite() else reward_origin)
+ else:
+  credits+=amount
+func grant_loot_card(id: String, fallback: int) -> bool:
+ if not id in allowed_cards or not Catalog.can_add(cards,id):
+  return false
+ if loot_sink.is_valid():
+  loot_sink.call("card",fallback,id,"",reward_origin)
+  return true
+ return grant_card(id)
+
+func grant_loot_blueprint(token: String,id: String,fallback: int) -> bool:
+ if id==weapon or not id in allowed or sold.has(token):
+  return false
+ if loot_sink.is_valid():
+  loot_sink.call("blueprint",fallback,id,token,reward_origin)
+  return true
+ return buy_blueprint(token,id,0)
 var weapon: String = "p9"
 var allowed: Array[String] = ["p9"]
 var sold: Dictionary = {}

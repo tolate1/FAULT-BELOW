@@ -79,22 +79,22 @@ func tick(delta: float) -> Dictionary:
  last=NAMES[result]
  match result:
   0,7:
-   if state.grant_card(id):
+   if state.grant_loot_card(id,Economy.CARD_VOUCHER_CREDITS):
     last="Card: "+str(Catalog.DATA[id][0])
    else:
-    state.credits+=Economy.CARD_VOUCHER_CREDITS
+    state.grant_credits(Economy.CARD_VOUCHER_CREDITS)
     last="Card unavailable: +25 CR"
   1:
    if Effects.add_curse(state,id):
     last="Curse: "+str(Effects.CURSES[id][0])
    else:
     last="Curse at limit"
-  2: state.credits+=Economy.FORTUNE_SMALL_CREDITS
+  2: state.grant_credits(Economy.FORTUNE_SMALL_CREDITS)
   3: heal=Economy.FORTUNE_HEAL_AMOUNT
-  5: state.credits+=Economy.FORTUNE_JACKPOT_CREDITS
+  5: state.grant_credits(Economy.FORTUNE_JACKPOT_CREDITS)
   6:
    if id.is_empty() or not Effects.cleanse(state,id,true):
-    state.credits+=Economy.FORTUNE_CLEANSE_FALLBACK_CREDITS
+    state.grant_credits(Economy.FORTUNE_CLEANSE_FALLBACK_CREDITS)
     last="No eligible curse: +25 CR"
    else:
     last="Cleansed "+str(Effects.CURSES[id][0])

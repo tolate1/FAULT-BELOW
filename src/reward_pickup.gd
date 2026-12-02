@@ -1,0 +1,90 @@
+extends Node3D
+const Catalog=preload("res://src/card_catalog.gd")
+const Weapon=preload("res://src/weapon.gd")
+## A pending world reward. Save its resting point, so a half-finished flight
+## can restart safely after Continue without settling the reward twice.
+const RADIUS:=2.5
+const REACH:=0.30
+const SPEED:=6.0
+var kind: String
+var amount: int
+var heal: int
+var item: String
+var token: String
+var home: Vector3
+var retry_left:=0.0
+
+func _init(reward: Dictionary) -> void:
+ kind=reward.kind
+ amount=reward.amount
+ heal=reward.get("heal",0)
+ item=reward.get("item","")
+ token=reward.get("token","")
+ home=reward.position
+ position=home
+
+func _ready() -> void:
+ var visual:=MeshInstance3D.new()
+ var material:=StandardMaterial3D.new()
+ var color:=Color(0.33,0.87,0.46) if kind=="cr" else (Color(0.55,0.75,1.0) if kind=="xp" else Color(0.98,0.63,0.30))
+ material.albedo_color=color
+ material.emission_enabled=true
+ material.emission=color*0.42
+ visual.material_override=material
+ if kind=="xp":
+  var orb:=SphereMesh.new()
+  orb.radius=0.14
+  orb.height=0.28
+  visual.mesh=orb
+ else:
+  var pack:=BoxMesh.new()
+  pack.size=Vector3(0.32,0.14,0.21)
+  visual.mesh=pack
+  visual.rotation.y=0.35
+ add_child(visual)
+ var sign:=Label3D.new()
+ sign.text="+%d %s"%[amount,kind.to_upper()] if kind!="supplies" else "+%d ammo / +%d HP"%[amount,heal]
+ if kind=="card": sign.text=str(Catalog.DATA[item][0])
+ if kind=="blueprint": sign.text=str(Weapon.DATA[item][0])
+ sign.modulate=color
+ sign.position.y=0.26
+ sign.pixel_size=0.0025
+ sign.font_size=32
+ sign.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+ add_child(sign)
+
+func snapshot() -> Dictionary:
+ return {"kind":kind,"amount":amount,"heal":heal,"position":home,"item":item,"token":token}
+
+func approaches(target: CharacterBody3D,delta: float) -> bool:
+ retry_left=maxf(0.0,retry_left-delta)
+ var destination:=target.global_position+Vector3.UP*0.6
+ if retry_left>0 or global_position.distance_to(destination)>RADIUS:
+  return false
+ var query:=PhysicsRayQueryParameters3D.create(global_position,destination)
+ query.exclude=[target.get_rid()]
+ if not get_world_3d().direct_space_state.intersect_ray(query).is_empty():
+  return false
+ global_position=global_position.move_toward(destination,SPEED*delta)
+ return global_position.distance_to(destination)<=REACH
+
+static func valid_run_rewards(value: Variant) -> bool:
+ if not value is Array or value.size()>2048:
+  return false
+ for reward in value:
+  if not reward is Dictionary or not reward.get("kind") in ["cr","supplies","card","blueprint"]:
+   return false
+  var pos: Variant=reward.get("position")
+  var units: Variant=reward.get("amount")
+  var healing: Variant=reward.get("heal",0)
+  if not pos is Vector3 or not pos.is_finite() or absf(pos.x)>300 or absf(pos.z)>300 or absf(pos.y)>10:
+   return false
+  if not units is int or units<0 or units>100000000 or not healing is int or healing<0 or healing>1000000:
+   return false
+  if reward.kind=="card" and not Catalog.DATA.has(reward.get("item","")):
+   return false
+  if reward.kind=="blueprint" and (not Weapon.DATA.has(reward.get("item","")) or not reward.get("token") is String or not reward.token.begins_with("cache:")):
+   return false
+  if (reward.kind=="cr" and (units==0 or healing!=0)) or (reward.kind=="supplies" and units==0 and healing==0):
+   return false
+ return true
