@@ -218,19 +218,94 @@ func settings_smoke(scene: Node) -> bool:
  # Exercise the actual first-launch UI and settings file on an isolated path.
  var volume: HSlider=scene.ui.find_child("FirstVolume",true,false)
  var brightness: HSlider=scene.ui.find_child("FirstBrightness",true,false)
+ var language: OptionButton=scene.ui.find_child("FirstLanguage",true,false)
  var skip: Button=scene.ui.find_child("FirstSkip",true,false)
- if not check(not scene.first_launch_complete and is_instance_valid(volume) and is_instance_valid(brightness) and is_instance_valid(skip),"Clean first launch opens setup"):
+ if not check(not scene.first_launch_complete and is_instance_valid(volume) and is_instance_valid(brightness) and is_instance_valid(language) and is_instance_valid(skip),"Clean first launch opens setup"):
   return false
  volume.value=72
  brightness.value=115
+ language.select(1)
+ language.item_selected.emit(1)
+ if not check(skip.text=="Сохранить и пропустить обучение" and scene.ui_language=="en" and volume.value==72 and brightness.value==115,"Language preview preserves edits and does not commit"):
+  return false
+ var setup_path: String=scene.settings_path
+ scene.settings_path="user://missing-onboarding-smoke/controls.cfg"
+ skip.pressed.emit()
+ if not check(not scene.first_launch_complete and scene.ui_language=="en" and is_equal_approx(scene.master_volume,1.0) and is_equal_approx(scene.graphics_brightness,1.0),"Failed onboarding write rolls back all settings"):
+  return false
+ scene.settings_path=setup_path
  skip.pressed.emit()
  await process_frame
  if not check(scene.first_launch_complete and FileAccess.file_exists(scene.settings_path) and is_equal_approx(scene.master_volume,0.72) and is_equal_approx(scene.graphics_brightness,1.15),"First launch preferences saved"):
   return false
+ var training_button: Button=scene.ui.find_child("GuidedTraining",true,false)
+ if not check(is_instance_valid(training_button) and training_button.text=="Обучение" and not scene.practice_mode,"Skip opens the localized main menu"):
+  return false
+ scene.first_launch_complete=false
+ scene.ui_language="en"
+ scene.load_controls()
+ if not check(scene.first_launch_complete and scene.ui_language=="ru","First launch completion and language persist"):
+  return false
+ var config:=ConfigFile.new()
+ if not check(config.load(setup_path)==OK,"Language config readable"):
+  return false
+ config.set_value("accessibility","language",42)
+ var invalid_path: String=setup_path+".invalid_locale"
+ if not check(config.save(invalid_path)==OK,"Invalid locale fixture"):
+  return false
+ scene.settings_path=invalid_path
+ scene.load_controls()
+ if not check(scene.ui_language=="en" and scene.first_launch_complete,"Invalid locale falls back without reopening setup"):
+  return false
+ DirAccess.remove_absolute(ProjectSettings.globalize_path(invalid_path))
+ scene.settings_path=setup_path
+ scene.load_controls()
+ var settings: Button=scene.ui.find_child("MainSettings",true,false)
+ settings.pressed.emit()
+ var open_language: Button=scene.ui.find_child("OpenLanguage",true,false)
+ open_language.pressed.emit()
+ var picker: OptionButton=scene.ui.find_child("SettingsLanguage",true,false)
+ var apply_language: Button=scene.ui.find_child("ApplyLanguage",true,false)
+ if not check(picker.selected==1,"Language settings show the saved language"):
+  return false
+ picker.select(0)
+ scene.settings_path="user://missing-onboarding-smoke/controls.cfg"
+ apply_language.pressed.emit()
+ if not check(scene.ui_language=="ru","Failed language change retains the current language"):
+  return false
+ scene.settings_path=setup_path
+ apply_language.pressed.emit()
+ scene.ui_language="ru"
+ scene.load_controls()
+ if not check(scene.ui_language=="en" and scene.first_launch_complete and is_equal_approx(scene.master_volume,0.72),"Changing language preserves other saved preferences"):
+  return false
+ config.erase_section_key("accessibility","language")
+ config.erase_section_key("onboarding","complete")
+ if not check(config.save(invalid_path)==OK,"Legacy onboarding config fixture"):
+  return false
+ scene.settings_path=invalid_path
  scene.first_launch_complete=false
  scene.load_controls()
- if not check(scene.first_launch_complete,"First launch completion persists"):
+ if not check(scene.ui_language=="en" and scene.first_launch_complete,"Legacy settings keep the menu launch path"):
   return false
+ DirAccess.remove_absolute(ProjectSettings.globalize_path(invalid_path))
+ scene.first_launch_complete=false
+ scene.show_first_launch()
+ var train: Button=scene.ui.find_child("FirstTraining",true,false)
+ var fresh_language: OptionButton=scene.ui.find_child("FirstLanguage",true,false)
+ fresh_language.select(1)
+ fresh_language.item_selected.emit(1)
+ await capture("56-first-launch-russian")
+ train.pressed.emit()
+ await physics_frame
+ await physics_frame
+ if not check(scene.first_launch_complete and scene.ui_language=="ru" and scene.tutorial_active and scene.tutorial_step==0,"Save and start enters localized tutorial on first launch"):
+  return false
+ DirAccess.remove_absolute(ProjectSettings.globalize_path(invalid_path))
+ scene.settings_path=setup_path
+ scene.load_controls()
+ scene.show_menu()
+ print("Localization: live onboarding, failed writes, language settings and config fallback")
  if not await display_settings_smoke(scene):
   return false
  scene.show_controls()
@@ -2742,11 +2817,15 @@ func run_test() -> void:
  var practice_cp: Dictionary=scene.profile.checkpoint.duplicate(true)
  var practice_history: Array=scene.profile.history.duplicate(true)
  var practice_challenges: Dictionary=scene.profile.challenge_progress.duplicate(true)
+ scene.ui_language="ru"
  scene.show_menu()
- scene.open_tutorial()
+ var guided: Button=scene.ui.find_child("GuidedTraining",true,false)
+ guided.pressed.emit()
  await physics_frame
  await physics_frame
  if not check(scene.practice_mode and not scene.in_run and scene.run_state==null and scene.practice_targets.size()==3 and scene.tutorial_active and scene.tutorial_step==0,"Isolated training scene"):
+  return
+ if not check(scene.heading.text.contains("ОБУЧЕНИЕ 0/10") and scene.tutorial_hint().contains("пройдите два метра"),"Russian training HUD and first lesson render"):
   return
  if not check(not scene.tutorial_purchase(0) and not scene.tutorial_purchase(1) and not scene.tutorial_research() and not scene.open_tutorial_airlock(),"Tutorial prevents skipping lessons"):
   return
@@ -2878,8 +2957,18 @@ func run_test() -> void:
  await training_interact(scene,scene.tutorial_pedestals[0],0.8)
  if not check(scene.tutorial_step==7 and scene.tutorial_run.credits==105 and scene.tutorial_run.cards.get("damage",0)==1 and not scene.tutorial_purchase(0),"Tutorial real card transaction and duplicate rejection"):
   return
+ var garage_gate: StaticBody3D=scene.tutorial_garage_gate
+ var blueprint: Node3D=scene.tutorial_pedestals[1]
+ scene.player.position=Vector3(blueprint.position.x,0.10,blueprint.position.z+1.8)
+ scene.player.velocity=Vector3.ZERO
+ scene.player.rotation.y=0.0
+ scene.player.pitch=0.0
+ scene.player.camera.rotation.x=0.0
+ for frame in range(12): await physics_frame
+ if not check(scene.ray(2.5).get("collider")==garage_gate and not scene.tutorial_purchase(1),"Closed garage physically occludes the blueprint"):
+  return
  await training_interact(scene,research_station,0.8)
- if not check(scene.tutorial_step==8 and scene.tutorial_research_done and not scene.tutorial_research(),"Tutorial research through E"):
+ if not check(scene.tutorial_step==8 and scene.tutorial_research_done and garage_gate.position.y>4.0 and not scene.tutorial_research(),"Tutorial research lifts the garage gate through E"):
   return
  await training_interact(scene,scene.tutorial_pedestals[1],0.8)
  if not check(scene.tutorial_step==9 and scene.weapon.id=="compact_smg" and scene.tutorial_run.credits==25 and not scene.tutorial_purchase(1),"Tutorial blueprint replaces active weapon and exposes the airlock lesson"):
@@ -2914,7 +3003,9 @@ func run_test() -> void:
  if not check(scene.tutorial_step==scene.TUTORIAL_TOTAL and scene.player.position.z>doorway.z+1.0,"Walking through the airlock completes guided training"):
   return
  await capture("55-training-airlock")
- print("Guided tutorial: 10 lessons, input interaction, physical airlock and isolated economy")
+ if not check(scene.tutorial_hint().contains("Обучение завершено"),"Russian training completion"):
+  return
+ print("Guided tutorial: 10 lessons, localized HUD, physical garage and airlock, isolated economy")
  # A new attempt that leaves the lane is abandoned; it cannot overwrite best time.
  var best_time: float=scene.course_best
  scene.player.position=Vector3(scene.COURSE_X,0.1,3)

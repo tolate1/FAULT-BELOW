@@ -136,6 +136,18 @@ var can_save: bool = true
 const SETTINGS_PATH="user://controls.cfg"
 var settings_path: String=SETTINGS_PATH
 var first_launch_complete: bool=false
+const OnboardingText=preload("res://src/onboarding_text.gd")
+var ui_language: String="en"
+func local_text(english: String) -> String:
+ return OnboardingText.message(ui_language,english)
+func language_picker(panel: Control, name_value: String) -> OptionButton:
+ var picker:=OptionButton.new()
+ picker.name=name_value
+ picker.add_item("English")
+ picker.add_item("Русский")
+ picker.select(OnboardingText.LANGUAGES.find(ui_language))
+ panel.add_child(picker)
+ return picker
 const DEFAULT_KEYS={"left":KEY_A,"right":KEY_D,"forward":KEY_W,"back":KEY_S,"sprint":KEY_SHIFT,"jump":KEY_SPACE,"crouch":KEY_CTRL,"interact":KEY_E,"reload":KEY_R,"cycle":KEY_T,"ability":KEY_Q,"grenade":KEY_G,"grenade_cycle":KEY_H,"deploy":KEY_J,"map":KEY_M,"build":KEY_TAB,"flashlight":KEY_F,"fire":-MOUSE_BUTTON_LEFT,"aim":-MOUSE_BUTTON_RIGHT}
 const MOUSE_LABELS={-MOUSE_BUTTON_LEFT:"LMB",-MOUSE_BUTTON_RIGHT:"RMB",-MOUSE_BUTTON_MIDDLE:"MMB",-MOUSE_BUTTON_XBUTTON1:"Mouse 4",-MOUSE_BUTTON_XBUTTON2:"Mouse 5"}
 var control_keys: Dictionary=DEFAULT_KEYS.duplicate()
@@ -496,6 +508,7 @@ func load_controls() -> void:
   return
  var first: Variant=cfg.get_value("onboarding","complete",true)
  if first is bool: first_launch_complete=first
+ ui_language=OnboardingText.normalize(cfg.get_value("accessibility","language","en"))
  var fov: Variant=cfg.get_value("controls","fov",75.0)
  var sensitivity: Variant=cfg.get_value("controls","sensitivity",1.0)
  var invert: Variant=cfg.get_value("controls","invert_y",false)
@@ -552,6 +565,7 @@ func save_controls() -> bool:
  cfg.set_value("accessibility","reduced_motion",reduced_motion)
  cfg.set_value("display","ambient_brightness",graphics_brightness)
  cfg.set_value("onboarding","complete",first_launch_complete)
+ cfg.set_value("accessibility","language",ui_language)
  var temp:=settings_path+".tmp"
  if cfg.save(temp)!=OK:
   return false
@@ -585,6 +599,7 @@ var tutorial_run: Run
 var tutorial_shop: Shop
 var tutorial_pedestals: Array[Pedestal]=[]
 var tutorial_research_done: bool=false
+var tutorial_garage_gate: StaticBody3D
 var tutorial_airlock: StaticBody3D
 var tutorial_airlock_open: bool=false
 const TUTORIAL_AIRLOCK:=Vector3(6.9,1.3,8.4)
@@ -640,6 +655,7 @@ func clear_scene() -> void:
  tutorial_shop=null
  tutorial_pedestals.clear()
  tutorial_research_done=false
+ tutorial_garage_gate=null
  tutorial_airlock=null
  tutorial_airlock_open=false
  practice_ids.clear()
@@ -781,9 +797,11 @@ func show_first_launch() -> void:
  ended=false
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
  var panel:=menu_scroll_panel()
- dossier_line(panel,"WELCOME TO FAULT BELOW",28)
- dossier_line(panel,"Solo is offline. Use the guided range to learn the controls without spending resources or changing your expedition.",16)
- var volume_label:=dossier_line(panel,"Master volume: %d%%"%int(master_volume*100),16)
+ var title:=dossier_line(panel,"",28)
+ var introduction:=dossier_line(panel,"",16)
+ var language_label:=dossier_line(panel,"",16)
+ var language:=language_picker(panel,"FirstLanguage")
+ var volume_label:=dossier_line(panel,"",16)
  var volume:=HSlider.new()
  volume.name="FirstVolume"
  volume.min_value=0
@@ -791,8 +809,7 @@ func show_first_launch() -> void:
  volume.step=1
  volume.value=master_volume*100
  panel.add_child(volume)
- volume.value_changed.connect(func(value: float): volume_label.text="Master volume: %d%%"%int(value))
- var bright_label:=dossier_line(panel,"Ambient brightness: %d%%"%int(graphics_brightness*100),16)
+ var bright_label:=dossier_line(panel,"",16)
  var brightness:=HSlider.new()
  brightness.name="FirstBrightness"
  brightness.min_value=65
@@ -800,25 +817,61 @@ func show_first_launch() -> void:
  brightness.step=5
  brightness.value=graphics_brightness*100
  panel.add_child(brightness)
- brightness.value_changed.connect(func(value: float): bright_label.text="Ambient brightness: %d%%"%int(value))
- var notice:=dossier_line(panel,"Safe defaults: windowed, VSync on, FOV 75°. More settings are available in the main menu.",15)
+ var notice:=dossier_line(panel,"",15)
  var finish:=func(training: bool):
-  var old: Array=[master_volume,graphics_brightness,first_launch_complete]
+  var old: Array=[master_volume,graphics_brightness,first_launch_complete,ui_language]
   master_volume=volume.value/100.0
   graphics_brightness=brightness.value/100.0
+  ui_language=OnboardingText.LANGUAGES[language.selected]
   first_launch_complete=true
   if not save_controls():
+   notice.text=local_text("Could not save preferences. Retry, or continue without saving.")
    master_volume=old[0]
    graphics_brightness=old[1]
    first_launch_complete=old[2]
-   notice.text="Could not save preferences. Retry, or continue without saving."
+   ui_language=old[3]
    return
   apply_av_settings()
   if training: open_tutorial()
   else: show_menu()
- button(panel,"Save and start guided training",func(): finish.call(true)).name="FirstTraining"
- button(panel,"Save and skip training",func(): finish.call(false)).name="FirstSkip"
- button(panel,"Continue without saving",show_menu)
+ var train:=button(panel,"",func(): finish.call(true))
+ train.name="FirstTraining"
+ var skip:=button(panel,"",func(): finish.call(false))
+ skip.name="FirstSkip"
+ var unsaved:=button(panel,"",show_menu)
+ unsaved.name="FirstContinue"
+ var refresh:=func():
+  var selected: String=OnboardingText.LANGUAGES[language.selected]
+  title.text=OnboardingText.message(selected,"WELCOME TO FAULT BELOW")
+  introduction.text=OnboardingText.message(selected,"Solo is offline. Use the guided range to learn the controls without spending resources or changing your expedition.")
+  language_label.text=OnboardingText.message(selected,"Language / Язык")
+  volume_label.text=OnboardingText.message(selected,"Master volume: %d%%")%int(volume.value)
+  bright_label.text=OnboardingText.message(selected,"Ambient brightness: %d%%")%int(brightness.value)
+  notice.text=OnboardingText.message(selected,"Safe defaults: windowed, VSync on, FOV 75°. More settings are available in the main menu.")
+  train.text=OnboardingText.message(selected,"Save and start guided training")
+  skip.text=OnboardingText.message(selected,"Save and skip training")
+  unsaved.text=OnboardingText.message(selected,"Continue without saving")
+ language.item_selected.connect(func(_index: int): refresh.call())
+ volume.value_changed.connect(func(value: float):
+  volume_label.text=OnboardingText.message(OnboardingText.LANGUAGES[language.selected],"Master volume: %d%%")%int(value))
+ brightness.value_changed.connect(func(value: float):
+  bright_label.text=OnboardingText.message(OnboardingText.LANGUAGES[language.selected],"Ambient brightness: %d%%")%int(value))
+ refresh.call()
+func show_language_settings(saved: bool=false) -> void:
+ var panel:=settings_panel(local_text("Language"))
+ dossier_line(panel,local_text("Language applies to the main menu, first launch and training. Expedition screens and other settings are in English."),16)
+ var picker:=language_picker(panel,"SettingsLanguage")
+ var feedback:=dossier_line(panel,local_text("Settings saved.") if saved else "",16)
+ var apply:=button(panel,local_text("Apply and save"),func():
+  var previous:=ui_language
+  ui_language=OnboardingText.LANGUAGES[picker.selected]
+  if save_controls():
+   show_language_settings(true)
+  else:
+   ui_language=previous
+   feedback.text=local_text("Save failed; previous settings retained."))
+ apply.name="ApplyLanguage"
+ button(panel,local_text("Back"),show_controls)
 func show_menu(message: String="") -> void:
  clear_scene()
  in_run = false
@@ -830,11 +883,11 @@ func show_menu(message: String="") -> void:
  title.add_theme_font_size_override("font_size",40)
  panel.add_child(title)
  var version:=Label.new()
- version.text="0.5d / GRAYBOX"
+ version.text="0.5e / GRAYBOX"
  version.modulate=Color(0.62,0.72,0.73)
  panel.add_child(version)
  var info := Label.new()
- info.text = "XP: %d | Blueprints: %d" % [profile.xp,profile.unlocked.size()]
+ info.text = local_text("XP: %d | Blueprints: %d") % [profile.xp,profile.unlocked.size()]
  if not can_save:
   info.text += "\n" + store.error
  panel.add_child(info)
@@ -842,33 +895,34 @@ func show_menu(message: String="") -> void:
   dossier_line(panel,message,16,Color(0.94,0.65,0.43))
  if not profile.checkpoint.is_empty():
   var saved:=Label.new()
-  saved.text="Checkpoint: sector %d / %d | Seed %d\n%s"%[profile.checkpoint.sector,SECTORS,profile.checkpoint.seed,"Safe-room snapshot; resumes saved room and transactions." if profile.checkpoint.has("world") else "Resumes at sector entrance; later actions are lost."] if Checkpoint.valid(profile.checkpoint) else "Checkpoint invalid — cannot resume."
+  saved.text=local_text("Checkpoint: sector %d / %d | Seed %d\n%s")%[profile.checkpoint.sector,SECTORS,profile.checkpoint.seed,local_text("Safe-room snapshot; resumes saved room and transactions.") if profile.checkpoint.has("world") else local_text("Resumes at sector entrance; later actions are lost.")] if Checkpoint.valid(profile.checkpoint) else local_text("Checkpoint invalid — cannot resume.")
+  saved.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
   panel.add_child(saved)
   if Checkpoint.valid(profile.checkpoint) and can_save:
-   button(panel,"Continue expedition",resume_checkpoint)
-  var replace_button:=button(panel,"New expedition...",func(): show_briefing(false,true))
+   button(panel,local_text("Continue expedition"),resume_checkpoint)
+  var replace_button:=button(panel,local_text("New expedition..."),func(): show_briefing(false,true))
   replace_button.name="ReplaceExpedition"
   replace_button.disabled=not can_save
   var discard:=Button.new()
-  discard.text="Discard checkpoint..."
+  discard.text=local_text("Discard checkpoint...")
   panel.add_child(discard)
   discard.pressed.connect(func():
    discard.disabled=true
-   button(panel,"Confirm discard (no XP)",func():
+   button(panel,local_text("Confirm discard (no XP)"),func():
     if discard_checkpoint():
      show_menu.call_deferred()
     else:
-     discard.text="SAVE FAILED"))
+     discard.text=local_text("SAVE FAILED")))
  else:
-  button(panel,"Enter hub",func(): build_world(false))
-  button(panel,"New expedition",func(): show_briefing(false))
- button(panel,"Training range",open_practice)
- button(panel,"Guided training",open_tutorial)
- button(panel,"Challenges",show_challenges)
- button(panel,"Expedition records",show_history)
- button(panel,"Field archive",open_menu_archive)
- button(panel,"Settings",show_controls)
- button(panel,"Quit",func(): get_tree().quit())
+  button(panel,local_text("Enter hub"),func(): build_world(false))
+  button(panel,local_text("New expedition"),func(): show_briefing(false))
+ button(panel,local_text("Training range"),open_practice)
+ button(panel,local_text("Guided training"),open_tutorial).name="GuidedTraining"
+ button(panel,local_text("Challenges"),show_challenges)
+ button(panel,local_text("Expedition records"),show_history)
+ button(panel,local_text("Field archive"),open_menu_archive)
+ button(panel,local_text("Settings"),show_controls).name="MainSettings"
+ button(panel,local_text("Quit"),func(): get_tree().quit())
 func show_controls() -> void:
  var panel:=settings_panel("CONTROLS")
  var fov_label:=Label.new()
@@ -951,7 +1005,10 @@ func show_controls() -> void:
  button(panel,"Key bindings",show_bindings)
  button(panel,"Audio / display",show_av_settings)
  button(panel,"Graphics / accessibility",show_graphics_settings)
- button(panel,"Back",settings_back)
+ if not paused:
+  var language:=button(panel,local_text("Language"),show_language_settings)
+  language.name="OpenLanguage"
+ button(panel,local_text("Back"),settings_back)
 func close_pause_settings() -> void:
  if finish_display_preview.is_valid():
   finish_display_preview.call(false)
@@ -1652,6 +1709,9 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   class_index=Classes.IDS.find(profile.selected_class)
  var panel := make_ui()
  heading = Label.new()
+ if practice_mode:
+  heading.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+  panel.custom_minimum_size.x=minf(560.0,get_viewport().get_visible_rect().size.x-48.0)
  panel.add_child(heading)
  prompt = Label.new()
  prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
@@ -1709,24 +1769,24 @@ func open_tutorial() -> void:
  tutorial_step=0
  tutorial_origin=player.position
  tutorial_reloads=0
- status="Guided training — no resources or progression consumed"
+ status=local_text("Guided training — no resources or progression consumed")
  build_tutorial_shop()
  build_tutorial_airlock()
 func tutorial_key(action: String) -> String:
  return binding_label(int(control_keys.get(action,DEFAULT_KEYS.get(action,KEY_NONE))))
 func tutorial_hint() -> String:
  match tutorial_step:
-  0: return "%s / %s / %s / %s — move two metres"%[tutorial_key("forward"),tutorial_key("left"),tutorial_key("back"),tutorial_key("right")]
-  1: return tutorial_key("aim")+" aim / "+tutorial_key("fire")+" fire — hit a training target"
-  2: return tutorial_key("reload")+" — reload after hitting a target"
-  3: return tutorial_key("flashlight")+" — turn on the flashlight"
-  4: return "East lane: cross START, jump, crouch, climb the ramp and reach FINISH"
-  5: return "Return to the refill station at spawn and press "+tutorial_key("interact")
-  6: return "Buy Calibration at the gold training pedestal (+15% damage)"
-  7: return "Use the mock research terminal to unlock a training blueprint"
-  8: return "Buy the blue blueprint; it replaces your active weapon"
-  9: return ("Walk through the training airlock" if tutorial_airlock_open else "Open the training airlock with "+tutorial_key("interact"))
- return "Training complete. Use the exit station or Esc to return."
+  0: return local_text("%s / %s / %s / %s — move two metres")%[tutorial_key("forward"),tutorial_key("left"),tutorial_key("back"),tutorial_key("right")]
+  1: return local_text("%s aim / %s fire — hit a training target")%[tutorial_key("aim"),tutorial_key("fire")]
+  2: return local_text("%s — reload after hitting a target")%tutorial_key("reload")
+  3: return local_text("%s — turn on the flashlight")%tutorial_key("flashlight")
+  4: return local_text("East lane: cross START, jump, crouch, climb the ramp and reach FINISH")
+  5: return local_text("Return to the refill station at spawn and press %s")%tutorial_key("interact")
+  6: return local_text("Buy Calibration at the gold training pedestal (+15% damage)")
+  7: return local_text("Use the mock research terminal to open the blueprint garage")
+  8: return local_text("Buy the blue blueprint in the open garage; it replaces your active weapon")
+  9: return local_text("Walk through the training airlock") if tutorial_airlock_open else local_text("Open the training airlock with %s")%tutorial_key("interact")
+ return local_text("Training complete. Use the exit station or Esc to return.")
 func update_tutorial() -> void:
  if not tutorial_active or tutorial_step>=TUTORIAL_TOTAL:
   return
@@ -1742,21 +1802,21 @@ func update_tutorial() -> void:
    done=tutorial_airlock_open and player.is_on_floor() and absf(offset.x)<1.2 and offset.z>1.0 and offset.z<3.4
  if done:
   tutorial_step+=1
-  status="Guided training complete — no XP awarded" if tutorial_step==TUTORIAL_TOTAL else "Training step %d/%d complete"%[tutorial_step,TUTORIAL_TOTAL]
+  status=local_text("Guided training complete — no XP awarded") if tutorial_step==TUTORIAL_TOTAL else local_text("Training step %d/%d complete")%[tutorial_step,TUTORIAL_TOTAL]
 func build_tutorial_airlock() -> void:
  var steel:=Color(0.34,0.42,0.43)
  for side in [-1,1]:
   box_at(TUTORIAL_AIRLOCK+Vector3(1.55*side,0.2,1.8),Vector3(0.3,3.0,3.6),steel)
  box_at(TUTORIAL_AIRLOCK+Vector3(0,1.45,0),Vector3(2.8,0.3,0.4),steel)
  tutorial_airlock=box_at(TUTORIAL_AIRLOCK,Vector3(2.8,2.6,0.26),Color(0.26,0.44,0.47))
- course_sign(TUTORIAL_AIRLOCK+Vector3(0,1.95,0),"TRAINING AIRLOCK")
- station(Vector3(TUTORIAL_AIRLOCK.x,0.7,11.3),"Training exit",109)
+ course_sign(TUTORIAL_AIRLOCK+Vector3(0,1.95,0),local_text("TRAINING AIRLOCK"))
+ station(Vector3(TUTORIAL_AIRLOCK.x,0.7,11.3),local_text("Training exit"),109)
 func open_tutorial_airlock() -> bool:
  if not tutorial_active or tutorial_step!=9 or tutorial_airlock_open or not is_instance_valid(tutorial_airlock):
   return false
  tutorial_airlock_open=true
  tutorial_airlock.position.y=4.2
- status="Airlock open — proceed through the doorway"
+ status=local_text("Airlock open — proceed through the doorway")
  return true
 func build_tutorial_shop() -> void:
  # Deliberately isolated: never use the permanent profile or active expedition state.
@@ -1773,24 +1833,37 @@ func build_tutorial_shop() -> void:
   world.add_child(pedestal)
   pedestal.position=Vector3(-3.2 if i==0 else 3.2,0,6.0)
   tutorial_pedestals.append(pedestal)
- station(Vector3(0,0.7,9.5),"Training research / no permanent XP",112)
+ # Three walls and a lifting door enclose the blueprint pedestal.
+ var steel:=Color(0.34,0.42,0.43)
+ for side in [-1,1]:
+  box_at(Vector3(3.2+1.4*side,1.3,5.8),Vector3(0.2,2.6,2.6),steel)
+ box_at(Vector3(3.2,1.3,4.5),Vector3(2.8,2.6,0.2),steel)
+ tutorial_garage_gate=box_at(Vector3(3.2,1.3,7.1),Vector3(2.6,2.6,0.2),steel.darkened(0.15))
+ course_sign(Vector3(3.2,2.9,7.1),local_text("TRAINING GARAGE"))
+ station(Vector3(0,0.7,9.5),local_text("Training research / no permanent XP"),112)
  update_tutorial_shop()
 func update_tutorial_shop() -> void:
  if tutorial_shop==null:
   return
  for i in range(tutorial_pedestals.size()):
   var offer: Dictionary=tutorial_shop.offers[i]
-  var text:=tutorial_shop.describe(i)
-  if i==1 and not tutorial_research_done:
-   text="LOCKED BLUEPRINT / Training research required"
-  tutorial_pedestals[i].present(text,"empty" if offer.sold or (i==1 and not tutorial_research_done) else offer.kind)
+  tutorial_pedestals[i].present(tutorial_offer_text(i),"empty" if offer.sold or (i==1 and not tutorial_research_done) else offer.kind)
+func tutorial_offer_text(index: int) -> String:
+ var offer: Dictionary=tutorial_shop.offers[index]
+ if offer.sold:
+  return local_text("SOLD")
+ if index==1 and not tutorial_research_done:
+  return local_text("LOCKED BLUEPRINT / Training research required")
+ var title: String=local_text("Calibration / +15%% damage / %d CR") if index==0 else local_text("Compact SMG blueprint / %d CR")
+ return title%int(offer.price)
 func tutorial_research() -> bool:
  if not tutorial_active or tutorial_step!=7 or tutorial_research_done:
   return false
  tutorial_run.allowed.append("compact_smg")
  tutorial_research_done=true
+ tutorial_garage_gate.position.y=4.2
  tutorial_step=8
- status="Training blueprint unlocked — no permanent XP used"
+ status=local_text("Training blueprint unlocked — no permanent XP used")
  update_tutorial_shop()
  return true
 func tutorial_purchase(index: int) -> bool:
@@ -1802,13 +1875,13 @@ func tutorial_purchase(index: int) -> bool:
   return false
  if index==0:
   tutorial_step=7
-  status="Calibration purchased — training weapon damage increased"
+  status=local_text("Calibration purchased — training weapon damage increased")
  else:
   if tutorial_run.weapon not in practice_ids:
    practice_ids.append(tutorial_run.weapon)
   practice_reset(tutorial_run.weapon)
   tutorial_step=9
-  status="Blueprint equipped — proceed to the training airlock"
+  status=local_text("Blueprint equipped — proceed to the training airlock")
  update_tutorial_shop()
  return true
 func open_practice() -> void:
@@ -1830,19 +1903,19 @@ func build_practice_room() -> void:
  for p in [Vector3(0,0,-6),Vector3(-3,0,-12),Vector3(3,0,-18)]:
   var dummy:=Enemy.new()
   dummy.hp=1000000
-  dummy.objective_name="TRAINING TARGET"
+  dummy.objective_name=local_text("TRAINING TARGET")
   world.add_child(dummy)
   dummy.position=p
   dummy.set_physics_process(false)
-  dummy.label.text="TRAINING TARGET / %.0f m"%player.position.distance_to(p)
+  dummy.label.text=local_text("TRAINING TARGET / %.0f m")%player.position.distance_to(p)
   dummy.damaged.connect(practice_hit.bind(dummy))
   practice_targets.append(dummy)
- station(Vector3(-3,0.7,2),"T / E: Weapon selection",110)
- station(Vector3(3,0.7,2),"Reset ammunition / metrics",111)
- station(Vector3(0,0.7,7),"Return to main menu",109)
+ station(Vector3(-3,0.7,2),local_text("%s / %s: Weapon selection")%[tutorial_key("cycle"),tutorial_key("interact")],110)
+ station(Vector3(3,0.7,2),local_text("Reset ammunition / metrics"),111)
+ station(Vector3(0,0.7,7),local_text("Return to main menu"),109)
  build_practice_course()
  build_vertical_training()
- status="Practice only: no XP, discoveries or run progress"
+ status=local_text("Practice only: no XP, discoveries or run progress")
 
 func stair_flight(start: Vector3,count: int,rise: float,tread: float,width: float,color: Color,z_direction: float=-1.0) -> Array[StaticBody3D]:
  var steps: Array[StaticBody3D]=[]
@@ -1891,21 +1964,21 @@ func build_practice_course() -> void:
  var safety:=Color(0.65,0.43,0.18)
  # Separate movement lane from the shooting lanes; enter from the south.
  box_at(Vector3(4.95,1.35,-10.5),Vector3(0.25,2.7,23),metal)
- course_marker(3.0,"MOVEMENT / START")
+ course_marker(3.0,local_text("MOVEMENT / START"))
  box_at(Vector3(COURSE_X,0.18,-1),Vector3(2.8,0.36,0.6),safety)
- course_sign(Vector3(COURSE_X,2.4,-1),"SPACE / JUMP")
+ course_sign(Vector3(COURSE_X,2.4,-1),local_text("%s / JUMP")%tutorial_key("jump"))
  for side in [-1,1]:
   box_at(Vector3(COURSE_X+side*1.35,0.675,-5),Vector3(0.24,1.35,3.0),metal)
  box_at(Vector3(COURSE_X,1.48,-5),Vector3(2.9,0.26,3.0),metal)
- course_sign(Vector3(COURSE_X,2.4,-4),"CTRL / CROUCH")
+ course_sign(Vector3(COURSE_X,2.4,-4),local_text("%s / CROUCH")%tutorial_key("crouch"))
  var ascent:=box_at(Vector3(COURSE_X,0.50,-11.5),Vector3(2.8,0.22,sqrt(17.44)),metal)
  ascent.rotation.x=atan2(1.2,4.0)
  box_at(Vector3(COURSE_X,0.6,-15),Vector3(2.8,1.2,3.0),metal)
- course_sign(Vector3(COURSE_X,3.2,-14.5),"RAMP / HIGH PLATFORM")
+ course_sign(Vector3(COURSE_X,3.2,-14.5),local_text("RAMP / HIGH PLATFORM"))
  var descent:=box_at(Vector3(COURSE_X,0.50,-18),Vector3(2.8,0.22,sqrt(10.44)),metal)
  descent.rotation.x=-atan2(1.2,3.0)
- course_marker(-21,"FINISH")
- course_sign(Vector3(COURSE_X,2.4,-22),"Return to start to retry")
+ course_marker(-21,local_text("FINISH"))
+ course_sign(Vector3(COURSE_X,2.4,-22),local_text("Return to start to retry"))
 
 func update_practice_course(delta: float) -> void:
  var p: Vector3=player.global_position
@@ -1934,13 +2007,13 @@ func update_practice_course(delta: float) -> void:
    if p.z<=-20.6 and p.y<0.2 and player.is_on_floor():
     course_step=5
     if course_best<=0.0 or course_time<course_best: course_best=course_time
-    status="Movement course complete — %.2fs"%course_time
+    status=local_text("Movement course complete — %.2fs")%course_time
 
 func practice_hit(event: Dictionary,dummy: Enemy) -> void:
  if not practice_mode or not is_instance_valid(dummy): return
  practice_damage+=int(event.get("amount",0))
  dummy.hp=dummy.max_hp
- dummy.label.text="TRAINING TARGET / HIT %d"%int(event.get("amount",0))
+ dummy.label.text=local_text("TRAINING TARGET / HIT %d")%int(event.get("amount",0))
  hit_timer=0.15
 
 func practice_reset(next_weapon: String) -> bool:
@@ -1954,7 +2027,7 @@ func practice_reset(next_weapon: String) -> bool:
  practice_damage=0
  practice_elapsed=0.0
  fire_blocked=true
- status="Ready — training metrics reset"
+ status=local_text("Ready — training metrics reset")
  return true
 
 func practice_fire() -> bool:
@@ -1999,56 +2072,59 @@ func tick_practice(delta: float) -> void:
  var wants_fire:=Input.is_action_pressed("fire") if bool(spec[6]) else Input.is_action_just_pressed("fire")
  if wants_fire and not fire_blocked: practice_fire()
  weapon_view.update(delta,player.aiming,weapon.reload_left>0 or weapon.equip_left>0)
- heading.text="TRAINING / NO PROGRESSION\n%s | %d / %d %s | %s\nShots %d | Hits %d | Damage %d | Avg DPS %.1f\n%s fire / %s aim / %s reload / %s stations\n%s"%[spec[0],weapon.magazine,weapon.reserve,weapon.ammo_type(),weapon.state_name(),shots_fired,shots_hit,practice_damage,practice_damage/maxf(0.1,practice_elapsed),tutorial_key("fire"),tutorial_key("aim"),tutorial_key("reload"),tutorial_key("interact"),status]
- heading.text+="\nMovement: %s | %.2fs | Best %s"%[COURSE_NAMES[course_step],course_time,("%.2fs"%course_best if course_best>0 else "—")]
+ heading.text=local_text("TRAINING / NO PROGRESSION\n%s | %d / %d %s | %s\nShots %d | Hits %d | Damage %d | Avg DPS %.1f\n%s fire / %s aim / %s reload / %s stations\n%s")%[spec[0],weapon.magazine,weapon.reserve,weapon.ammo_type(),weapon.state_name(),shots_fired,shots_hit,practice_damage,practice_damage/maxf(0.1,practice_elapsed),tutorial_key("fire"),tutorial_key("aim"),tutorial_key("reload"),tutorial_key("interact"),status]
+ heading.text+=local_text("\nMovement: %s | %.2fs | Best %s")%[local_text(COURSE_NAMES[course_step]),course_time,("%.2fs"%course_best if course_best>0 else "—")]
  update_tutorial()
  if tutorial_active:
-  heading.text+="\nGUIDED TRAINING %d/%d — %s"%[tutorial_step,TUTORIAL_TOTAL,tutorial_hint()]
-  if tutorial_run!=null: heading.text+="\nTraining credits: %d / Cards: %d"%[tutorial_run.credits,tutorial_run.cards.size()]
+  heading.text+=local_text("\nGUIDED TRAINING %d/%d — %s")%[tutorial_step,TUTORIAL_TOTAL,tutorial_hint()]
+  if tutorial_run!=null: heading.text+=local_text("\nTraining credits: %d / Cards: %d")%[tutorial_run.credits,tutorial_run.cards.size()]
  prompt.text=""
  prompt.position=Vector2(get_viewport().get_visible_rect().size.x*0.5-240,get_viewport().get_visible_rect().size.y*0.55)
  prompt.size.x=480
  if is_instance_valid(player.ladder):
-  prompt.text="%s / %s climb | %s / %s detach"%[tutorial_key("forward"),tutorial_key("back"),tutorial_key("interact"),tutorial_key("jump")]
+  prompt.text=local_text("%s / %s climb | %s / %s detach")%[tutorial_key("forward"),tutorial_key("back"),tutorial_key("interact"),tutorial_key("jump")]
   return
  if player.nearby_ladder()!=null:
-  prompt.text=tutorial_key("interact")+": Mount ladder"
+  prompt.text=tutorial_key("interact")+": "+local_text("Mount ladder")
   return
  var hit:=ray(2.5)
  if hit.is_empty(): return
+ if tutorial_active and hit.collider==tutorial_garage_gate:
+  prompt.text=local_text("LOCKED BLUEPRINT / Training research required")
+  return
  if tutorial_active and hit.collider==tutorial_airlock:
-  prompt.text=tutorial_key("interact")+": Open training airlock" if tutorial_step==9 else "Training airlock locked until the blueprint lesson is complete"
+  prompt.text=tutorial_key("interact")+": "+local_text("Open training airlock") if tutorial_step==9 else local_text("Training airlock locked until the blueprint lesson is complete")
   if Input.is_action_just_pressed("interact"):
    open_tutorial_airlock()
   return
  if tutorial_active and hit.collider is Pedestal and hit.collider in tutorial_pedestals:
   var index:=tutorial_pedestals.find(hit.collider)
-  prompt.text=tutorial_key("interact")+": "+("LOCKED BLUEPRINT / Training research required" if index==1 and not tutorial_research_done else tutorial_shop.describe(index))
+  prompt.text=tutorial_key("interact")+": "+tutorial_offer_text(index)
   if Input.is_action_just_pressed("interact") and not tutorial_purchase(index):
-   status="Follow the current training step / offer unavailable"
+   status=local_text("Follow the current training step / offer unavailable")
   return
  if not hit.collider in stations: return
  var stage: int=hit.collider.get_meta("stage")
  match stage:
   112:
-   prompt.text=tutorial_key("interact")+": Unlock training blueprint"
+   prompt.text=tutorial_key("interact")+": "+local_text("Unlock training blueprint")
    if Input.is_action_just_pressed("interact") and not tutorial_research():
-    status="Training research locked or already completed"
+    status=local_text("Training research locked or already completed")
   109:
-   prompt.text=tutorial_key("interact")+": Return to main menu"
+   prompt.text=tutorial_key("interact")+": "+local_text("Return to main menu")
    if Input.is_action_just_pressed("interact"): show_menu.call_deferred()
   110:
    var next: String=practice_ids[posmod(practice_ids.find(weapon.id)+1,practice_ids.size())]
-   prompt.text="E / T: Next researched blueprint — "+str(Weapon.DATA[next][0])
+   prompt.text=local_text("%s / %s: Next researched blueprint — %s")%[tutorial_key("interact"),tutorial_key("cycle"),Weapon.DATA[next][0]]
    if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("cycle"):
-    if not practice_reset(next): status="Wait for projectile to settle"
+    if not practice_reset(next): status=local_text("Wait for projectile to settle")
   111:
-   prompt.text="E: Refill ammunition and clear metrics"
+   prompt.text=tutorial_key("interact")+": "+local_text("Refill ammunition and clear metrics")
    if Input.is_action_just_pressed("interact"):
-    if not practice_reset(weapon.id): status="Wait for projectile to settle"
+    if not practice_reset(weapon.id): status=local_text("Wait for projectile to settle")
     elif tutorial_active and tutorial_step==5:
      tutorial_step=6
-     status="Refill complete — visit the gold card pedestal"
+     status=local_text("Refill complete — visit the gold card pedestal")
 
 func wall(center: Vector3,direction: Vector2i,opening: bool,half: Vector2,height: float,color: Color) -> void:
  var normal:=Vector3(direction.x,0,direction.y)
@@ -3945,11 +4021,11 @@ func set_paused(value: bool) -> void:
   panel.custom_minimum_size=Vector2(300,0)
   pause_overlay.add_child(panel)
   var title:=Label.new()
-  title.text="PAUSED"
+  title.text=local_text("PAUSED")
   title.add_theme_font_size_override("font_size",28)
   panel.add_child(title)
-  button(panel,"Resume",func(): set_paused(false))
-  button(panel,"Settings",show_controls)
+  button(panel,local_text("Resume"),func(): set_paused(false))
+  button(panel,local_text("Settings"),show_controls)
   if in_run:
    var save_button:=Button.new()
    save_button.text="Save safe room and exit"
@@ -3986,7 +4062,7 @@ func set_paused(value: bool) -> void:
      ended=true
      finish_run(false,"abandoned")))
   else:
-   button(panel,"Main menu",show_menu)
+   button(panel,local_text("Main menu"),show_menu)
  else:
   close_pause_settings()
   if is_instance_valid(pause_overlay):
