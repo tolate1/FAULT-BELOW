@@ -24,6 +24,8 @@ const Modules=preload("res://src/room_modules.gd")
 const Exploration=preload("res://src/exploration.gd")
 const CURRENT_GEOMETRY_VERSION: int=10
 const GARAGE_ROUTE_VERSION: int=11
+const SORTING_ROUTE_VERSION: int=12
+const CoreAssetArt=preload("res://src/core_asset_art.gd")
 const RouteArt=preload("res://src/garage_sector_art.gd")
 var geometry_version: int=CURRENT_GEOMETRY_VERSION
 var secret_panel: StaticBody3D
@@ -127,6 +129,8 @@ var floor_map: FloorMap
 var visited: Dictionary={}
 var cleared: Dictionary={}
 var room_enemies: Dictionary={}
+var sorting_group: Array[Enemy]=[]
+var sorting_awake:=false
 var current_room: int=-1
 const SectorApproachArt=preload("res://src/sector_approach_art.gd")
 var sector_approach_art: SectorApproachArt
@@ -1069,6 +1073,8 @@ func clear_scene() -> void:
  visited.clear()
  cleared.clear()
  room_enemies.clear()
+ sorting_group.clear()
+ sorting_awake=false
  navigation_rooms.clear()
  world_events.clear()
  event_bodies.clear()
@@ -1821,7 +1827,7 @@ func safe_save_reason() -> String:
  for node in world.get_children():
   if node is Device and not node.is_queued_for_deletion():
    return "Wait for active device"
-  if node is Enemy and not node.dead:
+  if node is Enemy and not node.dead and (sorting_awake or not sorting_group.has(node)):
    return "Finish active combat first"
  return ""
 func save_safe_checkpoint() -> bool:
@@ -1896,7 +1902,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
  var event_count: int=int(restored.get("event_count",0)) if resuming else (layout.event_count if keep else 2)
  var catalog_version: int=int(restored.get("event_catalog",1)) if resuming else (event_catalog if keep else 2)
  var encounter_version: int=int(restored.get("boss_version",1)) if resuming else (boss_version if keep else 2)
- var chosen_geometry: int=int(restored.get("geometry_version",1)) if resuming else (geometry_version if keep else (GARAGE_ROUTE_VERSION if garage_route else CURRENT_GEOMETRY_VERSION))
+ var chosen_geometry: int=int(restored.get("geometry_version",1)) if resuming else (geometry_version if keep else (SORTING_ROUTE_VERSION if garage_route else CURRENT_GEOMETRY_VERSION))
  var chosen_difficulty: String=restored.get("difficulty","standard") if resuming else (difficulty if keep else requested_difficulty)
  clear_scene()
  if not keep:
@@ -2124,6 +2130,8 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
    SectorSnapshot.restore(self,world_save)
    if is_instance_valid(trade_art):
     trade_art.sync(shop,hp>=max_hp,true)
+  if has_sorting_module() and not cleared.has(2):
+   spawn_floor_enemies(2,true)
   update_first_arena_signs()
   restore_route_gate()
   refresh_sector_approach()
@@ -2194,6 +2202,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
    garage_return_art.dress_gate(gates[i],i)
    if i==0:
     garage_return_art.dress_first_station(stations.back())
+   CoreAssetArt.workshop(stations.back(),false)
    update_gate(i)
   for i in range(Catalog.RESEARCH.size()):
    var x: float=-30.0+i*4.2
@@ -2208,6 +2217,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
    sign.pixel_size=0.005
    world.add_child(sign)
    card_gate_labels[i]=sign
+   CoreAssetArt.workshop(stations.back(),true)
    update_card_gate(i,false)
   station(Vector3(-7,0.7,4.5),"Economy research",105)
   station(Vector3(7,0.7,4.5),"Location research",106)
@@ -3032,6 +3042,9 @@ func build_loading_module(room: int, center: Vector3, half: Vector2, obstacles: 
    RouteArt.line(world,center+Vector3(x,0,-3.8),center+Vector3(x,0,4.5),RouteArt.AMBER)
   RouteArt.plaque(world,loc("Loading yard"),center+Vector3(0,2.48,-half.y+0.22),3.25)
   return
+ if has_sorting_module():
+  build_sorting_module(center,half,obstacles)
+  return
  for x in [-4.25,4.25]:
   for z in [-2.8,2.8]:
    route_block(center,Vector3(x,1.58,z),Vector3(0.76,3.16,0.70),obstacles)
@@ -3044,6 +3057,26 @@ func build_loading_module(room: int, center: Vector3, half: Vector2, obstacles: 
   box_at(center+Vector3(0,3.12,z),Vector3(9.36,0.29,0.72),RouteArt.STEEL)
   RouteArt.lamp(world,center+Vector3(0,2.91,z),false)
  RouteArt.plaque(world,loc("Technical basement"),center+Vector3(0,2.50,-half.y+0.23),3.40)
+
+func has_sorting_module() -> bool:
+ return geometry_version>=SORTING_ROUTE_VERSION and sector==1
+
+func build_sorting_module(center: Vector3, half: Vector2, obstacles: Array) -> void:
+ var lane:=route_block(center,Vector3(4.395,0.61,3.49),Vector3(2.65,1.22,5.70),obstacles)
+ lane.get_child(0).hide()
+ CoreAssetArt.sorting_prop(lane,CoreAssetArt.LANE,-0.61)
+ var desk:=route_block(center,Vector3(-3.7,0.43,-3.9),Vector3(1.9,0.86,1.0),obstacles)
+ CoreAssetArt.sorting_prop(desk,CoreAssetArt.CRT,0.43)
+ var crate:=route_block(center,Vector3(-4.0,0.395,2.7),Vector3(1.11,0.79,0.92),obstacles)
+ crate.get_child(0).hide()
+ CoreAssetArt.sorting_prop(crate,CoreAssetArt.CRATE,-0.395)
+ for at in [Vector3(-5.9,1.55,-2.3),Vector3(5.9,1.55,-2.3),Vector3(-5.9,1.55,3.4)]:
+  route_block(center,at,Vector3(0.52,3.1,0.61),obstacles)
+ FirstArenaArt.block(world,center+Vector3(0,3.05,-2.3),Vector3(12.2,0.29,0.55),RouteArt.STEEL)
+ RouteArt.lamp(world,center+Vector3(-2.2,2.81,-2.3),false)
+ RouteArt.lamp(world,center+Vector3(3.3,2.81,2.2),true)
+ RouteArt.line(world,center+Vector3(2.96,0,0.6),center+Vector3(2.96,0,6.2),RouteArt.AMBER)
+ RouteArt.plaque(world,"SORTING 07",center+Vector3(3.75,2.36,-half.y+0.23),2.65)
 
 func open_route_gate() -> void:
  if route_gate_open or not is_instance_valid(route_gate):
@@ -3063,15 +3096,28 @@ func discover_room() -> void:
  if id<0:
   return
  current_room=id
+ if id==2 and has_sorting_module() and not sorting_awake:
+  var local:=player.global_position-layout.center(id)
+  var half: Vector2=layout.module(id).half
+  if absf(local.x)>half.x-1.25 or absf(local.z)>half.y-1.25:
+   return
+  sorting_awake=true
+  for foe in sorting_group:
+   foe.dormant=false
+   foe.collision_layer=1
+   foe.set_physics_process(true)
+   run_state.events.publish("enemy_seen",{"enemy":foe.archetype,"boss":false,"boss_id":""})
  if visited.has(id):
   return
  visited[id]=true
  run_state.events.publish("room_entered",{"room":id,"sector":sector})
+ if room_enemies.has(id) and not (id==2 and has_sorting_module()):
+  spawn_floor_enemies(id)
+
+func spawn_floor_enemies(id: int,sleeping: bool=false) -> void:
  var kind: String=layout.rooms[id].kind
- if not room_enemies.has(id):
-  return
- var center := layout.center(id)
- var offsets := [Vector3(-3,0.1,-2),Vector3(3,0.1,-2),Vector3(0,0.1,3)]
+ var center:=layout.center(id)
+ var offsets:=[Vector3(-3,0.1,-2),Vector3(3,0.1,-2),Vector3(0,0.1,3)]
  for i in range(int(room_enemies[id])):
   var foe := Enemy.new()
   foe.target=player
@@ -3101,7 +3147,13 @@ func discover_room() -> void:
   foe.damaged.connect(on_enemy_damage)
   foe.defeated.connect(on_kill.bind(id,foe,i))
   foe.strike.connect(on_damage)
-  run_state.events.publish("enemy_seen",{"enemy":foe.archetype,"boss":foe.boss,"boss_id":Discoveries.BOSSES[sector-1] if foe.boss else ""})
+  if sleeping:
+   sorting_group.append(foe)
+   foe.dormant=true
+   foe.collision_layer=0
+   foe.set_physics_process(false)
+  else:
+   run_state.events.publish("enemy_seen",{"enemy":foe.archetype,"boss":foe.boss,"boss_id":Discoveries.BOSSES[sector-1] if foe.boss else ""})
   if foe.boss and foe.boss_rules!=null:
    boss_encounter=BossEncounter.new()
    world.add_child(boss_encounter)
@@ -3160,6 +3212,7 @@ func research_card(stage: int) -> bool:
  status="Card researched: "+str(Catalog.DATA[profile.card_pool().back()][0])
  for i in card_gates:
   update_card_gate(i,true)
+ refresh_garage_return()
  return true
 func research_meta(is_location: bool) -> bool:
  if in_run or not can_save:
@@ -3571,6 +3624,23 @@ func refresh_garage_return() -> void:
  garage_return_art.set_pickup_state(loc("XP RETURN") + ("\n%d XP"%profile.pending_xp if profile.pending_xp>0 else ""),profile.pending_xp>0)
  garage_return_art.launch_label.text=loc("EXPEDITION")
  garage_return_art.launch_pilot.text=loc("BRIEFING")
+ for body in stations:
+  if not body.has_meta("workshop_v9"):
+   continue
+  var stage: int=body.get_meta("stage")
+  var cards:=stage>=100
+  var index:=stage-100 if cards else stage
+  var pool: Array=Catalog.RESEARCH[index] if cards else Progression.STAGES[index]
+  var unlocked: int=profile.card_stage_level(index) if cards else profile.level(index)
+  var available: bool=profile.card_stage_available(index) if cards else profile.available(index)
+  var price: int=-1
+  var title:=loc("Research complete")
+  if not available:
+   title=loc("Locked")
+  elif unlocked<pool.size():
+   price=Catalog.RESEARCH_COSTS[index] if cards else Progression.COSTS[index]
+   title=loc(Catalog.DATA[pool[unlocked]][0] if cards else Weapon.DATA[pool[unlocked]][0])
+  CoreAssetArt.workshop_state(body,title,price,profile.xp,available)
 
 func research(stage: int) -> void:
  if not can_save:

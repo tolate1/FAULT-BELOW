@@ -249,6 +249,9 @@ func boss_and_supplies() -> bool:
  await press_e()
  if not check(scene.supply_used and scene.weapon.reserve==reserve and scene.reward_pickups.size()==count+1,"Free supplies are packed and unpaid on opening"):
   return false
+ var health_packet: Pickup=scene.reward_pickups.back()
+ if not check(health_packet.heal>0 and health_packet.get_children().any(func(child): return child.get_meta("physical_pickup_visual","")=="supplies"),"Healing uses the supplied Health visual inside the same pickup"):
+  return false
  await frames(35)
  await press_e()
  if not check(scene.weapon.reserve==reserve+36 and scene.reward_pickups.size()==count,"Free supplies pull and refill once"):

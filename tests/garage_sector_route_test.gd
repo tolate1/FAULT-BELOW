@@ -1,5 +1,14 @@
 extends "res://tests/garage_return_test.gd"
 
+func shot(label: String) -> void:
+ if OS.get_environment("FAULT_BELOW_CAPTURE")!="1":
+  return
+ var size:=Vector2i(1920,1080) if OS.get_environment("FAULT_CAPTURE_1080")=="1" else Vector2i(1280,720)
+ if root.size!=size:
+  root.size=size
+  await frame()
+ await super.shot(label)
+
 func capture_view(label: String, point: Vector3) -> void:
  aim(point)
  await frame()
@@ -11,7 +20,7 @@ func boot_garage() -> bool:
  scene.store.path=store.path
  scene.settings_path="user://garage_sector_"+language+"_settings.cfg"
  root.add_child(scene)
- root.size=Vector2i(1280,720)
+ root.size=Vector2i(1920,1080) if OS.get_environment("FAULT_CAPTURE_1080")=="1" else Vector2i(1280,720)
  await frame()
  if language=="ru":
   if not await choose("MainMore") or not await choose("First-run preferences"):
@@ -48,7 +57,7 @@ func save_and_continue() -> bool:
  if not await choose("MainPrimary"):
   return false
  await frame()
- return check(scene.in_run and scene.sector==1 and scene.route_gate_open and scene.cleared.has(2) and scene.run_state.credits==balance and scene.profile.xp==xp and Snapshot.stock(scene.shop)==stock,"Continue restores v11 route, balances and shop stock")
+ return check(scene.in_run and scene.sector==1 and scene.route_gate_open and scene.cleared.has(2) and scene.run_state.credits==balance and scene.profile.xp==xp and Snapshot.stock(scene.shop)==stock,"Continue restores v12 route, balances and shop stock")
 
 func shop_purchase() -> bool:
  var displayed: Array[int]=[]
@@ -86,6 +95,9 @@ func play_route() -> bool:
  await capture_view("garage",Vector3(-3.5,1.65,-4.0))
  if not check(await walk(Vector3(-14,0,0)),"Optional workshop is physically accessible from the left passage"):
   return false
+ if not await walk(Vector3(-29.5,0,-4.1)):
+  return false
+ await capture_view("workshop-v9",Vector3(-29.5,2.0,-7.8))
  if not await near(station(-8),0.72):
   return false
  await tap("interact")
@@ -94,7 +106,9 @@ func play_route() -> bool:
  await tap("interact")
  if not await launch(121):
   return false
- if not check(scene.geometry_version==11 and scene.profile.checkpoint.geometry_version==11 and not scene.route_outline.visible,"Physical launch uses saved route v11 and exits start dim"):
+ if not check(scene.geometry_version==12 and scene.profile.checkpoint.geometry_version==12 and not scene.route_outline.visible,"Physical launch uses saved route v12 and exits start dim"):
+  return false
+ if not check(scene.sorting_group.size()==3 and not scene.sorting_awake and not scene.visited.has(2) and scene.sorting_group.all(func(foe: Enemy): return foe.dormant and foe.collision_layer==0),"Three existing enemies wait dormant inside Sorting 07"):
   return false
  var yard: Vector3=scene.layout.center(1)
  var deck:=yard+Vector3(4.65,0,4.55)
@@ -117,6 +131,13 @@ func play_route() -> bool:
   return false
  if not check(pending("cr")>0 and pending("xp")>0 and scene.run_state.credits+pending("cr")==before_cr+27 and scene.profile.xp+pending("xp")==before_xp+2,"Uncollected CR/XP still exist exclusively as physical pickups"):
   return false
+ for kind in ["cr","xp"]:
+  var pickups: Array=scene.reward_pickups.filter(func(pickup): return pickup.kind==kind)
+  for pickup in pickups:
+   if not check(pickup.get_children().any(func(child): return child.get_meta("physical_pickup_visual","")==kind),"Unpaid drop uses the supplied "+kind+" model"):
+    return false
+ if not scene.reward_pickups.is_empty():
+  await capture_view("unpaid-drops",scene.reward_pickups[0].global_position)
  print("Yard before collection: ",scene.run_state.credits," CR, ",scene.profile.xp," XP; pending ",pending("cr")," CR / ",pending("xp")," XP")
  if not await collect_drops():
   return false
@@ -135,6 +156,12 @@ func play_route() -> bool:
  if not await walk(basement+Vector3(0,0,4.3)):
   return false
  await capture_view("basement",basement+Vector3(0,1.0,-2))
+ if not check(scene.sorting_awake and scene.cleared.has(2),"Normal entry wakes Sorting 07 and normal combat clears it"):
+  return false
+ await capture_view("sorting-lane",basement+Vector3(4.35,0.9,2.25))
+ if not await walk(basement+Vector3(-3.7,0,-1.9)):
+  return false
+ await capture_view("sorting-crt",basement+Vector3(-3.7,1.19,-3.9))
  await claim_reward(2)
  if not await near(scene.service_bodies.ammo,0.7):
   return false
@@ -161,7 +188,7 @@ func play_route() -> bool:
  if not check(await walk(scene.layout.center(1)+Vector3(0,0,4.55)) and scene.current_room==1 and not scene.card_choice.resolved,"Walk into the first combat room without choosing a bonus"):
   return false
  await capture_view("sector-two",scene.layout.center(1)+Vector3(-2.6,1.35,0))
- print("PASS garage → yard → paid shop → basement → Continue → lift → sector II combat")
+ print("PASS garage → yard → paid shop → Sorting 07 → Continue → lift → sector II combat")
  return true
 
 func run_test() -> void:

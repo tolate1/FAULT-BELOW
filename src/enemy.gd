@@ -149,8 +149,9 @@ func update_label() -> void:
   label.text+="\n"+" / ".join(flags)
 func paint(color: Color) -> void:
  material.albedo_color=color
+var dormant:=false
 func hurt(amount: int,source: Dictionary={}) -> bool:
- if dead or amount<=0:
+ if dead or dormant or amount<=0:
   return false
  if boss_rules!=null:
   amount=boss_rules.limit_damage(hp,amount)

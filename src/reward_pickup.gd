@@ -3,6 +3,9 @@ const Catalog=preload("res://src/card_catalog.gd")
 const Weapon=preload("res://src/weapon.gd")
 ## A pending world reward. Save its resting point, so a half-finished flight
 ## can restart safely after Continue without settling the reward twice.
+const CREDITS_MODEL=preload("res://assets/core/loot/Credits.glb")
+const XP_MODEL=preload("res://assets/core/loot/XP.glb")
+const HEALTH_MODEL=preload("res://assets/core/loot/Health.glb")
 const RADIUS:=2.5
 const REACH:=0.30
 const SPEED:=6.0
@@ -24,6 +27,13 @@ func _init(reward: Dictionary) -> void:
  home=reward.position
  position=home
 
+func attach_model(scene: PackedScene, tilt: float, offset: Vector3) -> void:
+ var model: Node3D=scene.instantiate()
+ add_child(model)
+ model.position=offset
+ model.rotation.x=tilt
+ model.set_meta("physical_pickup_visual",kind)
+
 func _ready() -> void:
  var visual:=MeshInstance3D.new()
  var material:=StandardMaterial3D.new()
@@ -32,11 +42,17 @@ func _ready() -> void:
  material.emission_enabled=true
  material.emission=color*0.42
  visual.material_override=material
- if kind=="xp":
-  var orb:=SphereMesh.new()
-  orb.radius=0.19
-  orb.height=0.38
-  visual.mesh=orb
+ if kind=="cr":
+  attach_model(CREDITS_MODEL,0.68,Vector3.ZERO)
+ elif kind=="xp":
+  attach_model(XP_MODEL,0.94,Vector3.ZERO)
+ elif kind=="supplies" and heal>0:
+  attach_model(HEALTH_MODEL,0.86,Vector3(0.12 if amount>0 else 0.0,0.04,0))
+  if amount>0:
+   var ammo:=BoxMesh.new()
+   ammo.size=Vector3(0.16,0.104,0.14)
+   visual.mesh=ammo
+   visual.position.x=-0.085
  elif kind=="blueprint":
   var drawing:=BoxMesh.new()
   drawing.size=Vector3(0.96,0.54,0.042)
@@ -59,7 +75,10 @@ func _ready() -> void:
   pack.size=Vector3(0.32,0.14,0.21)
   visual.mesh=pack
   visual.rotation.y=0.35
- add_child(visual)
+ if visual.mesh!=null:
+  add_child(visual)
+ else:
+  visual.free()
  var sign:=Label3D.new()
  sign.text="+%d %s"%[amount,kind.to_upper()] if kind!="supplies" else "+%d ammo / +%d HP"%[amount,heal]
  if kind=="card": sign.text=str(Catalog.DATA[item][0])
