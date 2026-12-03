@@ -28,11 +28,12 @@ func _init(reward: Dictionary) -> void:
  home=reward.position
  position=home
 
-func attach_model(scene: PackedScene, tilt: float, offset: Vector3) -> void:
+func attach_model(scene: PackedScene, tilt: float, offset: Vector3, visual_scale: float=1.0) -> void:
  var model: Node3D=scene.instantiate()
  add_child(model)
  model.position=offset
  model.rotation.x=tilt
+ model.scale=Vector3.ONE*visual_scale
  model.set_meta("physical_pickup_visual",kind)
 
 func _ready() -> void:
@@ -46,9 +47,9 @@ func _ready() -> void:
  if kind=="cr":
   attach_model(CREDITS_MODEL,0.68,Vector3.ZERO)
  elif kind=="xp":
-  attach_model(XP_MODEL,0.94,Vector3.ZERO)
+  attach_model(XP_MODEL,0.94,Vector3.ZERO,1.65)
  elif kind=="supplies" and heal>0:
-  attach_model(HEALTH_MODEL,0.86,Vector3(0.12 if amount>0 else 0.0,0.04,0))
+  attach_model(HEALTH_MODEL,0.86,Vector3(0.17 if amount>0 else 0.0,0.06,0),1.46)
   if amount>0:
    IOArt.mount(self,"ammo_pickup",AABB(Vector3(-0.19,-0.035,-0.08),Vector3(0.22,0.19,0.16)))
  elif kind=="supplies":
@@ -83,8 +84,8 @@ func _ready() -> void:
  sign.text="+%d %s"%[amount,kind.to_upper()] if kind!="supplies" else "+%d ammo / +%d HP"%[amount,heal]
  if kind=="card": sign.text=str(Catalog.DATA[item][0])
  if kind=="blueprint": sign.text=str(Weapon.DATA[item][0])
- sign.modulate=color
- sign.position.y=0.86 if kind=="blueprint" else 0.26
+ sign.modulate=Color(0.57,0.98,0.76) if kind=="supplies" and heal>0 else color
+ sign.position.y=0.86 if kind=="blueprint" else (0.32 if kind=="xp" or (kind=="supplies" and heal>0) else 0.26)
  sign.pixel_size=0.0025
  sign.font_size=32
  sign.billboard=BaseMaterial3D.BILLBOARD_ENABLED
