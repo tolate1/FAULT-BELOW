@@ -1,4 +1,5 @@
 extends Node3D
+const IOArt=preload("res://src/interactive_art.gd")
 const Catalog=preload("res://src/card_catalog.gd")
 const Weapon=preload("res://src/weapon.gd")
 ## A pending world reward. Save its resting point, so a half-finished flight
@@ -49,10 +50,9 @@ func _ready() -> void:
  elif kind=="supplies" and heal>0:
   attach_model(HEALTH_MODEL,0.86,Vector3(0.12 if amount>0 else 0.0,0.04,0))
   if amount>0:
-   var ammo:=BoxMesh.new()
-   ammo.size=Vector3(0.16,0.104,0.14)
-   visual.mesh=ammo
-   visual.position.x=-0.085
+   IOArt.mount(self,"ammo_pickup",AABB(Vector3(-0.19,-0.035,-0.08),Vector3(0.22,0.19,0.16)))
+ elif kind=="supplies":
+  IOArt.mount(self,"ammo_pickup",AABB(Vector3(-0.16,-0.04,-0.11),Vector3(0.32,0.22,0.22)))
  elif kind=="blueprint":
   var drawing:=BoxMesh.new()
   drawing.size=Vector3(0.96,0.54,0.042)

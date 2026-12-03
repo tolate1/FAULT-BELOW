@@ -50,12 +50,25 @@ func boot_garage() -> bool:
  await frame()
  return check(not scene.in_run and not scene.tutorial_active and scene.profile.xp==0 and scene.profile.unlocked==["p9"],"Fresh Start enters the 3D garage")
 
+func surface_signature() -> Array[String]:
+ var result: Array[String]=[]
+ for mesh: MeshInstance3D in scene.world.find_children("*","MeshInstance3D",true,false):
+  if mesh.has_meta("room_surface"):
+   var uv: PackedVector2Array=mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+   result.append("%s:%s:%d"%[mesh.get_meta("room_surface"),mesh.global_position,hash(uv)])
+ result.sort()
+ return result
+
 func save_and_continue() -> bool:
  var profile_path: String=scene.store.path
  var preferences: String=scene.settings_path
  var balance: int=scene.run_state.credits
  var xp: int=scene.profile.xp
  var stock:=Snapshot.stock(scene.shop)
+ var surfaces:=surface_signature()
+ var place: Vector3=scene.player.global_position
+ var look: Vector3=-scene.player.camera.global_basis.z
+ await shot("continue-before")
  await key(KEY_ESCAPE)
  if not await choose("Save safe room and exit"):
   return false
@@ -70,7 +83,14 @@ func save_and_continue() -> bool:
  if not await choose("MainPrimary"):
   return false
  await frame()
- return check(scene.in_run and scene.sector==1 and scene.route_gate_open and scene.cleared.has(2) and scene.run_state.credits==balance and scene.profile.xp==xp and Snapshot.stock(scene.shop)==stock,"Continue restores v12 route, balances and shop stock")
+ if not check(scene.in_run and scene.sector==1 and scene.route_gate_open and scene.cleared.has(2) and scene.run_state.credits==balance and scene.profile.xp==xp and Snapshot.stock(scene.shop)==stock,"Continue restores v12 route, balances and shop stock"):
+  return false
+ if not check(scene.player.global_position.distance_to(place)<0.1 and (-scene.player.camera.global_basis.z).dot(look)>0.998,"Continue restores the same camera viewpoint"):
+  return false
+ if not check(not surfaces.is_empty() and surfaces==surface_signature(),"Texture sets, positions and projected UVs are identical after Continue"):
+  return false
+ await shot("continue-after")
+ return true
 
 func shop_purchase() -> bool:
  var displayed: Array[int]=[]
@@ -106,6 +126,10 @@ func play_route() -> bool:
  if not await boot_garage():
   return false
  await capture_view("garage",Vector3(-3.5,1.65,-4.0))
+ if not await near(station(107),0.72):
+  return false
+ var archive: Node3D=station(107)
+ await capture_view("archive",archive.global_position+Vector3.UP*0.47)
  if not check(await walk(Vector3(-14,0,0)),"Optional workshop is physically accessible from the left passage"):
   return false
  if not await walk(Vector3(-29.5,0,-4.1)):
@@ -175,8 +199,21 @@ func play_route() -> bool:
  if not await walk(basement+Vector3(-3.7,0,-1.9)):
   return false
  await capture_view("sorting-crt",basement+Vector3(-3.7,1.19,-3.9))
+ if OS.get_environment("FAULT_CAPTURE_1080")=="1":
+  var from: Vector3=scene.player.global_position
+  for i in range(2):
+   action_event("right",true)
+   for tick in range(8):
+    await frame()
+   action_event("right",false)
+   await capture_view("sorting-step-%d"%(i+1),basement+Vector3(-3.7,1.19,-3.9))
+  if not check(scene.player.global_position.distance_to(from)>0.45,"Native movement samples use actual strafing"):
+   return false
+
  await claim_reward(2)
  if not await near(scene.service_bodies.ammo,0.7):
+  return false
+ if not check(scene.service_bodies.ammo.get_child(scene.service_bodies.ammo.get_child_count()-1) is Label3D,"Service keeps its indexed label"):
   return false
  await tap("interact")
  if not await save_and_continue():

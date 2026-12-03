@@ -1,4 +1,5 @@
 extends AnimatableBody3D
+const IOArt=preload("res://src/interactive_art.gd")
 # A bounded ping-pong motion. CharacterBody3D inherits platform velocity on contact.
 var travel: Vector3=Vector3(0,0,-6)
 var period: float=6.0
@@ -15,14 +16,7 @@ func _ready() -> void:
  var collider:=CollisionShape3D.new()
  collider.shape=shape
  add_child(collider)
- var cube:=BoxMesh.new()
- cube.size=size
- var mesh:=MeshInstance3D.new()
- mesh.mesh=cube
- var mat:=StandardMaterial3D.new()
- mat.albedo_color=Color(0.52,0.46,0.25)
- mesh.material_override=mat
- add_child(mesh)
+ IOArt.mount(self,"moving_platform",AABB(-size*0.5,size),0.0,[],true)
 func _physics_process(delta: float) -> void:
  var cycle:=maxf(0.5,period)
  elapsed=fposmod(elapsed+maxf(0.0,delta),cycle)

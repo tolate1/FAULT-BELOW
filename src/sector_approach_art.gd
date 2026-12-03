@@ -1,5 +1,6 @@
 extends Node3D
 
+const IOArt=preload("res://src/interactive_art.gd")
 const Art=preload("res://src/first_arena_art.gd")
 const DARK=Color(0.13,0.18,0.19)
 const STEEL=Color(0.30,0.37,0.35)
@@ -74,9 +75,7 @@ func shutter(body: StaticBody3D,facing: Vector3,sector_exit: bool) -> void:
  var pivot:=Node3D.new()
  body.add_child(pivot)
  pivot.rotation.y=atan2(facing.x,facing.z)
- (body.get_child(0) as MeshInstance3D).material_override=Art.matte(DARK)
- for y in [-1.24,-0.85,-0.44,-0.03,0.38,0.79,1.20]:
-  Art.block(pivot,Vector3(0,y,0.205),Vector3(3.31,0.062,0.032),STEEL)
+ IOArt.replace_box(body,"pressure_door",pivot.rotation.y,IOArt.LEAF,true)
  for x in [-1.48,1.48]:
   Art.block(pivot,Vector3(x,0,0.228),Vector3(0.16,3.13,0.047),OCHRE)
  Art.block(pivot,Vector3(0,0.11,0.245),Vector3(1.72,0.57,0.057),DARK)
@@ -91,6 +90,7 @@ func shutter(body: StaticBody3D,facing: Vector3,sector_exit: bool) -> void:
   Art.block(frame,Vector3(x,-1.04,0.469),Vector3(0.104,0.32,0.031),ZINC)
  Art.block(frame,Vector3(0,1.63,0.35),Vector3(3.46,0.24,0.26),STEEL)
  var glow:=Art.marker(frame,Vector3(1.57,0.52,0.49),Vector3(0.12,0.23,0.049),AMBER)
+ IOArt.mount(frame,"guardian_interlock",AABB(Vector3(-1.72,-0.68,0.42),Vector3(0.40,0.65,0.18)))
  var sign:=Art.plate(frame,"",Vector3(0,1.62,0.491),0.13)
  gates[sector_exit]={"leaf":leaf,"lamp":glow,"header":sign}
 
@@ -102,13 +102,13 @@ func dress_transfer(body: Node3D,entry: Vector3,center: Vector3,half: Vector2,ca
   var offset:=side*0.24*float(lane)
   strip(self,approach+offset,center+offset,STEEL,0.11)
   strip(self,center+offset,station_floor+offset,GREEN,0.09)
- (body.get_child(0) as MeshInstance3D).material_override=Art.matte(DARK)
  (body.get_child(2) as Label3D).hide()
  var console:=Node3D.new()
  body.add_child(console)
  var face: Vector3=(center+entry*2.0-station_floor).normalized()
  console.rotation.y=atan2(face.x,face.z)
- Art.block(console,Vector3(0,0.65,0),Vector3(1.29,0.14,0.83),ZINC)
+ var hardware:=body.get_node("InteractiveArt_sector") as Node3D
+ hardware.rotate_y(console.rotation.y)
  Art.block(console,Vector3(0,0.35,0.413),Vector3(1.25,0.40,0.045),STEEL)
  transfer_panel=Art.plate(console,"",Vector3(0,0.35,0.444),0.115)
  transfer_badge=Art.marker(console,Vector3(-0.45,0.603,0.404),Vector3(0.24,0.074,0.072),GREEN)

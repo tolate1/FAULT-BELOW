@@ -1,5 +1,6 @@
 extends Node3D
 
+const IOArt=preload("res://src/interactive_art.gd")
 const Art=preload("res://src/first_arena_art.gd")
 const Layout=preload("res://src/floor_layout.gd")
 const Shop=preload("res://src/shop.gd")
@@ -137,27 +138,18 @@ func dress_offer(stand: Node3D, face_forward: bool, route:=false) -> void:
 func dress_reroll(body: Node3D) -> void:
  body.get_child(0).hide()
  body.get_child(2).hide()
- Art.block(body,Vector3(0,-0.35,0),Vector3(0.91,0.67,0.60),METAL)
- Art.block(body,Vector3(0,0.17,0),Vector3(1.12,0.46,0.67),ENAMEL)
- drum(body,Vector3(-0.30,0.43,0),0.19,0.21,0.15,CREAM)
- Art.block(body,Vector3(-0.30,0.53,0),Vector3(0.056,0.16,0.048),METAL)
- Art.block(body,Vector3(-0.23,0.63,0),Vector3(0.22,0.061,0.057),CREAM)
+ # The authored price panel stays on the approach side.
  Art.block(body,Vector3(0,0.1,-0.342),Vector3(0.97,0.29,0.035),RUBBER)
  reroll_plate=Art.plate(body,"",Vector3(0,0.1,-0.365),0.093)
  reroll_plate.rotation.y=PI
 
 func dress_service(body: Node3D, id: String) -> void:
- var chassis:=body.get_child(0) as MeshInstance3D
- var skin:=Art.matte(METAL)
- chassis.material_override=skin
+ var yaw:=PI*0.5 if id=="armory" else -PI*0.5
+ IOArt.replace_box(body,id,yaw)
  var rack:=Node3D.new()
  body.add_child(rack)
- rack.rotation.y=PI*0.5 if id=="armory" else -PI*0.5
- Art.block(rack,Vector3(0,0.643,0),Vector3(0.83,0.145,1.33),ENAMEL)
+ rack.rotation.y=yaw
  Art.block(rack,Vector3(0,0.32,0.67),Vector3(0.66,0.37,0.054),RUBBER)
- Art.block(rack,Vector3(0,-0.27,0.663),Vector3(0.675,0.19,0.055),ENAMEL)
- for x in [-0.322,0.322]:
-  Art.block(rack,Vector3(x,-0.14,0.663),Vector3(0.05,0.54,0.067),CREAM)
  var panel:=Art.plate(rack,"",Vector3(0,0.32,0.702),0.095)
  panel.set_meta("legend",{"armory":"Armory","armor":"Armor counter","grenades":"Grenade counter"}[id])
  signs.append(panel)
@@ -171,6 +163,13 @@ static func offer_title(offer: Dictionary) -> String:
   "bundle": return tr_source("Supply bundle")
   "medical": return tr_source("Medical kit")
  return tr_source("No stock")
+
+static func offer_model(offer: Dictionary) -> String:
+ if offer.sold or offer.kind=="empty":
+  return "empty"
+ if offer.kind=="mystery":
+  return "card" if offer.get("revealed",false) else "unknown"
+ return str(offer.id) if offer.kind=="device" else offer.kind
 
 static func unavailable(offer: Dictionary, model: Shop, full: bool) -> String:
  if offer.sold:
@@ -215,7 +214,7 @@ func sync(model: Shop, full: bool, force: bool=false) -> void:
    if slot<0:
     continue
    stand.position=shop_origin+Vector3((slot-1)*2.42,0,-4.10)
-   stand.present("", "empty" if offer.sold else ("weapon" if offer.kind=="weapon" else "unknown" if offer.kind=="mystery" and not offer.get("revealed",false) else "card"))
+   stand.present("",offer_model(offer))
   var reason:=unavailable(offer,model,full)
   var quoted: String="%d CR"%Effects.price(model.run,int(offer.price))
   art.title.text=offer_title(offer) if not offer.sold else tr_source("SOLD")

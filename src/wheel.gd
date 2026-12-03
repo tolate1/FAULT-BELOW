@@ -1,4 +1,5 @@
 extends StaticBody3D
+const IOArt=preload("res://src/interactive_art.gd")
 const Fortune = preload("res://src/fortune.gd")
 const Art=preload("res://src/first_arena_art.gd")
 const Trade=preload("res://src/first_trade_art.gd")
@@ -40,14 +41,9 @@ func _ready() -> void:
   console.rotation.y=face_angle
   frame=console
   build_console()
- else:
-  var steel := Color(0.26,0.31,0.32)
-  for x in [-1.25,1.25]:
-   block(frame,Vector3(x,1.6,0),Vector3(0.13,3.2,0.6),steel)
-  for y in [0.12,3.05]:
-   block(frame,Vector3(0,y,0),Vector3(2.6,0.2,0.6),steel)
-  for x in [-0.8,-0.4,0.0,0.4,0.8]:
-   block(frame,Vector3(x,2.83,0.25),Vector3(0.045,0.35,0.05),steel)
+ IOArt.mount(frame,"wheel",AABB(Vector3(-1.27,0,-0.39),Vector3(2.54,3.05,0.68)),0.0,[
+  "Foot and anchor","Lower isolator","Pedestal upright","Recessed spine","Protective cage",
+  "Clipped wheel guard","Spin accessory","Spin handle"],true)
  rotor=Node3D.new()
  frame.add_child(rotor)
  rotor.position=Vector3(0,1.6,0.31)
@@ -79,12 +75,7 @@ func build_console() -> void:
  var metal:=Color(0.19,0.24,0.25)
  var enamel:=Color(0.37,0.46,0.44)
  var grey:=Color(0.60,0.59,0.49)
- Art.block(console,Vector3(0,0.16,0),Vector3(2.46,0.31,0.68),metal)
- Art.block(console,Vector3(0,0.37,0.15),Vector3(1.97,0.46,0.59),enamel)
  Art.block(console,Vector3(0,0.35,0.451),Vector3(1.83,0.34,0.025),metal)
- for side in [-1,1]:
-  Art.block(console,Vector3(side*0.92,1.49,-0.01),Vector3(0.21,2.5,0.56),enamel)
-  Art.block(console,Vector3(side*0.84,0.54,0.441),Vector3(0.19,0.079,0.025),grey)
  var shell:=Trade.drum(console,Vector3(0,1.60,0.125),1.133,1.133,0.34,grey)
  shell.rotation.x=PI/2.0
  Art.block(console,Vector3(0,2.92,0),Vector3(2.37,0.38,0.60),enamel)

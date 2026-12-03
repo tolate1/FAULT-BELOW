@@ -26,6 +26,8 @@ const CURRENT_GEOMETRY_VERSION: int=10
 const GARAGE_ROUTE_VERSION: int=11
 const SORTING_ROUTE_VERSION: int=12
 const CoreAssetArt=preload("res://src/core_asset_art.gd")
+const IOArt=preload("res://src/interactive_art.gd")
+const SurfaceArt=preload("res://src/room_surface_art.gd")
 const RouteArt=preload("res://src/garage_sector_art.gd")
 var geometry_version: int=CURRENT_GEOMETRY_VERSION
 var secret_panel: StaticBody3D
@@ -1764,7 +1766,7 @@ func box_at(pos: Vector3,size: Vector3,color: Color) -> StaticBody3D:
  collision.shape = shape
  body.add_child(collision)
  return body
-func station(pos: Vector3,title: String,stage: int) -> void:
+func station(pos: Vector3,title: String,stage: int,art: String="") -> void:
  var body := box_at(pos,Vector3(1.3,1.4,0.8),Color(0.25,0.45,0.42))
  body.set_meta("stage",stage)
  var label := Label3D.new()
@@ -1775,6 +1777,16 @@ func station(pos: Vector3,title: String,stage: int) -> void:
  label.pixel_size = 0.0045
  body.add_child(label)
  stations.append(body)
+ var model: String=art if not art.is_empty() else IOArt.STATIONS.get(stage,"")
+ if model in ["cache","reserve"]:
+  IOArt.fit_case(body,model,AABB(Vector3(-0.65,-0.7,-0.4),Vector3(1.30,1.4,0.8)))
+  body.get_child(0).hide()
+ elif model=="access_key":
+  IOArt.replace_box(body,model)
+  var visual:=body.get_node("InteractiveArt_access_key") as Node3D
+  visual.position.y+=0.82
+ elif not model.is_empty():
+  IOArt.replace_box(body,model,PI if stage==-3 else 0.0)
 func discard_checkpoint() -> bool:
  if in_run or not can_save:
   return false
@@ -2053,6 +2065,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
     build_bonus_room(id,seed_value)
   station(layout.center(7)+Vector3(3,0.7,-3.0),"Cleanser",-5)
   station(layout.center(8)+Vector3(3,0.7,-3.0),"Supply cache",-6)
+  var supply_case: Node3D=stations.back()
   if run_state.location_level>=4:
    extra_cache=Cache.new()
    extra_cache.room_id=8
@@ -2060,6 +2073,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
    extra_cache.reward="ammo"
    world.add_child(extra_cache)
    extra_cache.position=layout.center(8)+Vector3(0,0,-3)
+   extra_cache.dress_case()
    extra_cache.set_meta("stage",-24)
    stations.append(extra_cache)
   if sector==1 and run_state.location_level>=6 and not run_state.starter_claimed:
@@ -2114,7 +2128,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   add_service("ammo",shop_center+Vector3(-4.5,0.7,-1.2))
   add_service("armor",shop_center+Vector3(4.5,0.7,-1.2))
   add_service("grenades",shop_center+Vector3(4.5,0.7,1.2))
-  station(layout.center(4)+Vector3(3,0.7,-3.0),"Next sector" if sector<SECTORS else "Evacuation",-2)
+  station(layout.center(4)+Vector3(3,0.7,-3.0),"Next sector" if sector<SECTORS else "Evacuation",-2,"sector" if sector<SECTORS else "evac")
   if is_instance_valid(sector_approach_art):
    var exit_center:=layout.center(4)
    sector_approach_art.dress_transfer(stations.back(),(layout.center(3)-exit_center).normalized(),exit_center,layout.module(4).half,geometry_version<GARAGE_ROUTE_VERSION)
@@ -2135,6 +2149,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   update_first_arena_signs()
   restore_route_gate()
   refresh_sector_approach()
+  IOArt.show_open(supply_case,supply_used)
   if resuming:
    for reward in restored.get("pickups",[]):
     spawn_reward_pickup(reward.kind,reward.amount,reward.position,reward.get("heal",0),reward.get("item",""),reward.get("token",""))
@@ -2170,16 +2185,16 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
  elif practice_mode:
   build_practice_room()
  else:
-  box_at(Vector3(0,-0.25,0),Vector3(24,0.5,24),grey)
-  box_at(Vector3(0,2,-12),Vector3(24,4,0.5),grey)
-  box_at(Vector3(0,2,12),Vector3(24,4,0.5),grey)
-  wall(Vector3.ZERO,Vector2i(-1,0),true,Vector2(12,12),4.0,RouteArt.CONCRETE)
-  box_at(Vector3(-22.5,-0.25,0),Vector3(21,0.5,24),grey)
+  SurfaceArt.archive_corner(box_at(Vector3(0,-0.25,0),Vector3(24,0.5,24),grey),"floor")
+  SurfaceArt.archive_corner(box_at(Vector3(0,2,-12),Vector3(24,4,0.5),grey),"wall")
+  surface_box(Vector3(0,2,12),Vector3(24,4,0.5),grey,"garage","wall")
+  wall(Vector3.ZERO,Vector2i(-1,0),true,Vector2(12,12),4.0,RouteArt.CONCRETE,"garage")
+  surface_box(Vector3(-22.5,-0.25,0),Vector3(21,0.5,24),grey,"garage","floor")
   for z in [-12.0,12.0]:
-   box_at(Vector3(-22.5,2,z),Vector3(21,4,0.4),RouteArt.CONCRETE)
-  box_at(Vector3(-33,2,0),Vector3(0.4,4,24),RouteArt.CONCRETE)
-  box_at(Vector3(-22.5,4.25,0),Vector3(21,0.5,24),RouteArt.STEEL)
-  box_at(Vector3(0,4.25,0),Vector3(24,0.5,24),RouteArt.STEEL)
+   surface_box(Vector3(-22.5,2,z),Vector3(21,4,0.4),RouteArt.CONCRETE,"garage","wall")
+  surface_box(Vector3(-33,2,0),Vector3(0.4,4,24),RouteArt.CONCRETE,"garage","wall")
+  surface_box(Vector3(-22.5,4.25,0),Vector3(21,0.5,24),RouteArt.STEEL,"garage","ceiling")
+  SurfaceArt.archive_corner(box_at(Vector3(0,4.25,0),Vector3(24,0.5,24),RouteArt.STEEL),"ceiling")
   RouteArt.jamb(world,Vector3(-11.78,0,0),PI*0.5,loc("XP workshop"))
   RouteArt.line(world,Vector3(-0.7,0,2.7),Vector3(-11.2,0,0),RouteArt.AMBER)
   for x in [-28.0,-20.0,-14.0]:
@@ -2190,7 +2205,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   RouteArt.line(world,Vector3(0.75,0,-2.1),Vector3(6.65,0,-0.5),RouteArt.BLUE)
   RouteArt.jamb(world,Vector3(0,0.0,-7.43),0.0,loc("Expedition airlock"))
   RouteArt.line(world,Vector3(0.75,0,2.7),Vector3(0.75,0,-7.2),RouteArt.BLUE)
-  box_at(Vector3(12,2,0),Vector3(0.5,4,24),grey)
+  SurfaceArt.archive_corner(box_at(Vector3(12,2,0),Vector3(0.5,4,24),grey),"wall")
   garage_return_art=GarageReturnArt.new()
   world.add_child(garage_return_art)
   for i in range(4):
@@ -2218,6 +2233,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
    world.add_child(sign)
    card_gate_labels[i]=sign
    CoreAssetArt.workshop(stations.back(),true)
+   IOArt.replace_box(card_gates[i],"pressure_door",PI,IOArt.LEAF,true)
    update_card_gate(i,false)
   station(Vector3(-7,0.7,4.5),"Economy research",105)
   station(Vector3(7,0.7,4.5),"Location research",106)
@@ -2227,6 +2243,8 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   RouteArt.plaque(world,loc("Agent selection"),Vector3(7,2.51,0.60),2.70)
   station(Vector3(-7,0.7,1),"Grenade research",-9)
   station(Vector3(8,0.7,-7.1),"Field archive",107)
+  var archive: Node3D=stations.back()
+  IOArt.mount(archive,"ArchiveCRT",AABB(Vector3(-0.29,0.55,-0.34),Vector3(0.58,0.34,0.40)))
   station(Vector3(0,0.7,5.5),"Training range",108)
   spawn_reward_pickup("xp",profile.pending_xp,GarageReturnArt.CLAIM_POINT)
   refresh_garage_return()
@@ -2298,17 +2316,19 @@ func build_tutorial_route() -> void:
  tutorial_origin=player.position
  shot_rng.seed=19271
  practice_ids.append("p9")
- box_at(Vector3(COURSE_X,-0.25,-30),Vector3(6.8,0.5,73),steel)
- box_at(Vector3(COURSE_X,3.8,-30),Vector3(6.8,0.3,73),steel)
+ surface_box(Vector3(COURSE_X,-0.25,-30),Vector3(6.8,0.5,73),steel,"a04","floor")
+ surface_box(Vector3(COURSE_X,3.8,-30),Vector3(6.8,0.3,73),steel,"a04","ceiling")
  for side in [-1,1]:
-  box_at(Vector3(COURSE_X+side*3.4,1.9,-30),Vector3(0.3,3.8,73),steel)
-  box_at(Vector3(COURSE_X+side*1.55,1.9,-8.25),Vector3(0.25,3.8,29.5),steel)
+  surface_box(Vector3(COURSE_X+side*3.4,1.9,-30),Vector3(0.3,3.8,73),steel,"a04","wall")
+  surface_box(Vector3(COURSE_X+side*1.55,1.9,-8.25),Vector3(0.25,3.8,29.5),steel,"a04","wall")
  for z in [6.5,-66.5]:
-  box_at(Vector3(COURSE_X,1.9,z),Vector3(6.8,3.8,0.3),steel)
+  surface_box(Vector3(COURSE_X,1.9,z),Vector3(6.8,3.8,0.3),steel,"a04","wall")
  for z in [-23.0,-35.0,-45.0,-55.0,-58.0]:
   var center:=Vector3(COURSE_X,0,z)
-  wall(center,Vector2i(0,-1),true,Vector2(3.4,0),3.8,steel)
+  wall(center,Vector2i(0,-1),true,Vector2(3.4,0),3.8,steel,"a04")
   tutorial_gates.append(box_at(center+Vector3.UP*1.5,Vector3(3.4,3.0,0.3),Color(0.65,0.43,0.18) if z==TUTORIAL_AIRLOCK.z else Color(0.29,0.59,0.58)))
+ for i in [3,4]:
+  IOArt.replace_box(tutorial_gates[i],"pressure_door",0.0,IOArt.LEAF,true)
  tutorial_airlock=tutorial_gates.back()
  build_practice_course()
  add_practice_target(Vector3(COURSE_X+1.5,0,-31))
@@ -2329,7 +2349,7 @@ func build_tutorial_route() -> void:
  research_art.research_entry()
  build_tutorial_shop()
  research_art.finish_research_console(stations.back())
- station(Vector3(COURSE_X,0.7,-64),"",109)
+ station(Vector3(COURSE_X,0.7,-64),"",109,"evac")
 
 func dress_tutorial_gate(gate: StaticBody3D,supply: bool) -> Node3D:
  var gate_art:=SupplyGate.instantiate() as Node3D
@@ -2431,7 +2451,7 @@ func build_tutorial_shop() -> void:
   world.add_child(pedestal)
   pedestal.position=Vector3(COURSE_X-1.6,0,-42.0 if i==0 else -52.0)
   tutorial_pedestals.append(pedestal)
- station(Vector3(COURSE_X+1.7,0.7,-49),"",112)
+ station(Vector3(COURSE_X+1.7,0.7,-49),"",112,"research")
  update_tutorial_shop()
 func update_tutorial_shop() -> void:
  for i in range(tutorial_pedestals.size()):
@@ -2474,11 +2494,11 @@ func open_practice() -> void:
 
 func build_practice_room() -> void:
  var concrete:=Color(0.32,0.39,0.40)
- box_at(Vector3(0,-0.25,-6),Vector3(18,0.5,36),concrete)
- box_at(Vector3(0,2.5,-24),Vector3(18,5,0.4),concrete)
- box_at(Vector3(0,2.5,12),Vector3(18,5,0.4),concrete)
+ surface_box(Vector3(0,-0.25,-6),Vector3(18,0.5,36),concrete,"archive","floor")
+ surface_box(Vector3(0,2.5,-24),Vector3(18,5,0.4),concrete,"archive","wall")
+ surface_box(Vector3(0,2.5,12),Vector3(18,5,0.4),concrete,"archive","wall")
  for side in [-1,1]:
-  box_at(Vector3(9*side,2.5,-6),Vector3(0.4,5,36),concrete)
+  surface_box(Vector3(9*side,2.5,-6),Vector3(0.4,5,36),concrete,"archive","wall")
  for id in Weapon.DATA:
   if id=="p9" or id in profile.unlocked:
    practice_ids.append(id)
@@ -2486,9 +2506,9 @@ func build_practice_room() -> void:
  shot_rng.seed=19271
  for p in [Vector3(0,0,-6),Vector3(-3,0,-12),Vector3(3,0,-18)]:
   add_practice_target(p)
- station(Vector3(-3,0.7,2),"T / E: Weapon selection",110)
- station(Vector3(3,0.7,2),"Reset ammunition / metrics",111)
- station(Vector3(0,0.7,7),"Return to main menu",109)
+ station(Vector3(-3,0.7,2),"T / E: Weapon selection",110,"training")
+ station(Vector3(3,0.7,2),"Reset ammunition / metrics",111,"ammo")
+ station(Vector3(0,0.7,7),"Return to main menu",109,"evac")
  build_practice_course()
  build_vertical_training()
  status="Practice only: no XP, discoveries or run progress"
@@ -2732,21 +2752,27 @@ func handle_tutorial_interaction() -> void:
    109:
     if pressed and tutorial_step==TUTORIAL_TOTAL: finish_guided_training.call_deferred()
 
-func wall(center: Vector3,direction: Vector2i,opening: bool,half: Vector2,height: float,color: Color) -> void:
+func surface_box(pos: Vector3,size: Vector3,color: Color,profile: String,role: String) -> StaticBody3D:
+ var body:=box_at(pos,size,color)
+ if not profile.is_empty():
+  SurfaceArt.paint(body,profile,role)
+ return body
+
+func wall(center: Vector3,direction: Vector2i,opening: bool,half: Vector2,height: float,color: Color,profile: String="") -> void:
  var normal:=Vector3(direction.x,0,direction.y)
  var tangent:=Vector3(-direction.y,0,direction.x)
  var base:=center+normal*(half.x if direction.x!=0 else half.y)+Vector3.UP*height*0.5
  var length:=2.0*(half.y if direction.x!=0 else half.x)+0.4
  if not opening:
-  box_at(base,Vector3(0.4,height,length) if direction.x!=0 else Vector3(length,height,0.4),color)
+  surface_box(base,Vector3(0.4,height,length) if direction.x!=0 else Vector3(length,height,0.4),color,profile,"wall")
  else:
   var segment: float=(length-3.4)/2.0
   var size:=Vector3(0.4,height,segment) if direction.x!=0 else Vector3(segment,height,0.4)
   for sign_value in [-1,1]:
-   box_at(base+tangent*float(sign_value)*(1.7+segment/2.0),size,color)
+   surface_box(base+tangent*float(sign_value)*(1.7+segment/2.0),size,color,profile,"wall")
   var header_height:=height-3.0
   var header:=Vector3(0.4,header_height,3.4) if direction.x!=0 else Vector3(3.4,header_height,0.4)
-  box_at(center+normal*(half.x if direction.x!=0 else half.y)+Vector3.UP*(3.0+header_height*0.5),header,color)
+  surface_box(center+normal*(half.x if direction.x!=0 else half.y)+Vector3.UP*(3.0+header_height*0.5),header,color,profile,"wall")
 func tree_trunk(pos: Vector3,size: Vector3,color: Color) -> void:
  var body:=StaticBody3D.new()
  world.add_child(body)
@@ -2833,10 +2859,12 @@ func build_floor() -> void:
   if intake or intake_start:
    color=Color(0.35,0.36,0.32)
    wall_color=IntakeArt.WALL
-  box_at(center+Vector3(0,-0.25,0),Vector3(half.x*2+0.4,0.5,half.y*2+0.4),color)
   var outdoors: bool=(authored and i==1) or (geometry_version>=3 and sector==3 and kind in ["combat","boss","explore","event"])
+  var profile:=SurfaceArt.room_profile(sector,kind,i,outdoors)
+  var wall_finish:=SurfaceArt.wall_profile(profile,sector,i,layout.seed_value,layout.rooms[i].variant)
+  surface_box(center+Vector3(0,-0.25,0),Vector3(half.x*2+0.4,0.5,half.y*2+0.4),color,profile,"floor")
   if not outdoors:
-   box_at(center+Vector3.UP*(height+0.15),Vector3(half.x*2+0.4,0.3,half.y*2+0.4),wall_color)
+   surface_box(center+Vector3.UP*(height+0.15),Vector3(half.x*2+0.4,0.3,half.y*2+0.4),wall_color,profile,"ceiling")
   var lamp := OmniLight3D.new()
   lamp.omni_range=13.0
   lamp.light_energy=0.62 if intake or intake_start else (0.72 if first_arena or mid_arena else 1.1)
@@ -2957,7 +2985,7 @@ func build_floor() -> void:
   if kind in ["combat","boss"] or (geometry_version>=8 and kind=="event"):
    navigation_rooms[i]=Navigation.new(center,obstacles,half if geometry_version>=3 else Vector2(7,7))
   for dir in Layout.DIRS:
-   wall(center,dir,layout.has_opening(i,dir),half,height,wall_color)
+   wall(center,dir,layout.has_opening(i,dir),half,height,wall_color,wall_finish)
   # Room identity is displayed in HUD and map, not oversized world-space debug text.
  for edge in layout.links:
   var first := layout.center(edge.x)
@@ -2967,23 +2995,18 @@ func build_floor() -> void:
   var along_x: bool=corridor.along_x
   var length: float=corridor.length
   var size := Vector3(length,0.5,3.8) if along_x else Vector3(3.8,0.5,length)
-  box_at(middle+Vector3.DOWN*0.25,size,Color(0.33,0.38,0.37))
-  box_at(middle+Vector3.UP*4.15,Vector3(size.x,0.3,size.z),Color(0.26,0.30,0.30))
+  surface_box(middle+Vector3.DOWN*0.25,size,Color(0.33,0.38,0.37),"transit","floor")
+  surface_box(middle+Vector3.UP*4.15,Vector3(size.x,0.3,size.z),Color(0.26,0.30,0.30),"transit","ceiling")
   var side := Vector3(0,0,1.9) if along_x else Vector3(1.9,0,0)
   var wall_size := Vector3(length,4,0.4) if along_x else Vector3(0.4,4,length)
   for sign_value in [-1,1]:
-   box_at(middle+Vector3.UP*2+side*float(sign_value),wall_size,Color(0.29,0.34,0.34))
+   surface_box(middle+Vector3.UP*2+side*float(sign_value),wall_size,Color(0.29,0.34,0.34),"transit","wall")
   if sector==1 and geometry_version>=GARAGE_ROUTE_VERSION and edge==Vector2i(1,2):
    var gate_size:=Vector3(0.36,3.20,3.42) if along_x else Vector3(3.42,3.20,0.36)
    route_gate=box_at(middle+Vector3.UP*1.60,gate_size,RouteArt.STEEL)
    route_gate.set_meta("stage",-40)
-   var inner:=Node3D.new()
-   route_gate.add_child(inner)
    var front: Vector3=(first-second).normalized()
-   inner.rotation.y=atan2(front.x,front.z)
-   for y in [-1.18,-0.71,-0.24,0.23,0.70,1.17]:
-    FirstArenaArt.block(inner,Vector3(0,y,0.188),Vector3(3.26,0.075,0.065),Color(0.34,0.42,0.42))
-   FirstArenaArt.block(inner,Vector3(0,-0.91,0.25),Vector3(1.05,0.12,0.045),RouteArt.AMBER)
+   IOArt.replace_box(route_gate,"pressure_door",atan2(front.x,front.z),IOArt.LEAF,true)
    stations.append(route_gate)
    var toward: Vector3=(first-second).normalized()
    var frame:=RouteArt.jamb(world,middle,atan2(toward.x,toward.z),"")
@@ -2993,14 +3016,19 @@ func build_floor() -> void:
    boss_gate=box_at(middle+Vector3.UP*1.6,gate_size,Color(0.65,0.29,0.19))
    if is_instance_valid(sector_approach_art):
     sector_approach_art.shutter(boss_gate,(first-second).normalized(),false)
+   else:
+    IOArt.replace_box(boss_gate,"pressure_door",PI*0.5 if along_x else 0.0,IOArt.LEAF,true)
   elif edge==Vector2i(3,4) and boss_version>=2:
    var gate_size := Vector3(0.4,3.2,3.4) if along_x else Vector3(3.4,3.2,0.4)
    exit_gate=box_at(middle+Vector3.UP*1.6,gate_size,Color(0.46,0.25,0.25))
    if is_instance_valid(sector_approach_art):
     sector_approach_art.shutter(exit_gate,(first-second).normalized(),true)
+   else:
+    IOArt.replace_box(exit_gate,"pressure_door",PI*0.5 if along_x else 0.0,IOArt.LEAF,true)
 func open_arrival_lift(center: Vector3) -> void:
  for side in [-1,1]:
   var leaf:=box_at(center+Vector3(side*0.875,1.38,4.50),Vector3(1.75,2.76,0.13),RouteArt.STEEL)
+  IOArt.replace_box(leaf,"pressure_door",0.0,["Door leaf %d"%int(side>0)],true)
   var tween:=leaf.create_tween()
   tween.tween_property(leaf,"position:x",leaf.position.x+side*1.80,0.65).set_trans(Tween.TRANS_SINE)
   tween.tween_callback(leaf.queue_free)
@@ -3394,6 +3422,8 @@ func spawn_cache(room_id: int,expected_sector: int) -> void:
  cache.position=layout.center(room_id)+Vector3(3,0,3)
  if room_id==1 and is_instance_valid(first_arena_art):
   first_arena_art.dress_cache(cache)
+ else:
+  cache.dress_case()
  cache.set_meta("stage",-7)
  caches[room_id]=cache
  stations.append(cache)
@@ -3404,6 +3434,7 @@ func spawn_cache(room_id: int,expected_sector: int) -> void:
   bonus.reward="credits"
   world.add_child(bonus)
   bonus.position=layout.center(room_id)+Vector3(-3,0,3)
+  bonus.dress_case()
   bonus.set_meta("stage",-7)
   bonus_caches[room_id]=bonus
   stations.append(bonus)
@@ -3413,6 +3444,7 @@ func spawn_cache(room_id: int,expected_sector: int) -> void:
   bonus.configure(Loot.generate(run_state,layout.seed_value+room_id*9109+19937),"%d:%d:hoarder"%[sector,room_id])
   world.add_child(bonus)
   bonus.position=layout.center(room_id)+Vector3(3,0,-3)
+  bonus.dress_case()
   bonus.set_meta("stage",-7)
   rule_caches[room_id]=bonus
   stations.append(bonus)
@@ -3712,6 +3744,8 @@ func add_service(id: String,pos: Vector3) -> void:
  if is_instance_valid(trade_art) and id in ["ammo","armory","armor","grenades"]:
   body.move_child(sign,-1)
   sign.hide()
+ else:
+  IOArt.replace_box(body,id)
 func update_service_labels() -> void:
  if is_instance_valid(trade_art):
   trade_art.sync(shop,hp>=max_hp)
@@ -3871,16 +3905,20 @@ func build_secret_alcove(c: Vector3,steel: Color) -> void:
  seam.material_override=mat
  secret_panel.add_child(seam)
  seam.position=Vector3(0.9,0,-0.135)
+ IOArt.replace_box(secret_panel,"secret_hatch",PI,["Removable painted panel","Pull mount","Pull bar"],true)
  station(c+Vector3(-4.5,0.7,5.75),"Maintenance reserve / 45 CR + 18 ammo",-903)
  secret_terminal=stations.back()
  secret_terminal.set_meta("exploration","secret_reward")
 func refresh_exploration() -> void:
  if exploration==null: return
  key_terminal.get_child(key_terminal.get_child_count()-1).text="Key collected" if exploration.key_taken else "Access key / upper platform"
+ key_terminal.get_node("InteractiveArt_access_key").visible=not exploration.key_taken
  vault_terminal.get_child(vault_terminal.get_child_count()-1).text="Reserve collected" if exploration.claimed else ("Reserve / 70 CR + 24 ammo" if exploration.key_taken else "Reserve locked")
+ IOArt.show_open(vault_terminal,exploration.claimed)
  vault_gate.position.y=4.65 if exploration.key_taken else 1.45
  if exploration.has_secret:
   secret_panel.position.y=4.45 if exploration.secret_open else 1.4
+  IOArt.show_open(secret_terminal,exploration.secret_claimed)
   secret_terminal.get_child(secret_terminal.get_child_count()-1).text="Reserve recovered" if exploration.secret_claimed else "Maintenance reserve / 45 CR + 18 ammo"
 func exploration_interaction(item: Node3D) -> bool:
  if not item.has_meta("exploration"): return false
@@ -3919,6 +3957,7 @@ func build_event_room(id: int,seed_value: int,index: int) -> void:
  var body: Node3D=stations.back()
  body.set_meta("event_room",id)
  event_bodies[id]=body
+ IOArt.replace_box(body,event.kind)
  # Keep all doorway axes free; different terminal-side equipment per event.
  var colors=[Color(0.55,0.35,0.2),Color(0.35,0.55,0.65),Color(0.6,0.55,0.3),Color(0.5,0.35,0.65),Color(0.36,0.48,0.4),Color(0.7,0.28,0.23),Color(0.35,0.52,0.52),Color(0.62,0.35,0.23),Color(0.42,0.28,0.65),Color(0.54,0.49,0.28),Color(0.34,0.4,0.4)]
  var mesh: MeshInstance3D=body.get_child(0)
@@ -3943,6 +3982,8 @@ func build_event_room(id: int,seed_value: int,index: int) -> void:
    marker.material_override=marker_mat
    world.add_child(marker)
    marker.position=layout.center(id)+positions[i]+Vector3.UP*0.02
+   IOArt.mount(marker,"route_pad",AABB(Vector3(-0.65,-0.02,-0.65),Vector3(1.3,0.08,1.3)),0.0,[],true)
+   marker.mesh=null
    event_markers[id].append(marker)
    var sign:=Label3D.new()
    sign.text=WorldEvent.CHANNELS[i] if event.kind=="anomaly_path" else "TURN"
@@ -4076,7 +4117,7 @@ func build_bonus_room(id: int,seed_value: int) -> void:
    stands.append(stand)
    stations.append(stand)
   bonus_pedestals[id]=stands
-  station(center+Vector3(4,0.7,4),"Bonus shop / Reroll",-500-id)
+  station(center+Vector3(4,0.7,4),"Bonus shop / Reroll",-500-id,"reroll")
   stations.back().set_meta("shop_room",id)
   refresh_stock(model,stands)
  else:
@@ -5033,6 +5074,7 @@ func _physics_process(delta: float) -> void:
   elif stage == -6:
    if not supply_used:
     supply_used=true
+    IOArt.show_open(item,true)
     spawn_reward_pickup("supplies",36,station_reward_point(item),30)
     status="Supplies released"
   elif stage==108 and not in_run:

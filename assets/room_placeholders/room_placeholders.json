@@ -1,0 +1,319 @@
+{
+  "a04": {
+    "label": "A-04 / TRAINING",
+    "floor": {
+      "texture": "assets/room_placeholders/a04_floor_speckle.webp",
+      "tile_m": [
+        2.0,
+        2.0
+      ],
+      "roughness": 0.89
+    },
+    "wall": {
+      "texture": "assets/room_placeholders/a04_wall_tile.webp",
+      "tile_m": [
+        1.2,
+        1.2
+      ],
+      "roughness": 0.89
+    },
+    "ceiling": {
+      "texture": "assets/room_placeholders/a04_ceiling_acoustic.webp",
+      "tile_m": [
+        2.4,
+        2.4
+      ],
+      "roughness": 0.89
+    }
+  },
+  "garage": {
+    "label": "GARAGE",
+    "floor": {
+      "texture": "assets/room_placeholders/garage_floor_oil_concrete.webp",
+      "tile_m": [
+        4,
+        4
+      ],
+      "roughness": 0.89
+    },
+    "wall": {
+      "texture": "assets/room_placeholders/garage_wall_block.webp",
+      "tile_m": [
+        2.4,
+        2
+      ],
+      "roughness": 0.89
+    },
+    "ceiling": {
+      "texture": "assets/room_placeholders/garage_ceiling_beams.webp",
+      "tile_m": [
+        3,
+        3
+      ],
+      "roughness": 0.89
+    }
+  },
+  "archive": {
+    "label": "ARCHIVE / OFFICE",
+    "floor": {
+      "texture": "assets/room_placeholders/archive_floor_lino.webp",
+      "tile_m": [
+        2,
+        2
+      ],
+      "roughness": 0.89
+    },
+    "wall": {
+      "texture": "assets/room_placeholders/archive_wall_plaster.webp",
+      "tile_m": [
+        4,
+        4
+      ],
+      "roughness": 0.89
+    },
+    "ceiling": {
+      "texture": "assets/room_placeholders/archive_ceiling_grid.webp",
+      "tile_m": [
+        2.4,
+        2.4
+      ],
+      "roughness": 0.89
+    }
+  },
+  "trade": {
+    "label": "SHOP / SERVICES",
+    "floor": {
+      "texture": "assets/room_placeholders/trade_floor_ceramic.webp",
+      "tile_m": [
+        1.6,
+        1.6
+      ],
+      "roughness": 0.72
+    },
+    "wall": {
+      "texture": "assets/room_placeholders/trade_wall_enamel.webp",
+      "tile_m": [
+        2.4,
+        2.4
+      ],
+      "roughness": 0.72
+    },
+    "ceiling": {
+      "texture": "assets/room_placeholders/trade_ceiling_slots.webp",
+      "tile_m": [
+        2,
+        2
+      ],
+      "roughness": 0.89
+    }
+  },
+  "transit": {
+    "label": "LIFT / CONNECTORS",
+    "floor": {
+      "texture": "assets/room_placeholders/transit_floor_tread.webp",
+      "tile_m": [
+        1.2,
+        1.2
+      ],
+      "roughness": 0.72
+    },
+    "wall": {
+      "texture": "assets/room_placeholders/transit_wall_rib.webp",
+      "tile_m": [
+        1.8,
+        2.4
+      ],
+      "roughness": 0.89
+    },
+    "ceiling": {
+      "texture": "assets/room_placeholders/transit_ceiling_perforated.webp",
+      "tile_m": [
+        1.2,
+        1.2
+      ],
+      "roughness": 0.89
+    }
+  },
+  "yard": {
+    "label": "SECTOR I / OPEN YARD",
+    "floor": {
+      "texture": "assets/room_placeholders/yard_floor_asphalt.webp",
+      "tile_m": [
+        4,
+        4
+      ],
+      "roughness": 0.89
+    },
+    "wall": {
+      "texture": "assets/room_placeholders/yard_wall_brick.webp",
+      "tile_m": [
+        2.5,
+        2
+      ],
+      "roughness": 0.89
+    },
+    "ceiling": null
+  },
+  "sorting": {
+    "label": "SECTOR I / SORTING",
+    "floor": {
+      "texture": "assets/room_placeholders/sorting_floor_scored.webp",
+      "tile_m": [
+        3.2,
+        3.2
+      ],
+      "roughness": 0.89
+    },
+    "wall": {
+      "texture": "assets/room_placeholders/sorting_wall_formwork.webp",
+      "tile_m": [
+        3.6,
+        2.8
+      ],
+      "roughness": 0.89
+    },
+    "ceiling": {
+      "texture": "assets/room_placeholders/sorting_ceiling_corrugated.webp",
+      "tile_m": [
+        2.4,
+        3.2
+      ],
+      "roughness": 0.89
+    }
+  },
+  "tunnels": {
+    "label": "SECTOR II / TUNNELS",
+    "floor": {
+      "texture": "assets/room_placeholders/tunnels_floor_grate.webp",
+      "tile_m": [
+        1.6,
+        1.6
+      ],
+      "roughness": 0.89
+    },
+    "wall": {
+      "texture": "assets/room_placeholders/tunnels_wall_leak.webp",
+      "tile_m": [
+        3,
+        3
+      ],
+      "roughness": 0.89
+    },
+    "ceiling": {
+      "texture": "assets/room_placeholders/tunnels_ceiling_vault.webp",
+      "tile_m": [
+        2.4,
+        2.4
+      ],
+      "roughness": 0.89
+    }
+  },
+  "utility": {
+    "label": "SECTOR II / UTILITY",
+    "floor": {
+      "texture": "assets/room_placeholders/utility_floor_quarry.webp",
+      "tile_m": [
+        1.2,
+        1.2
+      ],
+      "roughness": 0.89
+    },
+    "wall": {
+      "texture": "assets/room_placeholders/utility_wall_glazed_brick.webp",
+      "tile_m": [
+        2,
+        1.6
+      ],
+      "roughness": 0.72
+    },
+    "ceiling": {
+      "texture": "assets/room_placeholders/utility_ceiling_seams.webp",
+      "tile_m": [
+        2.4,
+        3
+      ],
+      "roughness": 0.89
+    }
+  },
+  "sector3": {
+    "label": "SECTOR III / YARD AND INTERIORS",
+    "floor": {
+      "texture": "assets/room_placeholders/sector3_floor_ballast.webp",
+      "tile_m": [
+        4,
+        4
+      ],
+      "roughness": 0.89
+    },
+    "wall": {
+      "texture": "assets/room_placeholders/sector3_wall_slab.webp",
+      "tile_m": [
+        3.2,
+        3.2
+      ],
+      "roughness": 0.89
+    },
+    "ceiling": {
+      "texture": "assets/room_placeholders/sector3_ceiling_cassette.webp",
+      "tile_m": [
+        3,
+        3
+      ],
+      "roughness": 0.89
+    }
+  },
+  "event": {
+    "label": "EVENT / ISOLATION",
+    "floor": {
+      "texture": "assets/room_placeholders/event_floor_rubber.webp",
+      "tile_m": [
+        1.2,
+        1.2
+      ],
+      "roughness": 0.89
+    },
+    "wall": {
+      "texture": "assets/room_placeholders/event_wall_insulated.webp",
+      "tile_m": [
+        2.4,
+        2.8
+      ],
+      "roughness": 0.89
+    },
+    "ceiling": {
+      "texture": "assets/room_placeholders/event_ceiling_baffles.webp",
+      "tile_m": [
+        2.4,
+        2.4
+      ],
+      "roughness": 0.89
+    }
+  },
+  "boss": {
+    "label": "BOSS / POWER CHAMBER",
+    "floor": {
+      "texture": "assets/room_placeholders/boss_floor_plate.webp",
+      "tile_m": [
+        2.4,
+        2.4
+      ],
+      "roughness": 0.89
+    },
+    "wall": {
+      "texture": "assets/room_placeholders/boss_wall_chevron.webp",
+      "tile_m": [
+        3,
+        3
+      ],
+      "roughness": 0.89
+    },
+    "ceiling": {
+      "texture": "assets/room_placeholders/boss_ceiling_mesh.webp",
+      "tile_m": [
+        1.6,
+        1.6
+      ],
+      "roughness": 0.89
+    }
+  }
+}

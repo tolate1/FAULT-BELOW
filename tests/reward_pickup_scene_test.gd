@@ -171,10 +171,13 @@ func event_and_fortune() -> bool:
  var event=scene.world_events[id]
  event.kind="treasure"
  var terminal: Node3D=scene.event_bodies[id]
+ var label:=terminal.get_child(terminal.get_child_count()-1) as Label3D
+ if not check(label!=null and terminal.get_child(1) is CollisionShape3D,"Event GLB preserves station child indices"):
+  return false
  await aim_at(terminal,0.7)
  var before: int=scene.run_state.credits
  await press_e()
- if not check(event.state=="success" and scene.run_state.credits==before and scene.reward_pickups.size()==1,"Event places its cash in the world"):
+ if not check(event.state=="success" and label.text.ends_with("SUCCESS") and scene.run_state.credits==before and scene.reward_pickups.size()==1,"Event refreshes its original label and places cash in the world"):
   return false
  await frames(35)
  await press_e()

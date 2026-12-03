@@ -1,5 +1,6 @@
 extends StaticBody3D
 signal visual_changed
+const IOArt=preload("res://src/interactive_art.gd")
 const Run=preload("res://src/run_state.gd")
 const Effects=preload("res://src/effects.gd")
 const Catalog=preload("res://src/card_catalog.gd")
@@ -92,6 +93,12 @@ func describe() -> String:
  return detail+"\nE: Open | T: Decline"
 func requires_confirmation() -> bool:
  return hidden or reward in ["blueprint","trap"]
+func dress_case() -> void:
+ for child in get_children():
+  if child is MeshInstance3D and child!=light_strip:
+   child.hide()
+ IOArt.fit_case(self,"cache",AABB(Vector3(-0.62,0,-0.425),Vector3(1.24,1.35,0.85)))
+
 func refresh_visual() -> void:
  if not is_instance_valid(label):
   return
@@ -101,6 +108,7 @@ func refresh_visual() -> void:
  mat.albedo_color=Color(0.45,0.50,0.48) if hidden else colors.get(reward,Color.WHITE)
  if claimed or declined:
   mat.albedo_color=Color(0.18,0.22,0.22)
+ IOArt.show_open(self,claimed)
  visual_changed.emit()
 func decline() -> bool:
  if claimed or declined:
