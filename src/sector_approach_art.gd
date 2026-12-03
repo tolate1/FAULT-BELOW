@@ -79,7 +79,7 @@ func shutter(body: StaticBody3D,facing: Vector3,sector_exit: bool) -> void:
  for x in [-1.48,1.48]:
   Art.block(pivot,Vector3(x,0,0.228),Vector3(0.16,3.13,0.047),OCHRE)
  Art.block(pivot,Vector3(0,0.11,0.245),Vector3(1.72,0.57,0.057),DARK)
- var leaf:=Art.plate(pivot,"",Vector3(0,0.11,0.279),0.135)
+ var leaf:=Art.plate(pivot,"",Vector3(0,0.11,0.279),0.103 if sector_exit else 0.135)
  var frame:=Node3D.new()
  add_child(frame)
  frame.position=body.position
@@ -90,9 +90,21 @@ func shutter(body: StaticBody3D,facing: Vector3,sector_exit: bool) -> void:
   Art.block(frame,Vector3(x,-1.04,0.469),Vector3(0.104,0.32,0.031),ZINC)
  Art.block(frame,Vector3(0,1.63,0.35),Vector3(3.46,0.24,0.26),STEEL)
  var glow:=Art.marker(frame,Vector3(1.57,0.52,0.49),Vector3(0.12,0.23,0.049),AMBER)
- IOArt.mount(frame,"guardian_interlock",AABB(Vector3(-1.72,-0.68,0.42),Vector3(0.40,0.65,0.18)))
+ var interlock:=IOArt.mount(frame,"guardian_interlock",AABB(Vector3(-1.72,-0.68,0.42),Vector3(0.40,0.65,0.18)))
+ var glass:=interlock.find_child("Indicator glass",true,false) as MeshInstance3D
+ var lamp:=StandardMaterial3D.new()
+ lamp.emission_enabled=true
+ glass.material_override=lamp
+ var outline:=Node3D.new()
+ outline.name="GuardianExitOutline"
+ frame.add_child(outline)
+ outline.hide()
+ if sector_exit:
+  for x in [-1.56,1.56]:
+   Art.marker(outline,Vector3(x,-0.10,0.50),Vector3(0.046,2.45,0.022),GREEN)
+  Art.marker(outline,Vector3(0,1.13,0.50),Vector3(3.16,0.047,0.022),GREEN)
  var sign:=Art.plate(frame,"",Vector3(0,1.62,0.491),0.13)
- gates[sector_exit]={"leaf":leaf,"lamp":glow,"header":sign}
+ gates[sector_exit]={"leaf":leaf,"lamp":glow,"header":sign,"indicator":lamp,"outline":outline}
 
 func dress_transfer(body: Node3D,entry: Vector3,center: Vector3,half: Vector2,canopy:=true) -> void:
  var approach:=center+entry*((half.x if absf(entry.x)>0.5 else half.y)-0.15)
@@ -130,11 +142,13 @@ func dress_transfer(body: Node3D,entry: Vector3,center: Vector3,half: Vector2,ca
  brow.add_child(pool)
  pool.position=Vector3(0,-0.21,0.42)
 
-func show_gates(boss_ready: bool,exit_ready: bool,boss_status: String,exit_status: String,boss_name: String,exit_name: String) -> void:
+func show_gates(boss_ready: bool,exit_ready: bool,boss_status: String,exit_status: String,boss_name: String,exit_name: String,exit_color: Color,mark_exit: bool) -> void:
  if gates.has(false):
   update_frame(gates[false],boss_ready,boss_status,boss_name)
  if gates.has(true):
   update_frame(gates[true],exit_ready,exit_status,exit_name)
+  tint(gates[true].indicator,exit_color)
+  gates[true].outline.visible=mark_exit and exit_ready
  if is_instance_valid(floor_pilot):
   tint(floor_pilot,GREEN if boss_ready else AMBER)
  if is_instance_valid(transfer_title):
@@ -147,6 +161,7 @@ func update_frame(data: Dictionary,ready: bool,status: String,title: String) -> 
  data.leaf.text=status
  data.header.text=title
  tint(data.lamp,GREEN if ready else AMBER)
+ tint(data.indicator,GREEN if ready else AMBER)
 
 func tint(mat: StandardMaterial3D,color: Color) -> void:
  mat.albedo_color=color

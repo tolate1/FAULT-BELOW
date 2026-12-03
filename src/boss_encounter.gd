@@ -3,6 +3,9 @@ const Enemy=preload("res://src/enemy.gd")
 signal auxiliary_spawned(foe: Enemy)
 signal auxiliary_defeated(foe: Enemy)
 signal damage(amount: int)
+signal interlock_changed()
+var shield_ring: MeshInstance3D
+var exposed_core: MeshInstance3D
 var boss: Enemy
 var player: CharacterBody3D
 var style: int=1
@@ -30,6 +33,34 @@ func setup(foe: Enemy,target: CharacterBody3D,origin: Vector3,kind: int) -> void
  style=kind
  boss.boss_phase_changed.connect(phase_changed)
  boss.defeated.connect(stop)
+func add_guardian_cues() -> void:
+ var ring:=TorusMesh.new()
+ ring.inner_radius=0.65
+ ring.outer_radius=0.73
+ shield_ring=guardian_marker(ring,Vector3(0,0.95,0),Color(0.23,0.68,0.94))
+ var core:=SphereMesh.new()
+ core.radius=0.16
+ core.height=0.32
+ exposed_core=guardian_marker(core,Vector3(0,1.16,0.36),Color(0.96,0.68,0.25))
+ refresh_guardian_cues()
+
+func guardian_marker(mesh: PrimitiveMesh,at: Vector3,color: Color) -> MeshInstance3D:
+ var marker:=MeshInstance3D.new()
+ marker.mesh=mesh
+ var material:=StandardMaterial3D.new()
+ material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+ material.albedo_color=color
+ marker.material_override=material
+ boss.add_child(marker)
+ marker.position=at
+ return marker
+
+func refresh_guardian_cues() -> void:
+ if not is_instance_valid(shield_ring):
+  return
+ shield_ring.visible=not stopped and boss.boss_rules.objectives>0
+ exposed_core.visible=not stopped and boss.boss_rules.phase==3
+
 func valid_spawn(pos: Vector3,radius: float=0.65) -> bool:
  if pos.distance_to(player.global_position)<1.9 or pos.distance_to(boss.global_position)<1.6:
   return false
@@ -88,12 +119,16 @@ func try_pending_spawns() -> void:
 func objective_defeated(index: int,foe: Enemy) -> void:
  if stopped or not is_instance_valid(boss) or not boss.boss_rules.complete_objective(index): return
  boss.update_label()
+ refresh_guardian_cues()
+ interlock_changed.emit()
  auxiliary_defeated.emit(foe)
 func phase_changed(index: int) -> void:
  if stopped: return
  clear_pattern()
  timer=1.5
  if index==2: spawn_objectives()
+ refresh_guardian_cues()
+ interlock_changed.emit()
 func mark(pos: Vector3,radius: float,color: Color) -> MeshInstance3D:
  var mesh:=MeshInstance3D.new()
  var cylinder:=CylinderMesh.new()
@@ -210,6 +245,7 @@ func description() -> String:
  return "%s / PHASE %d / %s"%[boss.boss_name,boss.phase,hint]
 func stop() -> void:
  stopped=true
+ refresh_guardian_cues()
  pending_objectives.clear()
  clear_pattern()
  for foe in minions:

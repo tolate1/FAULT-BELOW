@@ -142,6 +142,7 @@ var route_gate_open:=false
 var route_choice_line: Node3D
 var boss_gate: StaticBody3D
 var exit_gate: StaticBody3D
+var guardian_exit_open:=false
 var supply_used: bool=false
 var fortune: Fortune
 var wheel: Wheel
@@ -1060,6 +1061,7 @@ func clear_scene() -> void:
  route_choice_line=null
  boss_gate=null
  exit_gate=null
+ guardian_exit_open=false
  boss_encounter=null
  exploration=null
  exploration_ladder=null
@@ -2824,7 +2826,38 @@ func refresh_sector_approach() -> void:
  var cleared_count:=int(cleared.has(1))+int(cleared.has(2))
  var boss_status:=loc("Access clear") if ready else loc("Combat interlock\n%d / 2 rooms clear")%cleared_count
  var exit_status:=loc("Transfer ready") if exit_ready else loc("Guardian interlock")
- sector_approach_art.show_gates(ready,exit_ready,boss_status,exit_status,loc("Containment"),loc("Sector 02 transfer"))
+ var exit_color:=SectorApproachArt.GREEN if exit_ready else SectorApproachArt.AMBER
+ if has_manual_guardian_exit():
+  exit_status=guardian_interlock_status()
+  if not exit_ready and is_instance_valid(boss_encounter):
+   var rules: BossRules=boss_encounter.boss.boss_rules
+   if rules.objectives>0:
+    exit_color=Color(0.23,0.68,0.94)
+ sector_approach_art.show_gates(ready,exit_ready,boss_status,exit_status,loc("Containment"),loc("Sector 02 transfer"),exit_color,has_manual_guardian_exit())
+
+func has_manual_guardian_exit() -> bool:
+ return sector==1 and geometry_version>=GARAGE_ROUTE_VERSION and boss_version>=2
+
+func guardian_interlock_status() -> String:
+ if cleared.has(3):
+  return loc("Transfer ready") if guardian_exit_open else loc("%s: Open transfer shutter")%tutorial_key("interact")
+ if not is_instance_valid(boss_encounter):
+  return loc("Guardian interlock")
+ var rules: BossRules=boss_encounter.boss.boss_rules
+ if rules.objectives>0:
+  return loc("Shield active · %d targets left")%rules.objectives
+ if rules.phase==3:
+  return loc("Core exposed · attack")
+ if rules.phase==2:
+  return loc("Shield down · attack")
+ return loc("Guardian interlock")
+
+func open_guardian_exit() -> void:
+ if guardian_exit_open or not cleared.has(3) or not is_instance_valid(exit_gate):
+  return
+ guardian_exit_open=true
+ exit_gate.set_deferred("position",Vector3(exit_gate.position.x,5.6,exit_gate.position.z))
+ refresh_sector_approach()
 
 func build_floor() -> void:
  if sector==1:
@@ -3023,6 +3056,9 @@ func build_floor() -> void:
    exit_gate=box_at(middle+Vector3.UP*1.6,gate_size,Color(0.46,0.25,0.25))
    if is_instance_valid(sector_approach_art):
     sector_approach_art.shutter(exit_gate,(first-second).normalized(),true)
+    if has_manual_guardian_exit():
+     exit_gate.set_meta("stage",-41)
+     stations.append(exit_gate)
    else:
     IOArt.replace_box(exit_gate,"pressure_door",PI*0.5 if along_x else 0.0,IOArt.LEAF,true)
 func open_arrival_lift(center: Vector3) -> void:
@@ -3190,6 +3226,10 @@ func spawn_floor_enemies(id: int,sleeping: bool=false) -> void:
    boss_encounter.auxiliary_spawned.connect(connect_boss_auxiliary)
    boss_encounter.auxiliary_defeated.connect(on_boss_auxiliary_killed)
    boss_encounter.damage.connect(on_damage)
+   if has_manual_guardian_exit():
+    boss_encounter.add_guardian_cues()
+    boss_encounter.interlock_changed.connect(refresh_sector_approach)
+    refresh_sector_approach()
 func connect_boss_auxiliary(foe: Enemy) -> void:
  foe.damaged.connect(on_enemy_damage)
  foe.strike.connect(on_damage)
@@ -3407,8 +3447,8 @@ func on_kill(room_id: int,foe: Enemy,slot: int) -> void:
   if room_id!=3 and cleared.has(1) and cleared.has(2) and is_instance_valid(boss_gate):
    boss_gate.set_deferred("position",boss_gate.position+Vector3.UP*4.0)
   if room_id==3:
-   if is_instance_valid(exit_gate):
-    exit_gate.set_deferred("position",exit_gate.position+Vector3.UP*4.0)
+   if not has_manual_guardian_exit():
+    open_guardian_exit()
    status="Guardian defeated. Find sector exit."
  if remaining==0:
   status="Sector cleared. Find exit."
@@ -4902,6 +4942,11 @@ func _physics_process(delta: float) -> void:
  if event_interaction(item,stage):
   return
  if bonus_interaction(item,stage):
+  return
+ if stage==-41:
+  prompt.text=guardian_interlock_status()
+  if Input.is_action_just_pressed("interact"):
+   open_guardian_exit()
   return
  if stage==-40:
   prompt.text=loc("%s: Open mandatory exit")%tutorial_key("interact") if cleared.has(1) else loc("Locked until the yard is clear")

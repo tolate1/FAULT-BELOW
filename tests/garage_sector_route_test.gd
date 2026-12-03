@@ -1,5 +1,18 @@
 extends "res://tests/garage_return_test.gd"
 
+var saw_shield:=false
+var saw_exposed_core:=false
+
+func fire_at(target: Enemy) -> bool:
+ if scene.has_manual_guardian_exit() and is_instance_valid(scene.boss_encounter):
+  var fight: Node=scene.boss_encounter
+  var rules: RefCounted=fight.boss.boss_rules
+  if rules.objectives>0 and not saw_shield:
+   saw_shield=check(fight.shield_ring.visible and not fight.exposed_core.visible and not scene.guardian_exit_open,"Warden shield readout follows live objectives")
+  if rules.phase==3 and not saw_exposed_core:
+   saw_exposed_core=check(not fight.shield_ring.visible and fight.exposed_core.visible and not scene.guardian_exit_open,"Exposed core follows the actual vulnerability phase")
+ return await super.fire_at(target)
+
 func shot(label: String) -> void:
  if OS.get_environment("FAULT_BELOW_CAPTURE")!="1":
   return
@@ -59,16 +72,17 @@ func surface_signature() -> Array[String]:
  result.sort()
  return result
 
-func save_and_continue() -> bool:
+func save_and_continue(guardian_open: bool=false) -> bool:
  var profile_path: String=scene.store.path
  var preferences: String=scene.settings_path
  var balance: int=scene.run_state.credits
  var xp: int=scene.profile.xp
  var stock:=Snapshot.stock(scene.shop)
+ var pending_rewards: Array=scene.reward_snapshot()
  var surfaces:=surface_signature()
  var place: Vector3=scene.player.global_position
  var look: Vector3=-scene.player.camera.global_basis.z
- await shot("continue-before")
+ await shot("continue-before" if not guardian_open else "warden-continue-before")
  await key(KEY_ESCAPE)
  if not await choose("Save safe room and exit"):
   return false
@@ -89,7 +103,9 @@ func save_and_continue() -> bool:
   return false
  if not check(not surfaces.is_empty() and surfaces==surface_signature(),"Texture sets, positions and projected UVs are identical after Continue"):
   return false
- await shot("continue-after")
+ if not check(scene.guardian_exit_open==guardian_open and scene.reward_snapshot()==pending_rewards,"Continue restores the shutter without duplicating rewards"):
+  return false
+ await shot("continue-after" if not guardian_open else "warden-continue-after")
  return true
 
 func shop_purchase() -> bool:
@@ -221,9 +237,25 @@ func play_route() -> bool:
  if not await near(station(-6),0.7):
   return false
  await tap("interact")
- if not await collect_drops() or not await fight(3) or not await collect_drops():
+ if not await collect_drops() or not await near(scene.exit_gate,1.5):
   return false
- if not await near(station(-2),0.7):
+ await tap("interact")
+ var outline: Node3D=scene.sector_approach_art.gates[true].outline
+ if not check(not scene.guardian_exit_open and not outline.visible and scene.exit_gate.position.y<2.0,"E cannot open the guardian shutter during combat"):
+  return false
+ if not await fight(3) or not await collect_drops() or not await near(scene.exit_gate,1.5):
+  return false
+ if not check(saw_shield and saw_exposed_core and outline.visible and not scene.guardian_exit_open and scene.exit_gate.position.y<2.0,"The cleared guardian shutter lights up and waits for E"):
+  return false
+ await shot("guardian-exit-ready")
+ await tap("interact")
+ var raised: Vector3=scene.exit_gate.position
+ await tap("interact")
+ if not check(scene.guardian_exit_open and raised.y>4.0 and scene.exit_gate.position==raised,"E opens the guardian shutter exactly once"):
+  return false
+ if not await near_transfer() or not await save_and_continue(true):
+  return false
+ if not check(scene.exit_gate.position.is_equal_approx(raised) and scene.cleared.has(3) and not is_instance_valid(scene.boss_encounter),"Continue restores the raised shutter without respawning the guardian"):
   return false
  var lift: Node3D=station(-2)
  await capture_view("lift",lift.global_position+Vector3.UP*1.30)

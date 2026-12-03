@@ -117,7 +117,7 @@ func win() -> bool:
    if not check(await fight(room),"Clean P9 run wins sector %d room %d"%[sector,room]) or not await collect_drops():
     return false
    await claim_reward(room)
-  if not check(await near(station(-2),0.7),"Clean run walks to sector exit"):
+  if not check(await near_transfer(),"Clean run walks to sector exit"):
    return false
   await tap("interact")
   await tap("interact")

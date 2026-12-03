@@ -127,6 +127,15 @@ func near(body: Node3D,y: float) -> bool:
    return true
  return false
 
+func near_transfer() -> bool:
+ if scene.has_manual_guardian_exit() and not scene.guardian_exit_open:
+  if not await near(scene.exit_gate,1.5):
+   return false
+  await tap("interact")
+  if not scene.guardian_exit_open:
+   return false
+ return await near(station(-2),0.7)
+
 func station(stage: int) -> Node3D:
  for item in scene.stations:
   if item.get_meta("stage",0)==stage:
@@ -474,7 +483,7 @@ func play(seed_value: int, risk: int, investor: bool) -> bool:
   if not check((int(scene.run_state.cards.get("investor",0))>0)==investor,"Investor policy"):
    return false
   print("FULL RUN seed=%d sector=%d open=%d rooms=%d boss=%d caches=%d trials=%d spent=%d close=%d after_next_refill=%d ammo=%d hp=%d"%[seed_value,sector,before,rooms,boss,caches,trial_income,spends,after,after-refill,scene.weapon.reserve+scene.weapon.magazine,scene.hp])
-  if not check(await near(station(-2),0.7),"Walk to exit"):
+  if not check(await near_transfer(),"Walk to exit"):
    return false
   var xp_at_exit: int=scene.profile.xp
   await tap("interact")
@@ -551,7 +560,7 @@ func clean_garage() -> bool:
    if not check(await fight(room),"Clean P9 run wins sector %d room %d"%[sector,room]) or not await collect_drops():
     return false
    await claim_reward(room)
-  if not check(await near(station(-2),0.7),"Clean run walks to sector exit"):
+  if not check(await near_transfer(),"Clean run walks to sector exit"):
    return false
   await tap("interact")
   await tap("interact")
