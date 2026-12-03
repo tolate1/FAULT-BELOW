@@ -1469,7 +1469,7 @@ func run_test() -> void:
  scene.build_world(false)
  scene.profile.xp=1000
  scene.profile.card_level=0
- scene.player.position=Vector3(-9,0.1,7.5)
+ scene.player.position=Vector3(scene.card_gates[0].position.x,0.1,scene.card_gates[0].position.z+0.5)
  scene.player.rotation.y=PI
  scene.player.pitch=-0.25
  scene.player.camera.rotation.x=-0.25
@@ -1493,7 +1493,7 @@ func run_test() -> void:
   await physics_frame
  if not check(scene.card_gates[1].position.y>4.4,"Next card garage opens"):
   return
- scene.player.position=Vector3(-4.5,0.1,3.8)
+ scene.player.position=Vector3(scene.card_gates[1].position.x,0.1,scene.card_gates[1].position.z-3.2)
  scene.player.rotation.y=PI
  scene.player.pitch=0
  scene.player.camera.rotation.x=0
