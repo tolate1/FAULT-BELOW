@@ -2,7 +2,7 @@ name: Windows test build
 on:
   workflow_dispatch:
   push:
-    branches: [codex/windows-a04-pickup-garage, codex/airlock-menu-polish, codex/airlock-live-menu, codex/first-expedition-sequence, codex/first-sector-trade, codex/expedition-garage-return, codex/sector-one-transition, codex/sector-two-intake, codex/first-combat-silhouettes]
+    branches: [codex/windows-a04-pickup-garage, codex/airlock-menu-polish, codex/airlock-live-menu, codex/first-expedition-sequence, codex/first-sector-trade, codex/expedition-garage-return, codex/sector-one-transition, codex/sector-two-intake, codex/first-combat-silhouettes, codex/expedition-objective]
 permissions:
   contents: read
 jobs:

@@ -500,7 +500,7 @@ func apply_hud_layout() -> void:
   ability_hud.queue_redraw()
  var heading_right:=viewport_size.x-24.0*factor
  if is_instance_valid(floor_map):
-  var map_size:=Vector2(300,368) if floor_map.expanded else Vector2(176,212)
+  var map_size:=floor_map.panel_size()
   # Keep even the expanded map above the bottom HUD.
   var map_factor:=minf(factor,(viewport_size.y-128.0*factor)/map_size.y)
   floor_map.size=map_size
@@ -509,9 +509,13 @@ func apply_hud_layout() -> void:
   heading_right=floor_map.position.x-16.0*factor
   floor_map.queue_redraw()
  if is_instance_valid(heading):
-  heading.add_theme_font_size_override("font_size",maxi(10,roundi(16*factor)))
+  heading.add_theme_font_size_override("font_size",maxi(10,roundi((19 if in_run else 16)*factor)))
   heading.position=Vector2.ONE*24.0*factor
   heading.size=Vector2(maxf(1.0,heading_right-heading.position.x),0)
+ if is_instance_valid(run_notice):
+  run_notice.add_theme_font_size_override("font_size",maxi(10,roundi(15*factor)))
+  run_notice.size=Vector2(heading.size.x,0.0)
+  place_run_notice()
  if is_instance_valid(prompt):
   prompt.add_theme_font_size_override("font_size",maxi(10,roundi(17*factor)))
   prompt.size=Vector2(minf(640.0*factor,viewport_size.x-48.0*factor),0)
@@ -731,9 +735,16 @@ var player: Player
 var ui: CanvasLayer
 var prompt: Label
 var heading: Label
+var run_notice: Label
 var crosshair: HitReticle
 var stations: Array[Node3D] = []
-var status: String = ""
+var status_args: Array=[]
+var status_left: float=0.0
+var status: String="":
+ set(value):
+  status=value
+  status_args=[]
+  status_left=5.0
 var in_run: bool = false
 var practice_mode: bool=false
 var tutorial_active: bool=false
@@ -897,13 +908,13 @@ func settle_reward_pickup(pickup: RewardPickup) -> bool:
  match pickup.kind:
   "cr":
    run_state.credits+=pickup.amount
-   status="+%d CR collected"%pickup.amount
+   set_status_message("+%d CR collected",[pickup.amount])
   "xp":
    var collected:=collect_combat_xp(pickup) if pickup.combat_id.x>0 else collect_profile_xp(pickup.amount)
    if not collected:
     status="XP save failed — pickup retained"
     return false
-   status=loc("+%d XP saved")%pickup.amount
+   set_status_message("+%d XP saved",[pickup.amount])
   "supplies":
    weapon.reserve+=pickup.amount
    heal(pickup.heal)
@@ -923,7 +934,10 @@ func settle_reward_pickup(pickup: RewardPickup) -> bool:
     status="Loot collected"
    else:
     run_state.credits+=pickup.amount
-    status="Loot unavailable — +%d CR collected"%pickup.amount if pickup.amount>0 else "Loot unavailable"
+    if pickup.amount>0:
+     set_status_message("Loot unavailable — +%d CR collected",[pickup.amount])
+    else:
+     status="Loot unavailable"
  return true
 
 func tick_reward_pickups(delta: float) -> void:
@@ -993,6 +1007,7 @@ func clear_scene() -> void:
  prompt = null
  crosshair = null
  heading = null
+ run_notice=null
  ability_hud=null
  feedback_label=null
  stations.clear()
@@ -2103,14 +2118,14 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
    if not reward.collected:
     spawn_combat_xp(id,reward.position if id.x==sector else layout.center(0)+Vector3(0,0.83,0))
   apply_effects()
-  status=loc("Sector %d / %d: %s")%[sector,SECTORS,loc(SECTOR_NAMES[sector-1])]
+  var sector_name: String=SECTOR_NAMES[sector-1]
   if resuming:
-   status+=" | CHECKPOINT RESTORED"
+   set_status_message("Expedition resumed · %s",[sector_name])
   elif save_sector_checkpoint():
    last_world_checkpoint_saved=true
-   status+=" | CHECKPOINT SAVED"
+   set_status_message("Entered sector · %s" if keep else "Expedition started · %s",[sector_name])
   else:
-   status+=" | CHECKPOINT SAVE FAILED"
+   status="CHECKPOINT SAVE FAILED"
  elif tutorial_active:
   build_tutorial_route()
  elif practice_mode:
@@ -2175,6 +2190,13 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
  crosshair=HitReticle.new()
  ui.add_child(crosshair)
  if run:
+  run_notice=Label.new()
+  run_notice.mouse_filter=Control.MOUSE_FILTER_IGNORE
+  run_notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+  run_notice.modulate=Color(0.98,0.81,0.55)
+  run_notice.add_theme_constant_override("outline_size",4)
+  ui.add_child(run_notice)
+  heading.resized.connect(place_run_notice)
   weapon_view=WeaponView.new()
   player.camera.add_child(weapon_view)
   weapon_view.equip(weapon.id)
@@ -2907,7 +2929,6 @@ func discover_room() -> void:
  visited[id]=true
  run_state.events.publish("room_entered",{"room":id,"sector":sector})
  var kind: String=layout.rooms[id].kind
- status="Entered "+kind
  if not room_enemies.has(id):
   return
  var center := layout.center(id)
@@ -4431,20 +4452,35 @@ func localized_status(value: String) -> String:
  if value.ends_with(" deployed"):
   return loc("%s deployed")%loc(value.trim_suffix(" deployed"))
  return value
+func set_status_message(key: String, args: Array) -> void:
+ status=key
+ status_args=args
+
+func status_text() -> String:
+ if status_args.is_empty():
+  return localized_status(status)
+ var translated: Array=[]
+ for value in status_args:
+  translated.append(loc(value) if value is String else value)
+ return loc(status)%translated
+
+func place_run_notice() -> void:
+ if is_instance_valid(run_notice):
+  run_notice.position=heading.position+Vector2(0,heading.size.y+4.0)
+
 func build_run_heading() -> String:
- var result: String=""
  if in_run:
-  var objective: String="Find exit" if cleared.has(3) else ("Defeat guardian" if cleared.has(1) and cleared.has(2) else "Clear two combat rooms")
-  result=loc("SECTOR %d/%d   |   CR %d   |   Threats %d\n%s\nLuck %+d | Curses %d | Tech x%.2f")%[sector,SECTORS,run_state.credits,remaining,loc(objective),shop.luck(),Effects.total_curses(run_state),float(stats.technology)]
-  result+="\nXP %d"%profile.xp
+  var clears:=int(cleared.has(1))+int(cleared.has(2))
+  var objective:=loc("Find exit") if cleared.has(3) else (loc("Defeat guardian") if clears==2 else loc("Clear combat rooms · %d/2")%clears)
+  var result:=objective+"\n"+loc("Sector %d/%d · CR %d · XP %d")%[sector,SECTORS,run_state.credits,profile.xp]
   if current_room==3 and is_instance_valid(boss_encounter) and not boss_encounter.stopped:
    result+="\n"+loc(boss_encounter.description())
-  result+="\n"+loc(RunConfig.name_for(difficulty))+" | "+loc(str(layout.rooms[current_room].kind).capitalize())+"  |  "+loc("E interact / M map / Esc pause") if current_room>=0 else "\n"+loc("E interact / M map / Esc pause")
- else:
-  result=loc("HUB | XP %d | Blueprints %d | Cards %d/%d | Class: %s")%[profile.xp,profile.unlocked.size(),profile.card_pool().size(),Catalog.DATA.size(),loc(Classes.spec(profile.selected_class)[0])]
-  result+="\n"+garage_next_step(profile.xp+profile.pending_xp,profile.pending_xp>0) if is_instance_valid(garage_return_art) else ""
- result+="\n"+localized_status(status)
- return result
+  return result
+ var result:=loc("HUB | XP %d | Blueprints %d | Cards %d/%d | Class: %s")%[profile.xp,profile.unlocked.size(),profile.card_pool().size(),Catalog.DATA.size(),loc(Classes.spec(profile.selected_class)[0])]
+ if is_instance_valid(garage_return_art):
+  result+="\n"+garage_next_step(profile.xp+profile.pending_xp,profile.pending_xp>0)
+ return result+"\n"+status_text()
+
 func _physics_process(delta: float) -> void:
  if paused or not is_instance_valid(player) or not player.active or ended:
   return
@@ -4546,7 +4582,13 @@ func _physics_process(delta: float) -> void:
    player.add_recoil(0.0 if reduced_motion else (0.018 if bool(spec[6]) else 0.035))
    weapon_view.shot(0.0 if reduced_motion else (0.025 if bool(spec[6]) else 0.045))
   weapon_view.update(delta,player.aiming,weapon.reload_left>0 or weapon.clear_left>0 or weapon.equip_left>0)
-  heading.text=build_run_heading()
+  var run_heading:=build_run_heading()
+  if heading.text!=run_heading:
+   heading.text=run_heading
+   heading.size.y=0.0
+  status_left=maxf(0.0,status_left-delta)
+  run_notice.text=status_text() if status_left>0.0 else ""
+  run_notice.visible=not run_notice.text.is_empty()
   ability_hud.snapshot=stats
   ability_hud.health=hp
   ability_hud.armor=armor

@@ -26,15 +26,14 @@ func visible_rooms() -> Dictionary:
    if edge.x==id: known[edge.y]=true
    if edge.y==id: known[edge.x]=true
  return known
-func objective() -> String:
- if cleared.has(3): return loc("Reach exit")
- if cleared.has(1) and cleared.has(2): return loc("Defeat guardian")
- return loc("Clear combat rooms")
+func panel_size() -> Vector2:
+ return Vector2(300,352) if expanded else Vector2(176,198)
+
 func _draw() -> void:
- if layout==null: return
- var side:=300.0 if expanded else 176.0
- var footer:=68.0 if expanded else 36.0
- draw_rect(Rect2(0,0,side,side+footer),Color(0.06,0.09,0.10,0.88))
+ if layout==null:
+  return
+ var side:=panel_size().x
+ draw_rect(Rect2(Vector2.ZERO,panel_size()),Color(0.06,0.09,0.10,0.88))
  var known:=visible_rooms()
  if known.is_empty(): return
  var lo:=Vector2(999,999)
@@ -87,7 +86,6 @@ func _draw() -> void:
   arrow.append(arrow[0])
   draw_polyline(arrow,Color(0.07,0.10,0.11),1.5,true)
  draw_string(font,Vector2(8,side+14),loc("M: map | %d/%d")%[visited.size(),layout.rooms.size()],HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color(0.78,0.84,0.83))
- draw_string(font,Vector2(8,side+30),objective(),HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color(0.78,0.84,0.83))
  if expanded:
-  draw_string(font,Vector2(8,side+45),loc("S Start  C Combat  B Boss  X Exit  $ Shop"),HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color(0.78,0.84,0.83))
-  draw_string(font,Vector2(8,side+59),loc("W Wheel  P Cleanser  + Supply  ! Event  K Key vault"),HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color(0.78,0.84,0.83))
+  draw_string(font,Vector2(8,side+29),loc("S Start  C Combat  B Boss  X Exit  $ Shop"),HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color(0.78,0.84,0.83))
+  draw_string(font,Vector2(8,side+43),loc("W Wheel  P Cleanser  + Supply  ! Event  K Key vault"),HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color(0.78,0.84,0.83))

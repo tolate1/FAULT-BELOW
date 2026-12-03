@@ -54,11 +54,11 @@ func _initialize() -> void:
    check(panel.position.x>=0 and panel.position.y>=0 and panel.end.x<=viewport_size.x+0.01 and panel.end.y<=viewport_size.y+0.01,"HUD panel remains inside "+str(viewport_size))
  var font: Font=ThemeDB.fallback_font
  var map_legend:=UiLocale.message("ru","W Wheel  P Cleanser  + Supply  ! Event  K Key vault")
- var map_objective:=UiLocale.message("ru","Clear combat rooms")
+ var run_objective:=UiLocale.message("ru","Clear combat rooms · %d/2")%1
  var ability_line:=UiLocale.message("ru","Q  %s  |  J %s x%d")%["Бастион","ЭМИ-ретранслятор",3]
  var ability_state:=UiLocale.message("ru","%s  |  G %s x%d")%["АКТИВНО 4.5 с","ГРАВИТАЦИЯ",2]
  check(fits_line(font,map_legend,284,11),"Expanded Russian minimap legend fits its panel")
- check(fits_line(font,map_objective,284,12),"Russian minimap objective fits its panel")
+ check(fits_line(font,run_objective,400,19),"Russian expedition objective fits the heading")
  check(fits_line(font,ability_line,260,14),"Long Russian ability/device line fits HUD center panel")
  check(fits_line(font,ability_state,260,14),"Russian ability/grenade state line fits HUD center panel")
 

@@ -4,6 +4,17 @@ extends RefCounted
 const IDS=["en","ru"]
 const NAMES=["English","Русский"]
 const RU={
+ "Clear combat rooms · %d/2": "Зачистите боевые комнаты · %d/2",
+ "Sector %d/%d · CR %d · XP %d": "Сектор %d/%d · CR %d · XP %d",
+ "Expedition resumed · %s": "Экспедиция продолжена · %s",
+ "Expedition started · %s": "Экспедиция началась · %s",
+ "Entered sector · %s": "Переход в сектор · %s",
+ "+%d CR collected": "Подобрано +%d CR",
+ "Supplies collected": "Припасы подобраны",
+ "Loot collected": "Добыча подобрана",
+ "Loot unavailable": "Добыча недоступна",
+ "Loot unavailable — +%d CR collected": "Добыча недоступна — подобрано +%d CR",
+ "XP save failed — pickup retained": "Ошибка сохранения XP — добыча осталась на месте",
  "Access clear": "Доступ открыт",
  "Combat interlock\n%d / 2 rooms clear": "Боевой затвор\nЗачищено %d / 2",
  "Transfer ready": "Переход готов",

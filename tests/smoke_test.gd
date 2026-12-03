@@ -516,11 +516,18 @@ func hud_accessibility_smoke(scene: Node) -> bool:
  if not check(scene.change_language("ru"),"Switch to Russian for pause localization"):
   return false
  var previous_status: String=scene.status
+ var previous_args: Array=scene.status_args
  scene.status="Room cleared — reward cache available"
  var translated_heading: String=scene.build_run_heading()
- if not check(translated_heading.contains("СЕКТОР") and translated_heading.contains("Комната очищена — тайник с наградой доступен") and translated_heading.contains("E — взаимодействие") and scene.floor_map.objective()=="Очистите боевые комнаты","In-world heading, status and minimap objective translated"):
+ if not check(translated_heading.begins_with("Зачистите боевые комнаты · 0/2") and translated_heading.contains("Сектор") and translated_heading.get_slice_count("\n")==2 and scene.status_text()=="Комната очищена — тайник с наградой доступен","Persistent Russian objective and separate event"):
   return false
- scene.status=previous_status
+ scene.set_status_message("+%d CR collected",[80])
+ if not check(scene.status_text()=="Подобрано +80 CR","Localized formatted pickup"):
+  return false
+ scene.set_status_message("Expedition resumed · %s",["Maintenance tunnels"])
+ if not check(scene.status_text()=="Экспедиция продолжена · Технические тоннели","Localized checkpoint notice and sector name"):
+  return false
+ scene.set_status_message(previous_status,previous_args)
  scene.set_paused(true)
  await process_frame
  if not check(tree_has_text(scene.ui,"ПАУЗА") and tree_has_text(scene.ui,"Продолжить") and tree_has_text(scene.ui,"Настройки"),"Pause menu translated"):
@@ -581,7 +588,8 @@ func hud_accessibility_smoke(scene: Node) -> bool:
    scene.apply_hud_layout()
    await process_frame
    var map_rect:=Rect2(scene.floor_map.position,scene.floor_map.size*scene.floor_map.scale)
-   if not check(bounds.encloses(map_rect) and not map_rect.intersects(panels[2]) and bounds.encloses(scene.heading.get_rect()) and not scene.heading.get_rect().intersects(map_rect),"Heading and compact/expanded minimap stay inside bounds"):
+   var notice_rect: Rect2=scene.run_notice.get_rect()
+   if not check(bounds.encloses(map_rect) and not map_rect.intersects(panels[2]) and bounds.encloses(scene.heading.get_rect()) and not scene.heading.get_rect().intersects(map_rect) and not notice_rect.intersects(map_rect) and not notice_rect.intersects(scene.heading.get_rect()),"Objective, notice and compact/expanded minimap stay inside bounds"):
     return false
   scene.floor_map.expanded=false
   scene.apply_hud_layout()
@@ -2392,7 +2400,7 @@ func run_test() -> void:
  scene.resume_checkpoint()
  if not check(scene.world_events[event_room_id].state=="declined" and scene.world_events[event_room_id].interact(scene.run_state).is_empty(),"Event state restored once"):
   return
- if not check(scene.floor_map.events.size()==2 and scene.floor_map.visible_rooms().has(6) and scene.floor_map.objective()=="Clear combat rooms","Restored map and fog"):
+ if not check(scene.floor_map.events.size()==2 and scene.floor_map.visible_rooms().has(6) and scene.build_run_heading().begins_with("Clear combat rooms · 0/2"),"Restored map and fog"):
   return
  if not check(scene.current_room==6 and scene.cleared.has(1) and scene.remaining==4 and scene.run_state.credits==safe_balance and scene.fortune.pending==safe_pending and scene.shop.rng.state==safe_rng,"Restore safe room, paid wheel and RNG"):
   return
