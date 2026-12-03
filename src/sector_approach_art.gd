@@ -94,7 +94,7 @@ func shutter(body: StaticBody3D,facing: Vector3,sector_exit: bool) -> void:
  var sign:=Art.plate(frame,"",Vector3(0,1.62,0.491),0.13)
  gates[sector_exit]={"leaf":leaf,"lamp":glow,"header":sign}
 
-func dress_transfer(body: Node3D,entry: Vector3,center: Vector3,half: Vector2) -> void:
+func dress_transfer(body: Node3D,entry: Vector3,center: Vector3,half: Vector2,canopy:=true) -> void:
  var approach:=center+entry*((half.x if absf(entry.x)>0.5 else half.y)-0.15)
  var side:=Vector3(-entry.z,0,entry.x)
  var station_floor:=Vector3(body.position.x,0,body.position.z)
@@ -112,6 +112,8 @@ func dress_transfer(body: Node3D,entry: Vector3,center: Vector3,half: Vector2) -
  Art.block(console,Vector3(0,0.35,0.413),Vector3(1.25,0.40,0.045),STEEL)
  transfer_panel=Art.plate(console,"",Vector3(0,0.35,0.444),0.115)
  transfer_badge=Art.marker(console,Vector3(-0.45,0.603,0.404),Vector3(0.24,0.074,0.072),GREEN)
+ if not canopy:
+  return
  var brow:=Node3D.new()
  add_child(brow)
  brow.position=station_floor+Vector3.UP*2.20
@@ -137,6 +139,7 @@ func show_gates(boss_ready: bool,exit_ready: bool,boss_status: String,exit_statu
   tint(floor_pilot,GREEN if boss_ready else AMBER)
  if is_instance_valid(transfer_title):
   transfer_title.text=exit_name
+ if is_instance_valid(transfer_panel):
   transfer_panel.text=exit_status
   tint(transfer_badge,GREEN if exit_ready else AMBER)
 

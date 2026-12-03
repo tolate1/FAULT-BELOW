@@ -2111,7 +2111,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   station(layout.center(4)+Vector3(3,0.7,-3.0),"Next sector" if sector<SECTORS else "Evacuation",-2)
   if is_instance_valid(sector_approach_art):
    var exit_center:=layout.center(4)
-   sector_approach_art.dress_transfer(stations.back(),(layout.center(3)-exit_center).normalized(),exit_center,layout.module(4).half)
+   sector_approach_art.dress_transfer(stations.back(),(layout.center(3)-exit_center).normalized(),exit_center,layout.module(4).half,geometry_version<GARAGE_ROUTE_VERSION)
    if geometry_version>=GARAGE_ROUTE_VERSION:
     var lift_target: Vector3=stations.back().position
     RouteArt.lift(world,Vector3(lift_target.x,0,lift_target.z-1.15),loc(SECTOR_NAMES[1]))

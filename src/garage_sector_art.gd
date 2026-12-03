@@ -59,4 +59,4 @@ static func lift(parent: Node3D, point: Vector3, sector_name: String, angle:=0.0
  Art.block(cab,Vector3(0,0.031,0.70),Vector3(3.54,0.052,1.90),STEEL)
  for x in [-1.58,1.58]:
   line(cab,Vector3(x,0,0.13),Vector3(x,0,1.60),AMBER,0.053)
- lamp(cab,Vector3(0,2.61,0.60),true)
+ lamp(cab,Vector3(0,3.39,-0.06),true)
