@@ -3,11 +3,24 @@ extends "res://tests/garage_return_test.gd"
 func shot(label: String) -> void:
  if OS.get_environment("FAULT_BELOW_CAPTURE")!="1":
   return
- var size:=Vector2i(1920,1080) if OS.get_environment("FAULT_CAPTURE_1080")=="1" else Vector2i(1280,720)
- if root.size!=size:
-  root.size=size
-  await frame()
- await super.shot(label)
+ if OS.get_environment("FAULT_CAPTURE_1080")!="1":
+  await super.shot(label)
+  return
+ # Keep the gameplay window at its test size and resize only for capture.
+ var old_size:=root.size
+ RenderingServer.render_loop_enabled=true
+ DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+ root.size=Vector2i(1920,1080)
+ for i in range(4):
+  await process_frame
+  await RenderingServer.frame_post_draw
+ var image:=root.get_texture().get_image()
+ assert(image.get_size()==Vector2i(1920,1080))
+ image.save_png("res://captures/garage-return-"+language+"-"+outcome+"-"+label+".png")
+ root.size=old_size
+ await process_frame
+ await RenderingServer.frame_post_draw
+ RenderingServer.render_loop_enabled=false
 
 func capture_view(label: String, point: Vector3) -> void:
  aim(point)
@@ -20,7 +33,7 @@ func boot_garage() -> bool:
  scene.store.path=store.path
  scene.settings_path="user://garage_sector_"+language+"_settings.cfg"
  root.add_child(scene)
- root.size=Vector2i(1920,1080) if OS.get_environment("FAULT_CAPTURE_1080")=="1" else Vector2i(1280,720)
+ root.size=Vector2i(1280,720)
  await frame()
  if language=="ru":
   if not await choose("MainMore") or not await choose("First-run preferences"):
