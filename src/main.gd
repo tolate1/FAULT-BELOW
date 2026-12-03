@@ -34,6 +34,7 @@ var exploration: Exploration
 var vault_gate: StaticBody3D
 var key_terminal: Node3D
 var vault_terminal: Node3D
+const IntakeArt=preload("res://src/intake_art.gd")
 const ElectricalZone=preload("res://src/electrical_zone.gd")
 var electrical_zones: Array[ElectricalZone]=[]
 const RunConfig=preload("res://src/run_config.gd")
@@ -2735,19 +2736,24 @@ func build_floor() -> void:
   var wall_color: Color=Modules.WALLS[sector-1] if geometry_version>=2 else Color(0.29,0.34,0.34)
   var first_arena:=sector==1 and i==1
   var mid_arena:=sector==1 and i==2
+  var intake:=sector==2 and geometry_version>=3 and i==1
+  var intake_start:=sector==2 and geometry_version>=3 and i==0
   if first_arena:
    color=Color(0.27,0.31,0.29)
    wall_color=Color(0.39,0.43,0.39)
   if mid_arena:
    color=Color(0.30,0.33,0.31)
    wall_color=Color(0.34,0.40,0.42)
+  if intake or intake_start:
+   color=Color(0.35,0.36,0.32)
+   wall_color=IntakeArt.WALL
   box_at(center+Vector3(0,-0.25,0),Vector3(half.x*2+0.4,0.5,half.y*2+0.4),color)
   var outdoors: bool=geometry_version>=3 and sector==3 and kind in ["combat","boss","explore","event"]
   if not outdoors:
    box_at(center+Vector3.UP*(height+0.15),Vector3(half.x*2+0.4,0.3,half.y*2+0.4),wall_color)
   var lamp := OmniLight3D.new()
   lamp.omni_range=13.0
-  lamp.light_energy=0.72 if first_arena or mid_arena else 1.1
+  lamp.light_energy=0.62 if intake or intake_start else (0.72 if first_arena or mid_arena else 1.1)
   lamp.light_color=[Color(0.89,0.95,1.0),Color(1.0,0.82,0.62),Color(0.83,0.79,1.0)][sector-1]
   world.add_child(lamp)
   lamp.position=center+Vector3.UP*(height-0.5)
@@ -2766,6 +2772,24 @@ func build_floor() -> void:
    var axis: float=Modules.vertical_route(layout.rooms[i].variant,sector).x if geometry_version>=10 else 0.0
    sector_approach_art.dress_approach(center,half,height,incoming,outgoing,axis)
   var obstacles: Array=[]
+  if intake or intake_start:
+   var dressing:=IntakeArt.new()
+   dressing.name="DistributionBay" if intake else "MaintenanceArrival"
+   world.add_child(dressing)
+   dressing.position=center
+   if intake:
+    dressing.chamber(half,height,(layout.center(0)-center).normalized())
+    var screen:=box_at(center+IntakeArt.SCREEN_POSITION,IntakeArt.SCREEN_SIZE,IntakeArt.DARK)
+    screen.set_meta("module_structure",i)
+    var position:=Vector2(IntakeArt.SCREEN_POSITION.x,IntakeArt.SCREEN_POSITION.z)
+    var footprint:=Vector2(IntakeArt.SCREEN_SIZE.x,IntakeArt.SCREEN_SIZE.z)
+    obstacles.append(Rect2(position-footprint*0.5,footprint))
+   else:
+    var toward: Vector3=(layout.center(1)-center).normalized()
+    var reach:=half.x if absf(toward.x)>0.5 else half.y
+    var corridor: Dictionary=Modules.corridor(center,layout.center(1),half,layout.module(1).half)
+    dressing.portal(toward*(reach-0.11),toward,corridor.length)
+    dressing.floor_track(toward*2.4,toward*(reach-0.15),IntakeArt.ZINC,0.11)
   for prop in Modules.architecture(kind,layout.rooms[i].variant,sector,geometry_version):
    var architecture_body:=box_at(center+prop.position,prop.size,prop.color)
    architecture_body.set_meta("module_structure",i)
@@ -2786,6 +2810,7 @@ func build_floor() -> void:
       FirstArenaArt.dress_cover(cover_body,size)
    if geometry_version>=3 and sector==2:
     var zone:=ElectricalZone.new()
+    zone.recessed_grate=intake
     world.add_child(zone)
     zone.position=center+Vector3(-4.5,0.035,2.1)
     zone.strike.connect(func(amount: int): on_damage(amount,"electrical"))
@@ -2903,7 +2928,7 @@ func discover_room() -> void:
    foe.set_elite(Encounters.elite(sector,id,i,layout.seed_value,difficulty))
   world.add_child(foe)
   foe.position=center+(Vector3(0,0.1,0) if foe.boss else offsets[i])
-  if sector==1 and id in [1,2]:
+  if (sector==1 and id in [1,2]) or (sector==2 and geometry_version>=3 and id==1):
    FirstArenaArt.dress_enemy(foe)
   foe.damaged.connect(on_enemy_damage)
   foe.defeated.connect(on_kill.bind(id,foe,i))
