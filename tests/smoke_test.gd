@@ -2400,7 +2400,7 @@ func run_test() -> void:
  scene.resume_checkpoint()
  if not check(scene.world_events[event_room_id].state=="declined" and scene.world_events[event_room_id].interact(scene.run_state).is_empty(),"Event state restored once"):
   return
- if not check(scene.floor_map.events.size()==2 and scene.floor_map.visible_rooms().has(6) and scene.build_run_heading().begins_with("Clear combat rooms · 0/2"),"Restored map and fog"):
+ if not check(scene.floor_map.events.size()==2 and scene.floor_map.visible_rooms().has(6) and scene.build_run_heading().begins_with("Clear combat rooms · 1/2"),"Restored map, fog and combat progress"):
   return
  if not check(scene.current_room==6 and scene.cleared.has(1) and scene.remaining==4 and scene.run_state.credits==safe_balance and scene.fortune.pending==safe_pending and scene.shop.rng.state==safe_rng,"Restore safe room, paid wheel and RNG"):
   return
