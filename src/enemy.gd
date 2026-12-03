@@ -3,6 +3,7 @@ signal defeated
 signal damaged(event: Dictionary)
 signal strike(amount: int)
 signal boss_phase_changed(phase_index: int)
+const UiLocale=preload("res://src/ui_locale.gd")
 const BossRules=preload("res://src/boss_rules.gd")
 var boss_rules: BossRules
 var objective_name: String=""
@@ -36,6 +37,7 @@ var aim_direction: Vector3=Vector3.ZERO
 var dead: bool=false
 var mesh: MeshInstance3D
 var label: Label3D
+var compact_label: bool=false
 var material: StandardMaterial3D
 var beam: MeshInstance3D
 var attack_serial: int=0
@@ -119,10 +121,10 @@ func _ready() -> void:
  add_child(mesh)
  paint(base_color())
  label=Label3D.new()
- label.position.y=shape.height+0.3
+ label.position.y=shape.height+(0.20 if compact_label else 0.30)
  label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
  label.font_size=30
- label.pixel_size=0.005
+ label.pixel_size=0.0039 if compact_label else 0.005
  add_child(label)
  beam=MeshInstance3D.new()
  add_child(beam)
@@ -136,7 +138,8 @@ func update_label() -> void:
  elif not objective_name.is_empty():
   label.text="%s | %d HP"%[objective_name,hp]
  else:
-  label.text="%s%s | %d HP%s" % [archetype.to_upper(),(" / "+elite.to_upper()) if not elite.is_empty() else "",hp,(" +%d shield"%elite_shield) if elite_shield>0 else ""]
+  var display_name:=UiLocale.message(TranslationServer.get_locale(),archetype.capitalize()) if compact_label else archetype.to_upper()
+  label.text="%s%s | %d HP%s" % [display_name,(" / "+elite.to_upper()) if not elite.is_empty() else "",hp,(" +%d shield"%elite_shield) if elite_shield>0 else ""]
  var flags: Array[String]=[]
  if stun_left>0: flags.append("STUN")
  if slow_left>0: flags.append("SLOW")

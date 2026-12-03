@@ -72,6 +72,7 @@ const AbilityHud=preload("res://src/ability_hud.gd")
 const HitReticle=preload("res://src/hit_reticle.gd")
 const WeaponView=preload("res://src/weapon_view.gd")
 const Navigation=preload("res://src/room_navigation.gd")
+const ExpeditionEnemyArt=preload("res://src/expedition_enemy_art.gd")
 const Encounters=preload("res://src/encounters.gd")
 const Grenades=preload("res://src/grenade_catalog.gd")
 const Pulse=preload("res://src/pulse_projectile.gd")
@@ -1100,6 +1101,10 @@ func menu_scroll_panel(width: float=440.0) -> VBoxContainer:
  return panel
 func apply_language(locale: String) -> void:
  TranslationServer.set_locale(UiLocale.normalize(locale))
+ if is_instance_valid(world):
+  for node in world.get_children():
+   if node is Enemy and node.compact_label:
+    node.update_label()
  update_first_arena_signs()
  refresh_sector_approach()
  refresh_garage_return()
@@ -2926,9 +2931,12 @@ func discover_room() -> void:
    foe.configure(types[i],sector)
    if geometry_version>=3 and sector==3: foe.vision_range=9.5
    foe.set_elite(Encounters.elite(sector,id,i,layout.seed_value,difficulty))
+  foe.compact_label=sector==1 and id in [1,2] and ExpeditionEnemyArt.supports(foe.archetype)
   world.add_child(foe)
   foe.position=center+(Vector3(0,0.1,0) if foe.boss else offsets[i])
-  if (sector==1 and id in [1,2]) or (sector==2 and geometry_version>=3 and id==1):
+  if foe.compact_label:
+   ExpeditionEnemyArt.new().build(foe)
+  elif (sector==1 and id in [1,2]) or (sector==2 and geometry_version>=3 and id==1):
    FirstArenaArt.dress_enemy(foe)
   foe.damaged.connect(on_enemy_damage)
   foe.defeated.connect(on_kill.bind(id,foe,i))
