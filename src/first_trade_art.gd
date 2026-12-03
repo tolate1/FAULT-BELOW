@@ -19,6 +19,8 @@ var offers: Array[Dictionary]=[]
 var reroll_plate: Label3D
 var signs: Array[Label3D]=[]
 var previous: Array=[]
+var three_lot_layout:=false
+var shop_origin:=Vector3.ZERO
 
 static func tr_source(source: String) -> String:
  return Locale.message(TranslationServer.get_locale(),source)
@@ -38,6 +40,7 @@ static func drum(parent: Node3D, pos: Vector3, top: float, base: float, height: 
 
 func arrange(layout: Layout) -> void:
  var shop:=layout.center(5)
+ shop_origin=shop
  Art.block(self,shop+Vector3(0,0.016,-0.6),Vector3(10.7,0.026,9.2),RUBBER)
  for side in [-1,1]:
   Art.block(self,shop+Vector3(side*5.28,0.034,-0.6),Vector3(0.082,0.013,9.1),CREAM)
@@ -74,7 +77,39 @@ func arrange(layout: Layout) -> void:
    label.set_meta("legend","Fortune wheel" if room==6 else "Supplies")
    signs.append(label)
 
-func dress_offer(stand: Node3D, face_forward: bool) -> void:
+static func present_drum(stand: Node3D) -> void:
+ stand.get_child(0).hide()
+ drum(stand,Vector3(0,0.075,0),0.66,0.69,0.15,METAL)
+ drum(stand,Vector3(0,0.49,0),0.60,0.65,0.83,ENAMEL)
+ drum(stand,Vector3(0,0.80,0),0.64,0.64,0.055,METAL)
+ var ring:=TorusMesh.new()
+ ring.inner_radius=0.54
+ ring.outer_radius=0.67
+ ring.rings=24
+ ring.ring_segments=10
+ var marker:=MeshInstance3D.new()
+ marker.mesh=ring
+ marker.material_override=Art.matte(GREEN,0.43)
+ stand.add_child(marker)
+ marker.position.y=0.925
+ for x in [-0.20,0.20]:
+  Art.block(stand,Vector3(x,0.39,0.604),Vector3(0.048,0.46,0.014),CREAM)
+
+func dress_offer(stand: Node3D, face_forward: bool, route:=false) -> void:
+ if route:
+  three_lot_layout=true
+  present_drum(stand)
+  stand.set_meta("trade_display",true)
+  stand.label.hide()
+  stand.card.position.y=1.63
+  var face:=Art.block(stand,Vector3(0,1.08,0.46),Vector3(1.06,0.32,0.062),RUBBER)
+  var title:=Art.plate(stand,"",Vector3(0,2.13,0.06),0.119)
+  title.width=650
+  title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+  var price:=Art.plate(face,"",Vector3(0,0,0.036),0.19)
+  var pilot:=Art.marker(stand,Vector3(0,0.945,0.655),Vector3(0.25,0.024,0.029),GREEN)
+  offers.append({"stand":stand,"title":title,"price":price,"clip":pilot})
+  return
  stand.set_meta("trade_display",true)
  stand.get_child(0).hide()
  stand.card.hide()
@@ -161,16 +196,34 @@ func sync(model: Shop, full: bool, force: bool=false) -> void:
  previous=stamp
  for label in signs:
   label.text=tr_source(label.get_meta("legend","Supply counter")).to_upper()
+ var displayed: Array[int]=[]
+ if three_lot_layout:
+  for i in range(model.offers.size()):
+   if model.offers[i].kind!="empty" and displayed.size()<3:
+    displayed.append(i)
+  for i in range(model.offers.size()):
+   if i not in displayed and displayed.size()<3:
+    displayed.append(i)
  for i in range(offers.size()):
   var art:=offers[i]
   var offer:=model.offers[i]
+  if three_lot_layout:
+   var stand: Node3D=art.stand
+   var slot:=displayed.find(i)
+   stand.visible=slot>=0
+   stand.get_child(1).set_deferred("disabled",slot<0)
+   if slot<0:
+    continue
+   stand.position=shop_origin+Vector3((slot-1)*2.42,0,-4.10)
+   stand.present("", "empty" if offer.sold else ("weapon" if offer.kind=="weapon" else "unknown" if offer.kind=="mystery" and not offer.get("revealed",false) else "card"))
   var reason:=unavailable(offer,model,full)
   var quoted: String="%d CR"%Effects.price(model.run,int(offer.price))
   art.title.text=offer_title(offer) if not offer.sold else tr_source("SOLD")
   art.price.text=tr_source(reason) if not reason.is_empty() and reason!="Insufficient credits" else quoted
   if offer.sold:
    art.price.text="—"
-  art.back.text=art.title.text+"\n"+art.price.text
+  if not three_lot_layout:
+   art.back.text=art.title.text+"\n"+art.price.text
   var color:=GREEN if reason.is_empty() else (AMBER if reason=="Insufficient credits" else GREY)
   art.price.modulate=color
   art.clip.albedo_color=color

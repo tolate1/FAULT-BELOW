@@ -23,6 +23,8 @@ var boss_version: int=2
 const Modules=preload("res://src/room_modules.gd")
 const Exploration=preload("res://src/exploration.gd")
 const CURRENT_GEOMETRY_VERSION: int=10
+const GARAGE_ROUTE_VERSION: int=11
+const RouteArt=preload("res://src/garage_sector_art.gd")
 var geometry_version: int=CURRENT_GEOMETRY_VERSION
 var secret_panel: StaticBody3D
 var secret_terminal: Node3D
@@ -128,6 +130,10 @@ var room_enemies: Dictionary={}
 var current_room: int=-1
 const SectorApproachArt=preload("res://src/sector_approach_art.gd")
 var sector_approach_art: SectorApproachArt
+var route_gate: StaticBody3D
+var route_outline: Node3D
+var route_gate_open:=false
+var route_choice_line: Node3D
 var boss_gate: StaticBody3D
 var exit_gate: StaticBody3D
 var supply_used: bool=false
@@ -1042,6 +1048,10 @@ func clear_scene() -> void:
  run_state = null
  layout=null
  floor_map=null
+ route_gate=null
+ route_outline=null
+ route_gate_open=false
+ route_choice_line=null
  boss_gate=null
  exit_gate=null
  boss_encounter=null
@@ -1249,8 +1259,8 @@ func show_menu(message: String="") -> void:
  ui.add_child(menu)
  var resumable:=not profile.checkpoint.is_empty() and Checkpoint.valid(profile.checkpoint)
  var first:=needs_first_expedition()
- var caption:="New expedition"
- var primary_action:=func(): show_briefing(false,not profile.checkpoint.is_empty())
+ var caption:="Enter garage"
+ var primary_action:=func(): build_world(false)
  var description:=""
  if resumable:
   caption="Continue"
@@ -1258,8 +1268,7 @@ func show_menu(message: String="") -> void:
   description=loc("Sector %d of %d")%[profile.checkpoint.sector,SECTORS]
  elif first:
   caption="Start game"
-  primary_action=open_tutorial
-  description=loc("Training first, then your first expedition")
+  description=loc("Learn the route from the garage")
  var nav: Array=[
   ["MainGarage",loc("Garage"),func(): build_world(false)],
   ["MainTraining",loc("Training"),show_training_menu],
@@ -1270,7 +1279,7 @@ func show_menu(message: String="") -> void:
  if not can_save:
   error=loc(store.error) if message.is_empty() else error+"\n"+loc(store.error)
  menu.setup(loc(caption),primary_action,description,nav,loc("Quit"),func(): get_tree().quit(),
-  loc("Skip training") if first else "",func(): show_briefing(false,false,true),error,can_save or first)
+  "",func(): pass,error,true)
 
 func show_training_menu() -> void:
  var panel:=records_panel("Training")
@@ -1286,7 +1295,7 @@ func show_more_menu() -> void:
  if not first_launch_complete:
   button(panel,"First-run preferences",show_first_launch)
  if not profile.checkpoint.is_empty():
-  var replace:=button(panel,"New expedition...",func(): show_briefing(false,true))
+  var replace:=button(panel,"New expedition...",func(): build_world(false))
   replace.name="ReplaceExpedition"
   replace.disabled=not can_save
   var discard:=button(panel,"Discard checkpoint...",func(): confirm_discard_checkpoint(panel))
@@ -1309,11 +1318,7 @@ func finish_guided_training() -> void:
   tutorial_complete=true
   first_launch_complete=true
   save_controls()
-  show_briefing(false,false,true)
- elif not profile.checkpoint.is_empty():
-  show_menu()
- else:
-  show_briefing()
+ build_world(false)
 
 func show_controls() -> void:
  var panel:=settings_panel("CONTROLS")
@@ -1513,23 +1518,28 @@ func show_briefing(from_hub: bool=false,replace_existing: bool=false,first_exped
    notice.text=loc("Invalid seed: enter a decimal number from 0 to 4294967295.")
    return
   var id: String=available[class_select.selected]
-  if not start_configured(id,RunConfig.IDS[risk.selected],parsed,replacing and confirmation.button_pressed):
+  if not start_configured(id,RunConfig.IDS[risk.selected],parsed,replacing and confirmation.button_pressed,from_hub):
    notice.text=loc("Cannot start: invalid configuration, existing checkpoint or save failure."))
  button(panel,"Back",func():
   if briefing_from_hub: build_world(false)
   else: show_menu())
-func start_configured(id: String,risk: String,seed_value: int,replace_confirmed: bool=false) -> bool:
+func start_configured(id: String,risk: String,seed_value: int,replace_confirmed: bool=false,garage_route: bool=false) -> bool:
  if in_run or not can_save or (not profile.checkpoint.is_empty() and not replace_confirmed) or not RunConfig.valid(risk) or not profile.class_available(id) or seed_value< -1 or seed_value>4294967295:
   return false
  var old_class:=profile.selected_class
  var old_checkpoint:=profile.checkpoint.duplicate(true)
  profile.selected_class=id
- build_world(true,seed_value,false,{},risk)
+ var first:=needs_first_expedition()
+ build_world(true,seed_value,false,{},risk,false,false,garage_route)
  if not in_run or not last_world_checkpoint_saved:
   profile.selected_class=old_class
   profile.checkpoint=old_checkpoint
   show_menu("Unable to save new expedition. Previous progress retained.")
   return false
+ if first:
+  tutorial_complete=true
+  first_launch_complete=true
+  save_controls()
  return true
 func open_menu_archive() -> void:
  archive_from_hub=false
@@ -1869,7 +1879,7 @@ func restore_sector_checkpoint(d: Dictionary) -> void:
  weapon.clear_left=d.clear_left
  weapon.equip_left=d.equip_left
  weapon.jammed=d.jammed
-func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, restored: Dictionary={},requested_difficulty: String="standard",training: bool=false,guided: bool=false) -> void:
+func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, restored: Dictionary={},requested_difficulty: String="standard",training: bool=false,guided: bool=false,garage_route: bool=false) -> void:
  if training and (run or continuing or not restored.is_empty()):
   return
  last_world_checkpoint_saved=false
@@ -1886,7 +1896,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
  var event_count: int=int(restored.get("event_count",0)) if resuming else (layout.event_count if keep else 2)
  var catalog_version: int=int(restored.get("event_catalog",1)) if resuming else (event_catalog if keep else 2)
  var encounter_version: int=int(restored.get("boss_version",1)) if resuming else (boss_version if keep else 2)
- var chosen_geometry: int=int(restored.get("geometry_version",1)) if resuming else (geometry_version if keep else CURRENT_GEOMETRY_VERSION)
+ var chosen_geometry: int=int(restored.get("geometry_version",1)) if resuming else (geometry_version if keep else (GARAGE_ROUTE_VERSION if garage_route else CURRENT_GEOMETRY_VERSION))
  var chosen_difficulty: String=restored.get("difficulty","standard") if resuming else (difficulty if keep else requested_difficulty)
  clear_scene()
  if not keep:
@@ -1941,6 +1951,8 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
  e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
  e.ambient_light_color = Color(0.85,0.9,0.85)
  e.ambient_light_energy = 0.7*graphics_brightness
+ if run and geometry_version>=GARAGE_ROUTE_VERSION and sector==1:
+  e.background_color=Color(0.30,0.36,0.37)
  if run and geometry_version>=3 and sector==3:
   e.background_color=Color(0.20,0.25,0.22)
   e.ambient_light_color=Color(0.72,0.82,0.72)
@@ -2002,7 +2014,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
     offset=positions[i-4]
    pedestal.position=shop_center+offset
    if is_instance_valid(trade_art):
-    trade_art.dress_offer(pedestal,offset.z<0.0)
+    trade_art.dress_offer(pedestal,offset.z<0.0,geometry_version>=GARAGE_ROUTE_VERSION)
    pedestal.set_meta("stage",-10-i)
    stations.append(pedestal)
    pedestals.append(pedestal)
@@ -2061,14 +2073,29 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
     starter_pedestal.present(str(Weapon.DATA[starter_offer][0])+"\nFREE STARTER","weapon")
   card_choice=Choice.new(run_state,seed_value+317)
   var choice_center:=layout.center(8)
+  var arrival_choice:=geometry_version>=GARAGE_ROUTE_VERSION and sector==2
+  var card_center:=layout.center(0) if arrival_choice else choice_center
   for i in range(3):
    var stand:=Pedestal.new()
    world.add_child(stand)
-   stand.position=choice_center+Vector3([-4.5,-2.0,2.0][i],0,3.5)
+   stand.position=card_center+(Vector3([-2.35,0.0,2.35][i],0,-0.65) if arrival_choice else Vector3([-4.5,-2.0,2.0][i],0,3.5))
+   if arrival_choice:
+    TradeArt.present_drum(stand)
+    stand.hover_height=1.55
    stand.set_meta("stage",-20-i)
    stations.append(stand)
    choice_pedestals.append(stand)
-  station(choice_center+Vector3(-3,0.7,-3),"Decline card group",-23)
+  station(card_center+Vector3(4.3,0.7,0.0) if arrival_choice else choice_center+Vector3(-3,0.7,-3),"Decline card group",-23)
+  if arrival_choice:
+   route_choice_line=Node3D.new()
+   world.add_child(route_choice_line)
+   route_choice_line.position=card_center
+   RouteArt.line(route_choice_line,Vector3(-2.35,0,-0.65),Vector3(2.35,0,-0.65),RouteArt.BLUE)
+   RouteArt.plaque(route_choice_line,loc("Choose one"),Vector3(0,2.52,-0.58),2.65)
+   RouteArt.lift(world,card_center+Vector3(0,0,4.50),loc(SECTOR_NAMES[1]),PI)
+   if not resuming:
+    player.position=card_center+Vector3(0,0.10,5.55)
+    open_arrival_lift(card_center)
   services=Services.new(run_state,card_choice,seed_value+809)
   var lab:=layout.center(7)
   add_service("analyze",choice_center+Vector3(-4.5,0.7,-1.7))
@@ -2085,6 +2112,9 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   if is_instance_valid(sector_approach_art):
    var exit_center:=layout.center(4)
    sector_approach_art.dress_transfer(stations.back(),(layout.center(3)-exit_center).normalized(),exit_center,layout.module(4).half)
+   if geometry_version>=GARAGE_ROUTE_VERSION:
+    var lift_target: Vector3=stations.back().position
+    RouteArt.lift(world,Vector3(lift_target.x,0,lift_target.z-1.15),loc(SECTOR_NAMES[1]))
   cleanse_index=0
   room_enemies={1:2,2:3,3:1}
   remaining=6
@@ -2095,6 +2125,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
    if is_instance_valid(trade_art):
     trade_art.sync(shop,hp>=max_hp,true)
   update_first_arena_signs()
+  restore_route_gate()
   refresh_sector_approach()
   if resuming:
    for reward in restored.get("pickups",[]):
@@ -2134,12 +2165,28 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   box_at(Vector3(0,-0.25,0),Vector3(24,0.5,24),grey)
   box_at(Vector3(0,2,-12),Vector3(24,4,0.5),grey)
   box_at(Vector3(0,2,12),Vector3(24,4,0.5),grey)
-  box_at(Vector3(-12,2,0),Vector3(0.5,4,24),grey)
+  wall(Vector3.ZERO,Vector2i(-1,0),true,Vector2(12,12),4.0,RouteArt.CONCRETE)
+  box_at(Vector3(-22.5,-0.25,0),Vector3(21,0.5,24),grey)
+  for z in [-12.0,12.0]:
+   box_at(Vector3(-22.5,2,z),Vector3(21,4,0.4),RouteArt.CONCRETE)
+  box_at(Vector3(-33,2,0),Vector3(0.4,4,24),RouteArt.CONCRETE)
+  box_at(Vector3(-22.5,4.25,0),Vector3(21,0.5,24),RouteArt.STEEL)
+  box_at(Vector3(0,4.25,0),Vector3(24,0.5,24),RouteArt.STEEL)
+  RouteArt.jamb(world,Vector3(-11.78,0,0),PI*0.5,loc("XP workshop"))
+  RouteArt.line(world,Vector3(-0.7,0,2.7),Vector3(-11.2,0,0),RouteArt.AMBER)
+  for x in [-28.0,-20.0,-14.0]:
+   RouteArt.lamp(world,Vector3(x,3.70,0),true)
+  for z in [2.0,-3.5,-8.3]:
+   RouteArt.lamp(world,Vector3(0,3.70,z),false)
+  RouteArt.jamb(world,Vector3(0,0.0,-2.15),0.0,loc("Agent hall"))
+  RouteArt.line(world,Vector3(0.75,0,-2.1),Vector3(6.65,0,-0.5),RouteArt.BLUE)
+  RouteArt.jamb(world,Vector3(0,0.0,-7.43),0.0,loc("Expedition airlock"))
+  RouteArt.line(world,Vector3(0.75,0,2.7),Vector3(0.75,0,-7.2),RouteArt.BLUE)
   box_at(Vector3(12,2,0),Vector3(0.5,4,24),grey)
   garage_return_art=GarageReturnArt.new()
   world.add_child(garage_return_art)
   for i in range(4):
-   var x := -7.5+i*5.0
+   var x := -29.5+i*5.0
    station(Vector3(x,0.7,-8),"Research %d" % (i+1),i)
    box_at(Vector3(x-2.2,1.5,-8),Vector3(0.3,3,5),grey)
    box_at(Vector3(x+2.2,1.5,-8),Vector3(0.3,3,5),grey)
@@ -2149,7 +2196,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
     garage_return_art.dress_first_station(stations.back())
    update_gate(i)
   for i in range(Catalog.RESEARCH.size()):
-   var x: float=-9.0+i*4.5
+   var x: float=-30.0+i*4.2
    station(Vector3(x,0.7,9.3),str(Catalog.RESEARCH_NAMES[i])+" research",100+i)
    box_at(Vector3(x-2.1,1.5,9.3),Vector3(0.25,3,4.5),grey)
    box_at(Vector3(x+2.1,1.5,9.3),Vector3(0.25,3,4.5),grey)
@@ -2164,11 +2211,12 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
    update_card_gate(i,false)
   station(Vector3(-7,0.7,4.5),"Economy research",105)
   station(Vector3(7,0.7,4.5),"Location research",106)
-  station(Vector3(0,0.7,0),"Test expedition",-1)
+  station(Vector3(0,0.7,-8.2),"Expedition airlock",-1)
   garage_return_art.build(stations.back())
   station(Vector3(7,0.7,1),"Character terminal",-8)
+  RouteArt.plaque(world,loc("Agent selection"),Vector3(7,2.51,0.60),2.70)
   station(Vector3(-7,0.7,1),"Grenade research",-9)
-  station(Vector3(0,0.7,-3.6),"Field archive",107)
+  station(Vector3(8,0.7,-7.1),"Field archive",107)
   station(Vector3(0,0.7,5.5),"Training range",108)
   spawn_reward_pickup("xp",profile.pending_xp,GarageReturnArt.CLAIM_POINT)
   refresh_garage_return()
@@ -2761,6 +2809,7 @@ func build_floor() -> void:
   var height: float=module.height
   if geometry_version>=2: color=color.lerp(Modules.COLORS[sector-1],0.65)
   var wall_color: Color=Modules.WALLS[sector-1] if geometry_version>=2 else Color(0.29,0.34,0.34)
+  var authored:=sector==1 and geometry_version>=GARAGE_ROUTE_VERSION and i in [1,2]
   var first_arena:=sector==1 and i==1
   var mid_arena:=sector==1 and i==2
   var intake:=sector==2 and geometry_version>=3 and i==1
@@ -2775,7 +2824,7 @@ func build_floor() -> void:
    color=Color(0.35,0.36,0.32)
    wall_color=IntakeArt.WALL
   box_at(center+Vector3(0,-0.25,0),Vector3(half.x*2+0.4,0.5,half.y*2+0.4),color)
-  var outdoors: bool=geometry_version>=3 and sector==3 and kind in ["combat","boss","explore","event"]
+  var outdoors: bool=(authored and i==1) or (geometry_version>=3 and sector==3 and kind in ["combat","boss","explore","event"])
   if not outdoors:
    box_at(center+Vector3.UP*(height+0.15),Vector3(half.x*2+0.4,0.3,half.y*2+0.4),wall_color)
   var lamp := OmniLight3D.new()
@@ -2789,16 +2838,19 @@ func build_floor() -> void:
    first_arena_art.name="ExtractionRoomArt"
    world.add_child(first_arena_art)
    first_arena_art.position=center
-   first_arena_art.build(half,height)
+   if not authored:
+    first_arena_art.build(half,height)
    first_arena_art.passage((layout.center(2)-center).normalized(),half,false)
    if layout.connected(1,5):
     first_arena_art.passage((layout.center(5)-center).normalized(),half,true)
-  if mid_arena:
+  if mid_arena and not authored:
    var incoming: Vector3=(layout.center(1)-center).normalized()
    var outgoing: Vector3=(layout.center(3)-center).normalized()
    var axis: float=Modules.vertical_route(layout.rooms[i].variant,sector).x if geometry_version>=10 else 0.0
    sector_approach_art.dress_approach(center,half,height,incoming,outgoing,axis)
   var obstacles: Array=[]
+  if authored:
+   build_loading_module(i,center,half,obstacles)
   if intake or intake_start:
    var dressing:=IntakeArt.new()
    dressing.name="DistributionBay" if intake else "MaintenanceArrival"
@@ -2817,14 +2869,16 @@ func build_floor() -> void:
     var corridor: Dictionary=Modules.corridor(center,layout.center(1),half,layout.module(1).half)
     dressing.portal(toward*(reach-0.11),toward,corridor.length)
     dressing.floor_track(toward*2.4,toward*(reach-0.15),IntakeArt.ZINC,0.11)
-  for prop in Modules.architecture(kind,layout.rooms[i].variant,sector,geometry_version):
+  var existing_props:=[] if authored else Modules.architecture(kind,layout.rooms[i].variant,sector,geometry_version)
+  for prop in existing_props:
    var architecture_body:=box_at(center+prop.position,prop.size,prop.color)
    architecture_body.set_meta("module_structure",i)
    if float(prop.position.y)-float(prop.size.y)*0.5<1.8:
     var footprint:=Vector2(prop.size.x,prop.size.z)
     obstacles.append(Rect2(Vector2(prop.position.x,prop.position.z)-footprint*0.5,footprint))
   if kind=="combat":
-   for spec in Modules.cover(layout.rooms[i].variant,sector,geometry_version):
+   var existing_cover:=[] if authored else Modules.cover(layout.rooms[i].variant,sector,geometry_version)
+   for spec in existing_cover:
     var p: Vector3=spec.position
     var size: Vector3=spec.size
     var footprint:=Vector2(size.x,size.z)
@@ -2856,7 +2910,7 @@ func build_floor() -> void:
     var footprint:=Vector2(1.0,1.0) if sector==3 else Vector2(1.25,1.2)
     obstacles.append(Rect2(Vector2(p.x,p.z)-footprint*0.5,footprint))
     box_at(center+p,Vector3(footprint.x,p.y*2,footprint.y),[Color(0.35,0.46,0.53),Color(0.35,0.44,0.29),Color(0.43,0.34,0.53)][sector-1])
-  if geometry_version>=10 and kind in ["combat","boss"]:
+  if geometry_version>=10 and kind in ["combat","boss"] and not authored:
    var route: Dictionary=Modules.vertical_route(layout.rooms[i].variant,sector)
    var route_x: float=route.x
    var route_start_z: float=route.start_z
@@ -2909,6 +2963,21 @@ func build_floor() -> void:
   var wall_size := Vector3(length,4,0.4) if along_x else Vector3(0.4,4,length)
   for sign_value in [-1,1]:
    box_at(middle+Vector3.UP*2+side*float(sign_value),wall_size,Color(0.29,0.34,0.34))
+  if sector==1 and geometry_version>=GARAGE_ROUTE_VERSION and edge==Vector2i(1,2):
+   var gate_size:=Vector3(0.36,3.20,3.42) if along_x else Vector3(3.42,3.20,0.36)
+   route_gate=box_at(middle+Vector3.UP*1.60,gate_size,RouteArt.STEEL)
+   route_gate.set_meta("stage",-40)
+   var inner:=Node3D.new()
+   route_gate.add_child(inner)
+   var front: Vector3=(first-second).normalized()
+   inner.rotation.y=atan2(front.x,front.z)
+   for y in [-1.18,-0.71,-0.24,0.23,0.70,1.17]:
+    FirstArenaArt.block(inner,Vector3(0,y,0.188),Vector3(3.26,0.075,0.065),Color(0.34,0.42,0.42))
+   FirstArenaArt.block(inner,Vector3(0,-0.91,0.25),Vector3(1.05,0.12,0.045),RouteArt.AMBER)
+   stations.append(route_gate)
+   var toward: Vector3=(first-second).normalized()
+   var frame:=RouteArt.jamb(world,middle,atan2(toward.x,toward.z),"")
+   route_outline=RouteArt.gate_marks(frame)
   if edge==Vector2i(2,3):
    var gate_size := Vector3(0.4,3.2,3.4) if along_x else Vector3(3.4,3.2,0.4)
    boss_gate=box_at(middle+Vector3.UP*1.6,gate_size,Color(0.65,0.29,0.19))
@@ -2919,6 +2988,76 @@ func build_floor() -> void:
    exit_gate=box_at(middle+Vector3.UP*1.6,gate_size,Color(0.46,0.25,0.25))
    if is_instance_valid(sector_approach_art):
     sector_approach_art.shutter(exit_gate,(first-second).normalized(),true)
+func open_arrival_lift(center: Vector3) -> void:
+ for side in [-1,1]:
+  var leaf:=box_at(center+Vector3(side*0.875,1.38,4.50),Vector3(1.75,2.76,0.13),RouteArt.STEEL)
+  var tween:=leaf.create_tween()
+  tween.tween_property(leaf,"position:x",leaf.position.x+side*1.80,0.65).set_trans(Tween.TRANS_SINE)
+  tween.tween_callback(leaf.queue_free)
+
+func route_block(center: Vector3, at: Vector3, size: Vector3, obstacles: Array) -> StaticBody3D:
+ var block:=box_at(center+at,size,RouteArt.CONCRETE)
+ var width:=Vector2(size.x,size.z)
+ obstacles.append(Rect2(Vector2(at.x,at.z)-width*0.5,width))
+ return block
+
+func build_loading_module(room: int, center: Vector3, half: Vector2, obstacles: Array) -> void:
+ if room==1:
+  for side in [-1,1]:
+   var x:=float(side)*4.65
+   route_block(center,Vector3(x,0.33,0.85),Vector3(2.55,0.66,2.90),obstacles)
+   var steps:=stair_flight(center+Vector3(x,0,4.22),4,0.165,0.48,1.44,RouteArt.CONCRETE)
+   for i in range(steps.size()):
+    var step: StaticBody3D=steps[i]
+    obstacles.append(Rect2(Vector2(x-0.72,3.74-0.48*i),Vector2(1.44,0.48)))
+   RouteArt.line(world,center+Vector3(x-1.16,0,2.27),center+Vector3(x+1.16,0,2.27),RouteArt.AMBER,0.66)
+   for z in [-0.54,2.26]:
+    FirstArenaArt.block(world,center+Vector3(x,0.54,z),Vector3(2.53,0.19,0.065),RouteArt.STEEL)
+   for t in [-1.05,-0.75,-0.45,0.45,0.75,1.05]:
+    FirstArenaArt.block(world,center+Vector3(x+t,0.52,2.305),Vector3(0.09,0.11,0.012),RouteArt.AMBER)
+   for z in [-4.0,0.0,4.0]:
+    var wall_x: float=side*(half.x-0.17)
+    FirstArenaArt.block(world,center+Vector3(wall_x,2.18,z),Vector3(0.22,4.34,0.24),RouteArt.STEEL)
+   FirstArenaArt.block(world,center+Vector3(side*(half.x-0.36),3.87,0),Vector3(0.70,0.16,half.y*1.68),RouteArt.STEEL)
+  route_block(center,Vector3(0.0,0.47,0.35),Vector3(0.26,0.94,3.1),obstacles)
+  FirstArenaArt.block(world,center+Vector3(0,0.955,0.35),Vector3(0.29,0.045,3.10),RouteArt.STEEL)
+  for z in [-1.05,1.75]:
+   FirstArenaArt.block(world,center+Vector3(0,0.47,z),Vector3(0.28,0.91,0.16),RouteArt.AMBER)
+  var containers: Array[Vector3]=[Vector3(-4.82,0.79,-3.9),Vector3(4.62,0.63,-3.8)]
+  for where in containers:
+   var box_size:=Vector3(1.55,where.y*2.0,1.10)
+   var crate:=route_block(center,where,box_size,obstacles)
+   FirstArenaArt.dress_cover(crate,box_size)
+  for x in [-half.x+0.55,half.x-0.55]:
+   RouteArt.line(world,center+Vector3(x,0,-3.8),center+Vector3(x,0,4.5),RouteArt.AMBER)
+  RouteArt.plaque(world,loc("Loading yard"),center+Vector3(0,2.48,-half.y+0.22),3.25)
+  return
+ for x in [-4.25,4.25]:
+  for z in [-2.8,2.8]:
+   route_block(center,Vector3(x,1.58,z),Vector3(0.76,3.16,0.70),obstacles)
+   FirstArenaArt.block(world,center+Vector3(x,0.33,z),Vector3(0.79,0.27,0.73),RouteArt.STEEL)
+   FirstArenaArt.block(world,center+Vector3(x,2.86,z),Vector3(0.79,0.14,0.73),RouteArt.STEEL)
+   for side in [-1,1]:
+    FirstArenaArt.block(world,center+Vector3(x,0.99,z+side*0.356),Vector3(0.57,0.12,0.014),RouteArt.AMBER)
+  FirstArenaArt.block(world,center+Vector3(x,3.20,0),Vector3(0.82,0.33,6.8),RouteArt.STEEL)
+ for z in [-2.8,2.8]:
+  box_at(center+Vector3(0,3.12,z),Vector3(9.36,0.29,0.72),RouteArt.STEEL)
+  RouteArt.lamp(world,center+Vector3(0,2.91,z),false)
+ RouteArt.plaque(world,loc("Technical basement"),center+Vector3(0,2.50,-half.y+0.23),3.40)
+
+func open_route_gate() -> void:
+ if route_gate_open or not is_instance_valid(route_gate):
+  return
+ route_gate_open=true
+ route_gate.set_deferred("position",route_gate.position+Vector3.UP*3.36)
+
+func restore_route_gate() -> void:
+ if not is_instance_valid(route_gate):
+  return
+ route_outline.visible=cleared.has(1)
+ if visited.has(2):
+  open_route_gate()
+
 func discover_room() -> void:
  var id := layout.room_at(player.global_position)
  if id<0:
@@ -3175,6 +3314,8 @@ func on_kill(room_id: int,foe: Enemy,slot: int) -> void:
   cleared[room_id]=true
   if room_id==1:
    update_first_arena_state()
+   if is_instance_valid(route_outline):
+    route_outline.show()
   refresh_sector_approach()
   run_state.events.publish("room_cleared",{"room":room_id,"sector":sector})
   run_state.grant_credits(Economy.room_reward(room_id==3),foe.global_position+Vector3(0.44,0.38,0))
@@ -3886,7 +4027,13 @@ func refresh_choice() -> void:
  card_choice.reveal_information()
  for i in range(choice_pedestals.size()):
   var kind: String="empty" if card_choice.resolved else ("unknown" if card_choice.offers[i].hidden else "card")
-  choice_pedestals[i].present(card_choice.describe(i,true),kind,card_choice.tier(i))
+  var caption:=card_choice.describe(i,true)
+  if is_instance_valid(route_choice_line):
+   var offer: Dictionary=card_choice.offers[i]
+   caption=loc("CLOSED") if card_choice.resolved else (loc("Unknown card") if offer.hidden else loc(Catalog.DATA[offer.id][0]) if not offer.id.is_empty() else loc("Supply voucher"))
+  choice_pedestals[i].present(caption,kind,card_choice.tier(i))
+ if is_instance_valid(route_choice_line):
+  route_choice_line.visible=not card_choice.resolved
 func claim_choice(index: int) -> bool:
  if not in_run or ended or card_choice==null:
   return false
@@ -4478,7 +4625,11 @@ func build_run_heading() -> String:
   return result
  var result:=loc("HUB | XP %d | Blueprints %d | Cards %d/%d | Class: %s")%[profile.xp,profile.unlocked.size(),profile.card_pool().size(),Catalog.DATA.size(),loc(Classes.spec(profile.selected_class)[0])]
  if is_instance_valid(garage_return_art):
-  result+="\n"+garage_next_step(profile.xp+profile.pending_xp,profile.pending_xp>0)
+  if needs_first_expedition():
+   result+="\n"+loc("Follow the blue line to agents and the airlock · XP workshop on the left")
+   result+="\n"+loc("%s: Move forward · %s: Use terminals")%[tutorial_key("forward"),tutorial_key("interact")]
+  else:
+   result+="\n"+garage_next_step(profile.xp+profile.pending_xp,profile.pending_xp>0)
  return result+"\n"+status_text()
 
 func _physics_process(delta: float) -> void:
@@ -4641,6 +4792,11 @@ func _physics_process(delta: float) -> void:
   return
  if bonus_interaction(item,stage):
   return
+ if stage==-40:
+  prompt.text=loc("%s: Open mandatory exit")%tutorial_key("interact") if cleared.has(1) else loc("Locked until the yard is clear")
+  if Input.is_action_just_pressed("interact") and cleared.has(1):
+   open_route_gate()
+  return
  if stage==108 and not in_run:
   prompt.text+="\nE: Enter isolated training range"
  elif stage==107:
@@ -4765,7 +4921,7 @@ func _physics_process(delta: float) -> void:
   prompt.text += ("\nE: Next sector" if sector<SECTORS else "\nE: Evacuate") if remaining == 0 else "\nEliminate remaining enemies"
  if Input.is_action_just_pressed("interact"):
   if stage == -1:
-   show_briefing.call_deferred(true)
+   show_briefing.call_deferred(true,not profile.checkpoint.is_empty(),needs_first_expedition())
   elif stage == -2:
    request_exit()
   elif stage<=-30 and stage>=-39:

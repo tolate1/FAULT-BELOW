@@ -15,7 +15,7 @@ var geometry_version: int=1
 var biome: int=1
 var rng := RandomNumberGenerator.new()
 func _init(value: int,shops: int=0,wheels: int=0,events: int=0,geometry: int=1,sector: int=1) -> void:
- geometry_version=clampi(geometry,1,10)
+ geometry_version=clampi(geometry,1,11)
  biome=clampi(sector,1,3)
  event_count=clampi(events,0,2)
  extra_shops=clampi(shops,0,2)
@@ -112,7 +112,7 @@ func append_bonus_rooms() -> void:
 # A single optional loop among pre-boss side rooms. The original tree is
 # preserved byte-for-byte, including room IDs, RNG consumption and gates.
 func expected_shortcut() -> Vector2i:
- if geometry_version<6: return Vector2i(-1,-1)
+ if geometry_version<6 or (geometry_version==11 and biome==1): return Vector2i(-1,-1)
  var options: Array[Vector2i]=[]
  for a in range(5,rooms.size()):
   for b in range(a+1,rooms.size()):

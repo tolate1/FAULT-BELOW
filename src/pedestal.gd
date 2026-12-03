@@ -3,6 +3,7 @@ var label: Label3D
 var card: Node3D
 var plate: MeshInstance3D
 var time: float = 0.0
+var hover_height: float=1.28
 var model_kind: String=""
 var detail: Node3D
 func _ready() -> void:
@@ -136,4 +137,4 @@ func _process(delta: float) -> void:
   label.pixel_size=clampf(distance*0.0012,0.0011,0.0038)
   label.visible=distance<9.5
  card.rotation.y = time*0.9
- card.position.y = 1.28+sin(time*2.0)*0.07
+ card.position.y = hover_height+sin(time*2.0)*0.07

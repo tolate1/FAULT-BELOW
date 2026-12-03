@@ -37,6 +37,14 @@ jobs:
           command -v xvfb-run || (sudo apt-get update && sudo apt-get install -y xvfb xauth)
           timeout 180 xvfb-run -a Godot_v4.3-stable_linux.x86_64 --path . --audio-driver Dummy --rendering-method gl_compatibility --script res://tests/smoke_test.gd 2>&1 | tee /tmp/scene.log
           if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' /tmp/scene.log; then exit 1; fi
+      - name: Garage to sector II through gameplay
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          FAULT_BELOW_CAPTURE: "1"
+        run: |
+          set -eo pipefail
+          timeout 180 xvfb-run -a Godot_v4.3-stable_linux.x86_64 --path . --audio-driver Dummy --rendering-method gl_compatibility --resolution 1280x720 --disable-render-loop --fixed-fps 60 --script res://tests/garage_sector_route_test.gd -- ru 2>&1 | tee /tmp/garage-sector-route.log
+          if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' /tmp/garage-sector-route.log; then exit 1; fi
       - name: Guided tutorial from a clean profile in English and Russian
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"

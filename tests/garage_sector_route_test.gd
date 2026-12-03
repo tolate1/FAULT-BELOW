@@ -1,0 +1,176 @@
+extends "res://tests/garage_return_test.gd"
+
+func capture_view(label: String, point: Vector3) -> void:
+ aim(point)
+ await frame()
+ await shot(label)
+
+func boot_garage() -> bool:
+ var store:=fresh_store("garage_sector_"+language)
+ scene=load("res://main.tscn").instantiate()
+ scene.store.path=store.path
+ scene.settings_path="user://garage_sector_"+language+"_settings.cfg"
+ root.add_child(scene)
+ root.size=Vector2i(1280,720)
+ await frame()
+ if language=="ru":
+  if not await choose("MainMore") or not await choose("First-run preferences"):
+   return false
+  var choice:=scene.ui.find_child("LanguageChoice",true,false) as OptionButton
+  choice.grab_focus()
+  await key(KEY_ENTER)
+  await key(KEY_DOWN)
+  await key(KEY_ENTER)
+  if not await choose("FirstSkip"):
+   return false
+ if not await choose("MainPrimary"):
+  return false
+ await frame()
+ return check(not scene.in_run and not scene.tutorial_active and scene.profile.xp==0 and scene.profile.unlocked==["p9"],"Fresh Start enters the 3D garage")
+
+func save_and_continue() -> bool:
+ var profile_path: String=scene.store.path
+ var preferences: String=scene.settings_path
+ var balance: int=scene.run_state.credits
+ var xp: int=scene.profile.xp
+ var stock:=Snapshot.stock(scene.shop)
+ await key(KEY_ESCAPE)
+ if not await choose("Save safe room and exit"):
+  return false
+ await frame()
+ scene.queue_free()
+ await frame()
+ scene=load("res://main.tscn").instantiate()
+ scene.store.path=profile_path
+ scene.settings_path=preferences
+ root.add_child(scene)
+ await frame()
+ if not await choose("MainPrimary"):
+  return false
+ await frame()
+ return check(scene.in_run and scene.sector==1 and scene.route_gate_open and scene.cleared.has(2) and scene.run_state.credits==balance and scene.profile.xp==xp and Snapshot.stock(scene.shop)==stock,"Continue restores v11 route, balances and shop stock")
+
+func shop_purchase() -> bool:
+ var displayed: Array[int]=[]
+ for i in range(scene.pedestals.size()):
+  if scene.pedestals[i].visible:
+   displayed.append(i)
+ if not check(displayed.size()==3,"Exactly three physical paid lots"):
+  return false
+ var store_center: Vector3=scene.layout.center(5)
+ if await walk(store_center+Vector3(0,0,0.62)):
+  await capture_view("shop-three",store_center+Vector3(0,1.45,-4.1))
+ for index in displayed:
+  var offer: Dictionary=scene.shop.offers[index]
+  if offer.kind!="card":
+   continue
+  var stand: Node3D=scene.pedestals[index]
+  if not await near(stand,0.70):
+   continue
+  await capture_view("shop",stand.global_position+Vector3.UP*1.06)
+  aim(stand.global_position+Vector3.UP*0.72)
+  await frame()
+  var balance: int=scene.run_state.credits
+  var price: int=scene.Effects.price(scene.run_state,int(offer.price))
+  await tap("interact")
+  if not check(offer.sold and scene.run_state.credits==balance-price,"E buys one lot at its live price"):
+   return false
+  await tap("interact")
+  print("Paid shop: ",balance," → ",scene.run_state.credits," CR")
+  return check(scene.run_state.credits==balance-price,"Repeat E cannot charge again")
+ return check(false,"A paid card is reachable")
+
+func play_route() -> bool:
+ if not await boot_garage():
+  return false
+ await capture_view("garage",Vector3(-3.5,1.65,-4.0))
+ if not check(await walk(Vector3(-14,0,0)),"Optional workshop is physically accessible from the left passage"):
+  return false
+ if not await near(station(-8),0.72):
+  return false
+ await tap("interact")
+ if not check(scene.profile.selected_class=="operator" and await near(station(-1),0.72),"Agent selected and airlock reached"):
+  return false
+ await tap("interact")
+ if not await launch(121):
+  return false
+ if not check(scene.geometry_version==11 and scene.profile.checkpoint.geometry_version==11 and not scene.route_outline.visible,"Physical launch uses saved route v11 and exits start dim"):
+  return false
+ var yard: Vector3=scene.layout.center(1)
+ var deck:=yard+Vector3(4.65,0,4.55)
+ if not await walk(yard+Vector3(0,0,5.40)):
+  return false
+ await capture_view("yard",yard+Vector3(0,1.12,-1.0))
+ if not check(await walk(deck) and await steer(yard+Vector3(4.65,0,1.35),105) and scene.player.global_position.y>0.6,"Use loading-platform steps with normal movement"):
+  return false
+ if not check(await steer(yard+Vector3(6.4,0,1.35),65) and await steer(yard+Vector3(6.4,0,-3.3),90),"Walk the side bypass"):
+  return false
+ var gate: Node3D=scene.route_gate
+ if not await near(gate,1.43):
+  return false
+ await tap("interact")
+ if not check(not scene.route_gate_open and not scene.route_outline.visible,"Uncleared yard rejects E"):
+  return false
+ var before_cr: int=scene.run_state.credits
+ var before_xp: int=scene.profile.xp
+ if not await fight(1):
+  return false
+ if not check(pending("cr")>0 and pending("xp")>0 and scene.run_state.credits+pending("cr")==before_cr+27 and scene.profile.xp+pending("xp")==before_xp+2,"Uncollected CR/XP still exist exclusively as physical pickups"):
+  return false
+ print("Yard before collection: ",scene.run_state.credits," CR, ",scene.profile.xp," XP; pending ",pending("cr")," CR / ",pending("xp")," XP")
+ if not await collect_drops():
+  return false
+ if not check(scene.run_state.credits==before_cr+27 and scene.profile.xp==before_xp+2 and not scene.route_gate_open and scene.route_outline.visible and scene.world.find_children("MandatoryExitOutline","Node3D",true,false).size()==1,"Physical pickup settles once and only the mandatory exit lights up without opening"):
+  return false
+ if not await near(gate,1.43):
+  return false
+ await shot("exit-lit")
+ await tap("interact")
+ if not check(scene.route_gate_open and gate.position.y>4.0,"E opens the mandatory yard door"):
+  return false
+ await claim_reward(1)
+ if not await shop_purchase() or not await fight(2) or not await collect_drops():
+  return false
+ var basement: Vector3=scene.layout.center(2)
+ if not await walk(basement+Vector3(0,0,4.3)):
+  return false
+ await capture_view("basement",basement+Vector3(0,1.0,-2))
+ await claim_reward(2)
+ if not await near(scene.service_bodies.ammo,0.7):
+  return false
+ await tap("interact")
+ if not await save_and_continue():
+  return false
+ if not await near(station(-6),0.7):
+  return false
+ await tap("interact")
+ if not await collect_drops() or not await fight(3) or not await collect_drops():
+  return false
+ if not await near(station(-2),0.7):
+  return false
+ var lift: Node3D=station(-2)
+ await capture_view("lift",lift.global_position+Vector3.UP*1.30)
+ aim(lift.global_position+Vector3.UP*0.03)
+ await frame()
+ await tap("interact")
+ for i in range(70):
+  await frame()
+ if not check(scene.sector==2 and scene.current_room==0 and scene.completed_sectors==1 and scene.route_choice_line.visible and scene.choice_pedestals.size()==3 and not scene.card_choice.resolved,"Lift delivers to a safe room with a free optional choice"):
+  return false
+ await capture_view("bonuses",Vector3(0,1.32,-0.65))
+ if not check(await walk(scene.layout.center(1)+Vector3(0,0,4.55)) and scene.current_room==1 and not scene.card_choice.resolved,"Walk into the first combat room without choosing a bonus"):
+  return false
+ await capture_view("sector-two",scene.layout.center(1)+Vector3(-2.6,1.35,0))
+ print("PASS garage → yard → paid shop → basement → Continue → lift → sector II combat")
+ return true
+
+func run_test() -> void:
+ RenderingServer.render_loop_enabled=false
+ var args:=OS.get_cmdline_user_args()
+ language=args[0] if not args.is_empty() else "ru"
+ outcome="route"
+ var ok:=await play_route()
+ if is_instance_valid(scene):
+  scene.queue_free()
+  await frame()
+ quit(0 if ok else 1)

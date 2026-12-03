@@ -37,6 +37,23 @@ func _ready() -> void:
   orb.radius=0.19
   orb.height=0.38
   visual.mesh=orb
+ elif kind=="blueprint":
+  var drawing:=BoxMesh.new()
+  drawing.size=Vector3(0.96,0.54,0.042)
+  visual.mesh=drawing
+  visual.position.y=0.44
+  material.albedo_color=Color(0.20,0.39,0.47)
+  material.emission=Color(0.07,0.13,0.17)
+  var ink:=StandardMaterial3D.new()
+  ink.albedo_color=Color(0.73,0.85,0.85)
+  for trace in [Vector3(0.68,0.018,0),Vector3(0.43,0.025,0.115),Vector3(0.28,0.014,-0.083)]:
+   var mark:=MeshInstance3D.new()
+   var line:=BoxMesh.new()
+   line.size=Vector3(trace.x,trace.y,0.009)
+   mark.mesh=line
+   mark.material_override=ink
+   visual.add_child(mark)
+   mark.position=Vector3(-0.06,trace.z,0.025)
  else:
   var pack:=BoxMesh.new()
   pack.size=Vector3(0.32,0.14,0.21)
@@ -48,7 +65,7 @@ func _ready() -> void:
  if kind=="card": sign.text=str(Catalog.DATA[item][0])
  if kind=="blueprint": sign.text=str(Weapon.DATA[item][0])
  sign.modulate=color
- sign.position.y=0.26
+ sign.position.y=0.86 if kind=="blueprint" else 0.26
  sign.pixel_size=0.0025
  sign.font_size=32
  sign.billboard=BaseMaterial3D.BILLBOARD_ENABLED

@@ -34,8 +34,8 @@ func build(relaunch: Node3D) -> void:
  stripe(Vector3(0.92,0,2.55),Vector3(2.93,0,0.93),BLUE)
  stripe(Vector3(2.93,0,0.93),Vector3(2.93,0,-0.78),BLUE)
  stripe(Vector3(3,0,-2.15),Vector3(3,0,-2.70),AMBER)
- stripe(Vector3(3,0,-2.70),Vector3(-7.5,0,-2.70),AMBER)
- stripe(Vector3(-7.5,0,-2.70),Vector3(-7.5,0,-7.0),AMBER)
+ stripe(Vector3(3,0,-2.70),Vector3(-11.2,0,0),AMBER)
+ stripe(Vector3(-12.1,0,0),Vector3(-29.5,0,0),AMBER)
  # The short left spur is visible even before the player collects the parcel.
  stripe(Vector3(-0.86,0,2.48),Vector3(-4.0,0,-0.12),AMBER)
  stripe(Vector3(-4.0,0,-0.12),Vector3(-6.0,0,-2.70),AMBER)

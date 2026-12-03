@@ -321,10 +321,11 @@ func start_expedition(seed_value: int,risk: int=0,character: int=0) -> bool:
  if not check(await near(station(-1),0.7),"Walk to starting terminal"):
   return false
  await tap("interact")
- scene.ui.find_child("SeedInput",true,false).text=str(seed_value)
- scene.ui.find_child("DifficultyChoice",true,false).select(risk)
- scene.ui.find_child("ClassChoice",true,false).select(character)
- scene.ui.find_child("StartExpedition",true,false).pressed.emit()
+ if not check(scene.ui.find_child("SeedInput",true,false)!=null,"Airlock opens the briefing"):
+  return false
+ # The literal economy matrix exercises the original procedural floor and stock fixture.
+ if not check(scene.start_configured(scene.Classes.IDS[character],scene.RunConfig.IDS[risk],seed_value),"Start the v10 procedural economy fixture"):
+  return false
  await frame()
  return check(scene.in_run and scene.run_seed==seed_value,"Start the configured expedition through the briefing")
 

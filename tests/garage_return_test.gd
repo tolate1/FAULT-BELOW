@@ -89,12 +89,19 @@ func start_clean() -> bool:
    return false
  if not check(scene.profile.xp==0 and scene.profile.location_level==0 and scene.profile.unlocked==["p9"],"Clean profile and default progression"):
   return false
- return await choose("SkipTraining") and await launch(121)
+ if not await choose("MainPrimary") or not await near(station(-1),0.70):
+  return false
+ await tap("interact")
+ return await launch(121)
 
 func win() -> bool:
  for sector in range(1,4):
   for room in [1,2,3]:
    if room==2:
+    if is_instance_valid(scene.route_gate) and not scene.route_gate_open:
+     if not await near(scene.route_gate,1.43):
+      return false
+     await tap("interact")
     if not check(await near(scene.service_bodies.ammo,0.7),"Clean run reaches paid ammo supply"):
      return false
     var reserve: int=scene.weapon.reserve

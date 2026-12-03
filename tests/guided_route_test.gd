@@ -53,7 +53,7 @@ func aim(point: Vector3) -> void:
 
 func move_to(z: float, limit: int=300) -> bool:
  var action:="forward" if z<scene.player.position.z else "back"
- aim(Vector3(scene.COURSE_X,scene.player.camera.global_position.y,scene.player.position.z-10))
+ aim(Vector3(scene.COURSE_X if scene.tutorial_active else 0.0,scene.player.camera.global_position.y,scene.player.position.z-10))
  action_input(action,true)
  for i in range(limit):
   await frames(1)
@@ -181,10 +181,10 @@ func route() -> bool:
   if not await button("FirstSkip"):
    return false
  var primary:=scene.ui.find_child("MainPrimary",true,false) as Button
- if not check(primary.text==scene.loc("Start game").to_upper() and scene.ui.find_child("SkipTraining",true,false)!=null,"Clean main menu offers training and a secondary skip"):
+ if not check(primary.text==scene.loc("Start game").to_upper() and scene.ui.find_child("MainTraining",true,false)!=null,"Clean menu offers garage entry and optional guided practice"):
   return false
  await capture(language+"-main-menu")
- if not await button("MainPrimary"):
+ if not await button("MainTraining") or not await button("Guided training"):
   return false
  await frames()
  if not check(scene.tutorial_step==0 and scene.practice_targets.size()==1 and readable(),"Main action starts guided training at the lane"):
@@ -292,11 +292,16 @@ func verify_expedition() -> bool:
  if not await move_to(-62.5) or not check(scene.tutorial_step==10,"Walk through airlock"):
   return false
  await interact(Vector3(scene.COURSE_X,0.8,-64))
- if not check(scene.ui.find_child("StartExpedition",true,false)!=null and scene.profile.xp==0 and scene.profile.unlocked==["p9"] and scene.profile.checkpoint.is_empty() and scene.profile.history.is_empty(),"Exit leads to normal briefing with unchanged profile"):
+ if not check(not scene.in_run and not scene.tutorial_active and scene.profile.xp==0 and scene.profile.unlocked==["p9"] and scene.profile.checkpoint.is_empty() and scene.profile.history.is_empty(),"Practice returns to the garage with unchanged profile"):
+  return false
+ if not await move_to(-6.5):
+  return false
+ await interact(Vector3(0,0.7,-8.2))
+ if not check(scene.ui.find_child("StartExpedition",true,false)!=null,"Garage airlock opens normal briefing"):
   return false
  var start: Button=scene.ui.find_child("StartExpedition",true,false)
  var settings:=ConfigFile.new()
- if not check(start.text==scene.loc("Start first expedition") and settings.load(scene.settings_path)==OK and settings.get_value("onboarding","tutorial_complete",false),"Training goes directly to the first expedition briefing and records completion"):
+ if not check(start.text==scene.loc("Begin descent") and settings.load(scene.settings_path)==OK and settings.get_value("onboarding","tutorial_complete",false),"Training records completion before the garage airlock"):
   return false
  start.grab_focus()
  await key(KEY_ENTER)

@@ -4,6 +4,20 @@ extends RefCounted
 const IDS=["en","ru"]
 const NAMES=["English","Русский"]
 const RU={
+ "%s: Move forward · %s: Use terminals": "%s: Двигайтесь вперёд · %s: Используйте терминалы",
+ "Enter garage": "Войти в гараж",
+ "Learn the route from the garage": "Освойте маршрут от гаража",
+ "XP workshop": "Мастерская · XP",
+ "Agent hall": "Зал агентов",
+ "Agent selection": "Выбор агента",
+ "Expedition airlock": "Шлюз экспедиции",
+ "Follow the blue line to agents and the airlock · XP workshop on the left": "По синей линии — агенты и шлюз · Мастерская за XP слева",
+ "Loading yard": "Погрузочный двор",
+ "Technical basement": "Технический подвал",
+ "Choose one": "Выбери один",
+ "Supply voucher": "Талон на припасы",
+ "%s: Open mandatory exit": "%s: Открыть основной проход",
+ "Locked until the yard is clear": "Проход закрыт до зачистки двора",
  "Clear combat rooms · %d/2": "Зачистите боевые комнаты · %d/2",
  "Sector %d/%d · CR %d · XP %d": "Сектор %d/%d · CR %d · XP %d",
  "Expedition resumed · %s": "Экспедиция продолжена · %s",

@@ -174,7 +174,8 @@ func update_state(cleared: bool, text: String) -> void:
  for lamp in state_lamps:
   lamp.albedo_color=color
   lamp.emission=color
- state_label.text=text
+ if is_instance_valid(state_label):
+  state_label.text=text
 
 func dress_cache(cache: Cache) -> void:
  cache.show_world_label=false
