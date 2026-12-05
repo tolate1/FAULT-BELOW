@@ -1,19 +1,23 @@
 extends RefCounted
 # Small deterministic navigation grid for one graybox combat room.
 # Grid cells are expanded around static obstacles for the agent's radius.
+const Footprint=preload("res://src/room_footprint.gd")
 const HALF:=6
 const DIRS=[Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1)]
 var blocked: Dictionary={}
 var temporary: Dictionary={}
 var center: Vector3
 var bounds: Vector2i=Vector2i(HALF,HALF)
-func _init(origin: Vector3,obstacles: Array=[],room_half: Vector2=Vector2(7,7)) -> void:
+func _init(origin: Vector3,obstacles: Array=[],room_half: Vector2=Vector2(7,7),outline: PackedVector2Array=PackedVector2Array(),hole: PackedVector2Array=PackedVector2Array()) -> void:
  center=origin
  # Retain a full metre of clearance from each enclosing wall.
  bounds=Vector2i(clampi(floori(room_half.x-1.0),1,16),clampi(floori(room_half.y-1.0),1,16))
  for x in range(-bounds.x,bounds.x+1):
   for z in range(-bounds.y,bounds.y+1):
    var cell:=Vector2i(x,z)
+   if not outline.is_empty() and not Footprint.contains(Vector2(cell),outline,0.79,hole):
+    blocked[cell]=true
+    continue
    for rect in obstacles:
     if rect.grow(0.78).has_point(Vector2(x,z)):
      blocked[cell]=true

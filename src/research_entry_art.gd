@@ -18,6 +18,9 @@ static func material(body: StaticBody3D, tint: Color, finish: int=3, amount: flo
 static func room(parent: Node3D, layout: RefCounted, id: int, labels: Dictionary, shadows: bool) -> void:
  var module: Dictionary=layout.module(id)
  var half: Vector2=module.half
+ var shaped: bool=not layout.footprint_style(id).is_empty()
+ var service_loop: bool=layout.footprint_style(id)=="loop"
+ var contour: PackedVector2Array=layout.outline(id)
  var height: float=module.height
  var art:=Node3D.new()
  art.name=["ResearchIntake","ResearchFirstHall","ResearchSecondHall"][id]
@@ -38,12 +41,29 @@ static func room(parent: Node3D, layout: RefCounted, id: int, labels: Dictionary
    if first_heading: caption=labels.hall
    elif inbound: caption=labels.intake
    portal(face,caption,first_heading or inbound or labels.has(other))
-  else:
+  elif not shaped:
    var available:=half.y if dir.x!=0 else half.x
    sealed_wall(face,available,id==0 and dir==Vector2i.DOWN,labels.intake)
  # Existing slabs remain; these slim beams and suspended runs supply scale.
+ if layout.footprint_style(id)=="fork":
+  Style.route_arrow(art,Vector3(-0.1,0.025,-4.63),PI*0.5,0.68,Color("#d8b27c"))
+  Style.route_arrow(art,Vector3(1.19,0.025,-4.63),-PI*0.5,0.68,Color("#94ced8"))
+  Style.route_arrow(art,Vector3(-0.15,0.025,5.18),PI*0.5,0.86,Color("#d8b27c"))
+  Style.signage(art,Vector3(0,2.05,-3.273),str(labels.fork_split),Color("#cdd6c7"),PI,0.0040)
+  Style.signage(art,Vector3(0.105,1.87,0),str(labels.fork_alcove),Color("#cdd6c7"),PI*0.5,0.0030)
+  Style.vent(art,Vector3(5.12,1.55,6.115),PI,1.15,0.50,true)
+  for p in [Vector3(-4.1,height-0.22,3.4),Vector3(-4.1,height-0.22,-4.45),Vector3(4.15,height-0.22,-0.5),Vector3(5.1,height-0.22,4.95)]:
+   practical(art,p,Color("#e8d0a6") if p.x<0.0 else COOL,0.88)
+  return
+ if service_loop:
+  # No passage is painted through the solid laboratory block.
+  Style.route_arrow(art,Vector3(-1.85,0.025,4.63),PI*0.5,0.68,Color("#d8b27c"))
+  Style.route_arrow(art,Vector3(2.93,0.025,4.4),-PI*0.5,0.68,Color("#94ced8"))
+  Style.signage(art,Vector3(0.59,2.15,3.073),str(labels.get("loop_split","BYPASS 01 / 02")),Color("#cdd6c7"),0,0.0039)
+  Style.vent(art,Vector3(5.18,1.56,5.87),PI,0.82,0.48,true)
+  return # Old central ceiling kit would cross the solid core.
  for z in [-half.y*0.72,0.0,half.y*0.72]:
-  var beam:=Style.mesh(art,Vector3(0,height-0.115,z),Vector3(half.x*2-0.42,0.21,0.30),STEEL)
+  var beam:=Style.mesh(art,Vector3(0,height-0.115,z),Vector3(6.0 if shaped and not is_zero_approx(z) else half.x*2-0.42,0.21,0.30),STEEL)
   Style.wear(beam,STEEL,1,0.58,true)
  for x in [-2.27,-1.86]:
   Style.mesh(art,Vector3(x,height-0.36,0),Vector3(0.048,0.10,half.y*2-0.53),Color("#4e5750"))
@@ -55,6 +75,7 @@ static func room(parent: Node3D, layout: RefCounted, id: int, labels: Dictionary
  for z in [-half.y*0.63,half.y*0.63]:
   for side in [-1,1]:
    var x: float=side*(half.x*0.46)
+   if shaped and not Geometry2D.is_point_in_polygon(Vector2(x,z),contour): continue
    practical(art,Vector3(x,height-0.22,z),COOL if side>0.0 or id==1 else Color("#e8d0a6"),0.77 if side>0.0 else 0.91)
    var fill:=Style.spot(art,Vector3(x,height-0.45,z),Vector3(x,0.1,z*0.82),COOL if id==1 or side>0.0 else Color("#f0d7b4"),0.44 if id==1 else 0.52,44,shadows)
    fill.spot_range=6.9

@@ -9,12 +9,23 @@ const Modules=preload("res://src/room_modules.gd")
 func _initialize() -> void:
  call_deferred("run_test")
 func capture(name: String) -> void:
- await RenderingServer.frame_post_draw
  if OS.get_environment("FAULT_BELOW_CAPTURE")!="1":
+  return
+ if not check(DisplayServer.get_name()!="headless","Capture requires a graphical display: "+name):
+  return
+ var drawn: Array[bool]=[false]
+ var done:=func(): drawn[0]=true
+ RenderingServer.frame_post_draw.connect(done,CONNECT_ONE_SHOT)
+ var deadline:=Time.get_ticks_msec()+5000
+ while not drawn[0] and Time.get_ticks_msec()<deadline:
+  await process_frame
+ if RenderingServer.frame_post_draw.is_connected(done):
+  RenderingServer.frame_post_draw.disconnect(done)
+ if not check(drawn[0],"Timed out waiting for drawn frame: "+name):
   return
  var image := root.get_texture().get_image()
  if image==null or image.is_empty() or image.save_png("res://captures/"+name+".png")!=OK:
-  push_error("Capture failed: "+name)
+  check(false,"Capture failed: "+name)
 func go(scene: Node,id: int,offset: Vector3=Vector3(0,0.1,4)) -> void:
  scene.player.position=scene.layout.center(id)+offset
  scene.player.rotation.y=0
@@ -600,6 +611,7 @@ func hud_accessibility_smoke(scene: Node) -> bool:
  scene.show_menu()
  # Create a genuinely new main scene from disk, not just an in-memory reload.
  var restarted: Node=load("res://main.tscn").instantiate()
+ restarted.new_run_geometry_version=10
  restarted.settings_path=config_path
  restarted.store.path=scene.store.path
  root.add_child(restarted)
@@ -760,6 +772,7 @@ func economy_scene_matrix(scene: Node) -> bool:
 
 func run_test() -> void:
  var scene = load("res://main.tscn").instantiate()
+ scene.new_run_geometry_version=10
  scene.settings_path="user://controls_smoke.cfg"
  for suffix in ["",".tmp"]:
   var controls_file: String=ProjectSettings.globalize_path(scene.settings_path+suffix)
@@ -783,8 +796,10 @@ func run_test() -> void:
  scene.profile.location_level=0
  scene.profile.unlocked.assign(["p9","compact_smg"])
  scene.can_save=true
+ print("SMOKE STAGE Settings")
  if not await settings_smoke(scene):
   return
+ print("SMOKE STAGE Localization")
  if not await localization_navigation_smoke(scene):
   return
  await capture("01-menu")
@@ -802,11 +817,15 @@ func run_test() -> void:
  await process_frame
  if not check(scene.remaining==6 and scene.visited.size()==1,"Floor startup"):
   return
+ print("SMOKE STAGE HUD accessibility")
  if not await hud_accessibility_smoke(scene):
   return
+ print("SMOKE STAGE Initial corridor collision checks")
  if not corridor_checks(scene,false):
   return
+ print("SMOKE STAGE Initial corridor cleared; capture if requested")
  await capture("03-start")
+ print("SMOKE STAGE Input-driven first-room walk")
  # Walk through the first physical doorway via movement input (no teleport).
  Input.action_press("forward")
  Input.action_press("sprint")
@@ -818,6 +837,7 @@ func run_test() -> void:
  Input.action_release("sprint")
  if not check(scene.visited.has(1),"Input traversal start to combat"):
   return
+ print("SMOKE STAGE Shop transactions")
  await go(scene,5)
  await capture("04-shop")
  var credits: int=scene.run_state.credits
@@ -843,6 +863,7 @@ func run_test() -> void:
  scene.weapon.reserve=91
  if not check(not scene.request_exit(),"Premature exit blocked"):
   return
+ print("SMOKE STAGE Scripted three-sector progression")
  for floor_index in range(1,4):
   if not await kill_rooms(scene):
    return
@@ -2228,6 +2249,7 @@ func run_test() -> void:
  scene.show_challenges()
  await process_frame
  await capture("43-challenges")
+ print("SMOKE STAGE Sector checkpoint and resume")
  # Checkpoint from real transition, discard post-checkpoint actions, resume from persisted profile.
  scene.profile.selected_class="operator"
  scene.build_world(true,42)
@@ -2274,6 +2296,7 @@ func run_test() -> void:
  scene.resume_checkpoint()
  if not check(not scene.in_run and scene.profile.xp==settled_xp,"Cannot continue settled run or duplicate XP"):
   return
+ print("SMOKE STAGE Safe-room save and restore")
  # Safe-room save retains all spent transactions and a paid pending wheel.
  scene.profile.selected_class="operator"
  scene.build_world(true,42)
@@ -2637,6 +2660,7 @@ func run_test() -> void:
     return
   await process_frame
   await physics_frame
+ print("SMOKE STAGE Physical sector seed sweep")
  # Representative physical seed sweep: instantiate every combat/boss arena role
  # across multiple deterministic layouts and verify real colliders + ground AI routes.
  var swept_rooms:=0
@@ -3128,6 +3152,7 @@ func run_test() -> void:
  sky_query.exclude=[scene.player.get_rid()]
  if not check(scene.player.get_world_3d().direct_space_state.intersect_ray(sky_query).is_empty(),"Forest combat room open sky"):
   return
+ print("SMOKE STAGE Training range and tutorial")
  # Training uses the real 3D weapon controller but never writes expedition progress.
  var practice_xp: int=scene.profile.xp
  var practice_cp: Dictionary=scene.profile.checkpoint.duplicate(true)

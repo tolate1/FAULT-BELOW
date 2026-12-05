@@ -1,4 +1,5 @@
 extends RefCounted
+const Footprint=preload("res://src/room_footprint.gd")
 const Modules=preload("res://src/room_modules.gd")
 const STEP := 20.0
 const HALF := 7.0
@@ -13,9 +14,10 @@ var extra_wheels: int=0
 var event_count: int=0
 var geometry_version: int=1
 var biome: int=1
+var footprints: Dictionary={}
 var rng := RandomNumberGenerator.new()
 func _init(value: int,shops: int=0,wheels: int=0,events: int=0,geometry: int=1,sector: int=1) -> void:
- geometry_version=clampi(geometry,1,10)
+ geometry_version=clampi(geometry,1,Footprint.VERSION)
  biome=clampi(sector,1,3)
  event_count=clampi(events,0,2)
  extra_shops=clampi(shops,0,2)
@@ -139,12 +141,28 @@ func has_opening(id: int,direction: Vector2i) -> bool:
  return other>=0 and connected(id,other)
 func module(id: int) -> Dictionary:
  return Modules.spec(rooms[id].kind,rooms[id].variant,biome,geometry_version)
+func footprint_style(id: int) -> String:
+ return Footprint.variant(id,biome,geometry_version)
+func outline(id: int) -> PackedVector2Array:
+ if not footprints.has(id):
+  footprints[id]=Footprint.points(module(id).half,footprint_style(id))
+ return footprints[id]
+func interior(id: int) -> PackedVector2Array:
+ return Footprint.inner(footprint_style(id))
+func wall_edges(id: int) -> Array[Dictionary]:
+ var doors: Array[Vector2i]=[]
+ for dir in DIRS:
+  if has_opening(id,dir): doors.append(dir)
+ var segments:=Footprint.edges(outline(id),module(id).half,doors)
+ segments.append_array(Footprint.edges(interior(id),Vector2.ZERO,[]))
+ return segments
 func room_at(pos: Vector3) -> int:
  for i in range(rooms.size()):
   var relative := pos-center(i)
   var half: Vector2=module(i).half
   if absf(relative.x)<half.x and absf(relative.z)<half.y:
-   return i
+   if footprint_style(i).is_empty() or Footprint.contains(Vector2(relative.x,relative.z),outline(i),0.0,interior(i)):
+    return i
  return -1
 func valid() -> bool:
  if rooms.size()!=9+extra_shops+extra_wheels+event_count+(1 if geometry_version>=2 else 0):

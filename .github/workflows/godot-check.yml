@@ -17,13 +17,16 @@ jobs:
       - name: Import and parse
         run: |
           set -o pipefail
-          Godot_v4.3-stable_linux.x86_64 --headless --path . --check-only --script res://src/sector_snapshot.gd
           Godot_v4.3-stable_linux.x86_64 --headless --path . --editor --import 2>&1 | tee /tmp/import.log
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' /tmp/import.log; then exit 1; fi
-      - name: Domain and combat tests
+          Godot_v4.3-stable_linux.x86_64 --headless --path . --check-only --script res://src/sector_snapshot.gd 2>&1 | tee /tmp/parse.log
+          if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script|ERROR:' /tmp/parse.log; then exit 1; fi
+      - name: Domain, combat and asset tests
+        env:
+          FAULT_BELOW_EXPECT_DENSITY: "1"
         run: |
           set -o pipefail
-          for script in economy_balance_test localization_test domain_test combat_test shop_test fortune_test layout_test expansion_test classes_test navigation_test grenade_test weapon_state_test card_engine_test card_research_test meta_economy_test services_test expanded_shop_test rule_cards_test cache_loot_test events_test checkpoint_test history_test discoveries_test world_events_test boss_rules_test run_config_test modules_test; do
+          for script in economy_balance_test localization_test domain_test combat_test shop_test fortune_test layout_test expansion_test classes_test navigation_test grenade_test weapon_state_test card_engine_test card_research_test meta_economy_test services_test expanded_shop_test rule_cards_test cache_loot_test events_test checkpoint_test history_test discoveries_test world_events_test boss_rules_test run_config_test modules_test enemy_uv_density_test settings_form_rollback_test; do
             timeout 60 Godot_v4.3-stable_linux.x86_64 --headless --path . --script res://tests/$script.gd 2>&1 | tee /tmp/$script.log
             if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' /tmp/$script.log; then exit 1; fi
           done
@@ -35,8 +38,16 @@ jobs:
           set -o pipefail
           mkdir -p captures
           command -v xvfb-run || (sudo apt-get update && sudo apt-get install -y xvfb xauth)
+          # Run a small independent scene check first, so a long smoke
+          # timeout cannot hide results for save/exit and the first-room route.
+          for script in audit_expedition_feedback_test research_entry_walk room_footprint_test service_loop_test service_fork_test; do
+            timeout 45 xvfb-run -a Godot_v4.3-stable_linux.x86_64 --path . --audio-driver Dummy --rendering-method gl_compatibility --script res://tests/$script.gd 2>&1 | tee /tmp/$script.log
+            if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' /tmp/$script.log; then exit 1; fi
+            grep -q '^PASS ' /tmp/$script.log
+          done
           timeout 180 xvfb-run -a Godot_v4.3-stable_linux.x86_64 --path . --audio-driver Dummy --rendering-method gl_compatibility --script res://tests/smoke_test.gd 2>&1 | tee /tmp/scene.log
           if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' /tmp/scene.log; then exit 1; fi
+          grep -q "^Scene smoke passed:" /tmp/scene.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:

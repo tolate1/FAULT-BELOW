@@ -1,4 +1,5 @@
 extends RefCounted
+const Footprint=preload("res://src/room_footprint.gd")
 const Run=preload("res://src/run_state.gd")
 const Catalog=preload("res://src/card_catalog.gd")
 const Effects=preload("res://src/effects.gd")
@@ -64,7 +65,7 @@ static func valid(d: Variant) -> bool:
   return false
  if not Config.valid(d.get("difficulty","standard")):
   return false
- if d.has("geometry_version") and not integer(d,"geometry_version",1,10):
+ if d.has("geometry_version") and not integer(d,"geometry_version",1,Footprint.VERSION):
   return false
  if d.has("boss_version") and not integer(d,"boss_version",1,2):
   return false

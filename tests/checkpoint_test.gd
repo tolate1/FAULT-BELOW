@@ -39,6 +39,10 @@ func _initialize() -> void:
   if FileAccess.file_exists(path):
    DirAccess.remove_absolute(path)
  latest_geometry.geometry_version=11
+ check(CP.valid(latest_geometry),"V11 geometry checkpoint")
+ latest_geometry.geometry_version=12
+ check(CP.valid(latest_geometry),"V12 geometry checkpoint")
+ latest_geometry.geometry_version=13
  check(not CP.valid(latest_geometry),"Unknown future geometry rejected")
  for key in ["seed","sector","cards","weapon","hp","magazine","challenges","version"]:
   var bad:=d.duplicate(true)

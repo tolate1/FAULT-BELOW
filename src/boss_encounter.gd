@@ -1,4 +1,5 @@
 extends Node3D
+const Footprint=preload("res://src/room_footprint.gd")
 const Enemy=preload("res://src/enemy.gd")
 signal auxiliary_spawned(foe: Enemy)
 signal auxiliary_defeated(foe: Enemy)
@@ -7,6 +8,7 @@ var boss: Enemy
 var player: CharacterBody3D
 var style: int=1
 var center: Vector3
+var outline: PackedVector2Array
 var minions: Array[Enemy]=[]
 var pending_objectives: Array[int]=[]
 var occupied_spawns: Array[Vector3]=[]
@@ -23,14 +25,17 @@ var has_destination: bool=false
 var destination_mark: MeshInstance3D
 var cycle: int=0
 var stopped: bool=false
-func setup(foe: Enemy,target: CharacterBody3D,origin: Vector3,kind: int) -> void:
+func setup(foe: Enemy,target: CharacterBody3D,origin: Vector3,kind: int,floor_outline: PackedVector2Array=PackedVector2Array()) -> void:
  boss=foe
  player=target
  center=origin
+ outline=floor_outline
  style=kind
  boss.boss_phase_changed.connect(phase_changed)
  boss.defeated.connect(stop)
 func valid_spawn(pos: Vector3,radius: float=0.65) -> bool:
+ if not outline.is_empty() and not Footprint.contains(Vector2(pos.x-center.x,pos.z-center.z),outline,radius+0.22):
+  return false
  if pos.distance_to(player.global_position)<1.9 or pos.distance_to(boss.global_position)<1.6:
   return false
  var query:=PhysicsShapeQueryParameters3D.new()
@@ -41,6 +46,10 @@ func valid_spawn(pos: Vector3,radius: float=0.65) -> bool:
  query.transform=Transform3D(Basis.IDENTITY,pos+Vector3.UP*1.3)
  return get_world_3d().direct_space_state.intersect_shape(query,1).is_empty()
 func slots() -> Array[Vector3]:
+ if not outline.is_empty():
+  # Put Warden generators on readable arms, away from recessed corners
+  # and the stair spine. Fallback slots still use the same footprint guard.
+  return [Vector3(-3.65,0.1,-2.1),Vector3(3.65,0.1,2.1),Vector3(0,0.1,-3.8),Vector3(3.65,0.1,-2.1),Vector3(-3.65,0.1,2.1),Vector3(0,0.1,3.8),Vector3(-2,0.1,-2),Vector3(2,0.1,2),Vector3(2,0.1,-2),Vector3(-2,0.1,2)]
  return [Vector3(-4.3,0.1,-4.3),Vector3(4.3,0.1,4.3),Vector3(-4.3,0.1,4.3),Vector3(4.3,0.1,-4.3),Vector3(-4.8,0.1,2),Vector3(4.8,0.1,-2),Vector3(-2,0.1,-2),Vector3(2,0.1,2),Vector3(2,0.1,-2),Vector3(-2,0.1,2),Vector3(-4.9,0.1,0),Vector3(4.9,0.1,0)]
 func spawn_objectives() -> void:
  pending_objectives.clear()

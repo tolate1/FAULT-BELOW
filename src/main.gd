@@ -32,8 +32,10 @@ var boss_encounter: BossEncounter
 var boss_version: int=2
 const Modules=preload("res://src/room_modules.gd")
 const Exploration=preload("res://src/exploration.gd")
-const CURRENT_GEOMETRY_VERSION: int=10
+const Footprint=preload("res://src/room_footprint.gd")
+const CURRENT_GEOMETRY_VERSION: int=Footprint.VERSION
 var geometry_version: int=CURRENT_GEOMETRY_VERSION
+var new_run_geometry_version: int=CURRENT_GEOMETRY_VERSION
 var secret_panel: StaticBody3D
 var secret_terminal: Node3D
 var exploration_ladder: Ladder
@@ -346,6 +348,7 @@ func show_av_settings() -> void:
  var volume_label:=Label.new()
  form.add_child(volume_label)
  var volume:=HSlider.new()
+ volume.name="MasterVolume"
  volume.min_value=0
  volume.max_value=100
  volume.step=1
@@ -368,6 +371,7 @@ func show_av_settings() -> void:
  form.add_child(resolution)
  fullscreen.toggled.connect(func(enabled: bool): resolution.disabled=enabled)
  var vsync:=CheckButton.new()
+ vsync.name="DisplayVsync"
  vsync.text="Vertical sync"
  vsync.button_pressed=display_vsync
  form.add_child(vsync)
@@ -375,6 +379,7 @@ func show_av_settings() -> void:
  fps_label.text="Frame rate limit"
  form.add_child(fps_label)
  var fps:=OptionButton.new()
+ fps.name="DisplayFps"
  for value in FPS_OPTIONS:
   fps.add_item("Unlimited" if value==0 else "%d FPS"%value)
  fps.select(maxi(0,FPS_OPTIONS.find(display_fps)))
@@ -406,11 +411,18 @@ func show_av_settings() -> void:
   resolution.select(0)
   vsync.button_pressed=true
   fps.select(0))
+ var restore_saved_form:=func():
+  volume.value=master_volume*100
+  fullscreen.button_pressed=display_fullscreen
+  resolution.select(WINDOW_SIZE_OPTIONS.find(display_window_size))
+  vsync.button_pressed=display_vsync
+  fps.select(FPS_OPTIONS.find(display_fps))
  var apply:=button(form,"Apply and save",func():
   var window_size: Vector2i=WINDOW_SIZE_OPTIONS[resolution.selected]
   var mode_changed:=fullscreen.button_pressed!=display_fullscreen or window_size!=display_window_size
   if not mode_changed:
    var saved:=commit_av_settings(volume.value/100.0,fullscreen.button_pressed,window_size,vsync.button_pressed,FPS_OPTIONS[fps.selected])
+   if not saved: restore_saved_form.call()
    feedback.text="Settings saved." if saved else "Save failed. Previous settings restored."
    return
   var pending_volume:=volume.value/100.0
@@ -424,8 +436,7 @@ func show_av_settings() -> void:
    var saved:=confirmed and commit_av_settings(pending_volume,pending_fullscreen,window_size,pending_vsync,pending_fps)
    if not saved:
     restore_window.call()
-    fullscreen.button_pressed=display_fullscreen
-    resolution.select(WINDOW_SIZE_OPTIONS.find(display_window_size))
+    restore_saved_form.call()
    confirmation.hide()
    form.show()
    if resolution.disabled:
@@ -550,6 +561,7 @@ func show_graphics_settings() -> void:
  fog.toggled.connect(func(_enabled: bool): preset.select(graphics_preset_index(shadows.button_pressed,fog.button_pressed)))
  var bright_label:=dossier_line(panel,loc("Ambient brightness: %d%%")%int(graphics_brightness*100),16)
  var brightness:=HSlider.new()
+ brightness.name="GraphicsBrightness"
  brightness.min_value=65
  brightness.max_value=150
  brightness.step=5
@@ -557,6 +569,7 @@ func show_graphics_settings() -> void:
  panel.add_child(brightness)
  brightness.value_changed.connect(func(value: float): bright_label.text=loc("Ambient brightness: %d%%")%int(value))
  var motion:=CheckButton.new()
+ motion.name="ReducedMotion"
  motion.text="Reduce camera and weapon recoil motion"
  motion.button_pressed=reduced_motion
  panel.add_child(motion)
@@ -602,6 +615,11 @@ func show_graphics_settings() -> void:
    graphics_brightness=previous[3]
    hud_scale=previous[4]
    reduced_flashes=previous[5]
+   shadows.set_pressed_no_signal(graphics_shadows)
+   fog.set_pressed_no_signal(graphics_fog)
+   preset.select(graphics_preset_index(graphics_shadows,graphics_fog))
+   brightness.value=graphics_brightness*100
+   motion.set_pressed_no_signal(reduced_motion)
    hud_slider.value=hud_scale*100
    flashes.set_pressed_no_signal(reduced_flashes)
    feedback.text="Save failed; previous settings retained.")
@@ -1735,9 +1753,10 @@ func save_and_exit() -> void:
   show_menu.call_deferred()
  else:
   if is_instance_valid(pause_overlay):
-   var message:=Label.new()
-   message.text=status
-   pause_overlay.get_child(0).add_child(message)
+   var message:=pause_overlay.find_child("SaveFeedback",true,false) as Label
+   if is_instance_valid(message):
+    message.text=localized_status(status)
+    message.show()
 func restore_sector_checkpoint(d: Dictionary) -> void:
  run_state=Checkpoint.decode_run(d)
  sector=d.sector
@@ -1783,7 +1802,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
  var event_count: int=int(restored.get("event_count",0)) if resuming else (layout.event_count if keep else 2)
  var catalog_version: int=int(restored.get("event_catalog",1)) if resuming else (event_catalog if keep else 2)
  var encounter_version: int=int(restored.get("boss_version",1)) if resuming else (boss_version if keep else 2)
- var chosen_geometry: int=int(restored.get("geometry_version",1)) if resuming else (geometry_version if keep else CURRENT_GEOMETRY_VERSION)
+ var chosen_geometry: int=int(restored.get("geometry_version",1)) if resuming else (geometry_version if keep else clampi(new_run_geometry_version,1,CURRENT_GEOMETRY_VERSION))
  var chosen_difficulty: String=restored.get("difficulty","standard") if resuming else (difficulty if keep else requested_difficulty)
  clear_scene()
  difficulty=chosen_difficulty
@@ -2678,6 +2697,26 @@ func wall(center: Vector3,direction: Vector2i,opening: bool,half: Vector2,height
   var header_height:=height-3.0
   var header:=Vector3(0.4,header_height,3.4) if direction.x!=0 else Vector3(3.4,header_height,0.4)
   research_body(box_at(center+normal*(half.x if direction.x!=0 else half.y)+Vector3.UP*(3.0+header_height*0.5),header,color),research,ResearchArt.WALL)
+func build_footprint_shell(center: Vector3, segments: Array[Dictionary], outline: PackedVector2Array, hole: PackedVector2Array, height: float, floor_color: Color, wall_color: Color, research: bool, polished: Color, outdoors: bool) -> void:
+ for deck in Footprint.decks(outline,hole):
+  var p:=deck.get_center()
+  var slab_size:=deck.size+Vector2(0.06,0.06)
+  research_body(box_at(center+Vector3(p.x,-0.25,p.y),Vector3(slab_size.x,0.5,slab_size.y),floor_color),research,polished)
+  if not outdoors:
+   research_body(box_at(center+Vector3(p.x,height+0.15,p.y),Vector3(slab_size.x,0.3,slab_size.y),wall_color),research,ResearchArt.CEILING)
+ for segment in segments:
+  var a: Vector2=segment.a
+  var b: Vector2=segment.b
+  var m: Vector2=(a+b)*0.5
+  var d: Vector2=(b-a).abs()
+  var wall_height: float=height-3.0 if segment.header else height
+  var base: float=3.0 if segment.header else 0.0
+  # Close overlaps on the contour without reducing the actual doorway.
+  var size:=Vector3(0.4,wall_height,d.y+0.03) if d.x<0.001 else Vector3(d.x+0.03,wall_height,0.4)
+  var body:=box_at(center+Vector3(m.x,base+wall_height*0.5,m.y),size,wall_color)
+  body.set_meta("footprint_wall",true)
+  research_body(body,research,ResearchArt.WALL)
+
 func research_body(body: StaticBody3D, enabled: bool, tint: Color) -> void:
  if enabled: ResearchArt.material(body,tint,3)
 
@@ -2721,7 +2760,11 @@ func build_floor() -> void:
   labels={"intake":loc("RESEARCH INTAKE"),"hall":loc("RESEARCH HALL 01"),"passage":loc("SECTOR PASSAGE")}
   labels[0]=labels.intake
   labels[1]=labels.hall
-  labels[2]=loc("RESEARCH HALL 02")
+  labels[2]=loc("SERVICE LOOP") if layout.footprint_style(2)=="loop" else loc("RESEARCH HALL 02")
+  if layout.footprint_style(2)=="fork": labels[2]=loc("SERVICE FORK")
+  labels.fork_split=loc("WEST / EAST WING")
+  labels.fork_alcove=loc("RELAY ALCOVE")
+  labels.loop_split=loc("BYPASS 01 / 02")
   for i in range(5,layout.rooms.size()):
    var slot:=ResearchServices.code(layout.rooms[i].kind)
    if slot>=0: labels[i]=loc(ResearchServices.KEYS[slot])
@@ -2742,18 +2785,40 @@ func build_floor() -> void:
   var height: float=module.height
   if geometry_version>=2: color=color.lerp(Modules.COLORS[sector-1],0.65)
   var wall_color: Color=Modules.WALLS[sector-1] if geometry_version>=2 else Color(0.29,0.34,0.34)
-  research_body(box_at(center+Vector3(0,-0.25,0),Vector3(half.x*2+0.4,0.5,half.y*2+0.4),color),research,polished_floor)
   var outdoors: bool=geometry_version>=3 and sector==3 and kind in ["combat","boss","explore","event"]
-  if not outdoors:
-   research_body(box_at(center+Vector3.UP*(height+0.15),Vector3(half.x*2+0.4,0.3,half.y*2+0.4),wall_color),research,ResearchArt.CEILING)
+  var contour: PackedVector2Array=layout.outline(i) if not layout.footprint_style(i).is_empty() else PackedVector2Array()
+  var hole: PackedVector2Array=layout.interior(i)
+  var service_fork:=layout.footprint_style(i)=="fork"
+  var service_loop:=not hole.is_empty()
+  var narrow_wings:=service_loop or service_fork
+  if not contour.is_empty():
+   build_footprint_shell(center,layout.wall_edges(i),contour,hole,height,color,wall_color,research,polished_floor,outdoors)
+  else:
+   research_body(box_at(center+Vector3(0,-0.25,0),Vector3(half.x*2+0.4,0.5,half.y*2+0.4),color),research,polished_floor)
+   if not outdoors:
+    research_body(box_at(center+Vector3.UP*(height+0.15),Vector3(half.x*2+0.4,0.3,half.y*2+0.4),wall_color),research,ResearchArt.CEILING)
   var lamp := OmniLight3D.new()
   lamp.omni_range=13.0
   lamp.light_energy=0.74 if research else 1.1
   lamp.light_color=[Color(0.89,0.95,1.0),Color(1.0,0.82,0.62),Color(0.83,0.79,1.0)][sector-1]
   world.add_child(lamp)
-  lamp.position=center+Vector3.UP*(height-0.5)
+  lamp.position=center+Vector3(0,height-0.5,-4.8) if service_fork else (center+Vector3(0,height-0.5,4.7) if service_loop else center+Vector3.UP*(height-0.5))
+  if narrow_wings:
+   # Light marks the two approaches and the optional dead-end.
+   var lamps: Array[Vector3]=[Vector3(-4.3,height-0.65,-0.5),Vector3(4.5,height-0.65,-0.5),Vector3(5.35,height-0.65,5.05),Vector3(0,height-0.65,-5.5)]
+   if service_fork: lamps.assign([Vector3(-4.3,height-0.65,3.35),Vector3(4.5,height-0.65,0.0),Vector3(5.05,height-0.65,4.95),Vector3(-0.95,height-0.65,0.0),Vector3(-4.05,height-0.65,-4.45)])
+   for light_index in range(lamps.size()):
+    var lane_light:=OmniLight3D.new()
+    lane_light.light_color=Color("#e7ba77") if light_index in [0,2] else Color("#a3ced6")
+    lane_light.omni_range=7.6
+    lane_light.light_energy=0.9 if light_index!=2 else 0.6
+    world.add_child(lane_light)
+    lane_light.position=center+lamps[light_index]
   var obstacles: Array=[]
-  for prop in Modules.architecture(kind,layout.rooms[i].variant,sector,geometry_version):
+  var architecture:=Modules.architecture(kind,layout.rooms[i].variant,sector,geometry_version)
+  if narrow_wings: architecture.clear()
+  for prop in architecture:
+   if not contour.is_empty() and not Footprint.fits_box(prop.position,prop.size,contour): continue
    var architecture_body:=box_at(center+prop.position,prop.size,prop.color)
    architecture_body.set_meta("module_structure",i)
    if research: ResearchArt.fixture(architecture_body,prop.size,false)
@@ -2761,9 +2826,12 @@ func build_floor() -> void:
     var footprint:=Vector2(prop.size.x,prop.size.z)
     obstacles.append(Rect2(Vector2(prop.position.x,prop.position.z)-footprint*0.5,footprint))
   if kind=="combat":
-   for spec in Modules.cover(layout.rooms[i].variant,sector,geometry_version):
+   var covers:=Modules.cover(layout.rooms[i].variant,sector,geometry_version)
+   if narrow_wings: covers.clear()
+   for spec in covers:
     var p: Vector3=spec.position
     var size: Vector3=spec.size
+    if not contour.is_empty() and not Footprint.fits_box(p,size,contour): continue
     var footprint:=Vector2(size.x,size.z)
     obstacles.append(Rect2(Vector2(p.x,p.z)-footprint*0.5,footprint))
     if spec.form=="trunk":
@@ -2789,9 +2857,10 @@ func build_floor() -> void:
     3: cover.assign([Vector3(-2.8,1.3,-4.9),Vector3(2.8,1.3,4.9)])
    for p in cover:
     var footprint:=Vector2(1.0,1.0) if sector==3 else Vector2(1.25,1.2)
+    if not contour.is_empty() and not Footprint.fits_box(p,Vector3(footprint.x,p.y*2,footprint.y),contour): continue
     obstacles.append(Rect2(Vector2(p.x,p.z)-footprint*0.5,footprint))
     box_at(center+p,Vector3(footprint.x,p.y*2,footprint.y),[Color(0.35,0.46,0.53),Color(0.35,0.44,0.29),Color(0.43,0.34,0.53)][sector-1])
-  if geometry_version>=10 and kind in ["combat","boss"]:
+  if geometry_version>=10 and kind in ["combat","boss"] and not narrow_wings:
    var route: Dictionary=Modules.vertical_route(layout.rooms[i].variant,sector)
    var route_x: float=route.x
    var route_start_z: float=route.start_z
@@ -2822,9 +2891,10 @@ func build_floor() -> void:
    obstacles.append(Rect2(Vector2(2.35,-3.4),Vector2(1.3,0.8)))
    obstacles.append(Rect2(Vector2(-5.45,-5.45),Vector2(1.3,1.3)))
   if kind in ["combat","boss"] or (geometry_version>=8 and kind=="event"):
-   navigation_rooms[i]=Navigation.new(center,obstacles,half if geometry_version>=3 else Vector2(7,7))
-  for dir in Layout.DIRS:
-   wall(center,dir,layout.has_opening(i,dir),half,height,wall_color,research)
+   navigation_rooms[i]=Navigation.new(center,obstacles,half if geometry_version>=3 else Vector2(7,7),contour,hole)
+  if contour.is_empty():
+   for dir in Layout.DIRS:
+    wall(center,dir,layout.has_opening(i,dir),half,height,wall_color,research)
   if service_slot>=0:
    var side_labels:=labels.duplicate()
    side_labels.note=loc(ResearchServices.NOTES[service_slot])
@@ -2870,6 +2940,10 @@ func discover_room() -> void:
   return
  var center := layout.center(id)
  var offsets := [Vector3(-3,0.1,-2),Vector3(3,0.1,-2),Vector3(0,0.1,3)]
+ if layout.footprint_style(id)=="loop":
+  offsets=[Vector3(-4.15,0.1,-2.25),Vector3(4.3,0.1,0.85),Vector3(0,0.1,-5.6)]
+ elif layout.footprint_style(id)=="fork":
+  offsets=[Vector3(-4.15,0.1,2.65),Vector3(4.25,0.1,0.55),Vector3(-0.25,0.1,-4.65)]
  for i in range(int(room_enemies[id])):
   var foe := Enemy.new()
   foe.target=player
@@ -2898,7 +2972,7 @@ func discover_room() -> void:
   if foe.boss and foe.boss_rules!=null:
    boss_encounter=BossEncounter.new()
    world.add_child(boss_encounter)
-   boss_encounter.setup(foe,player,center,sector)
+   boss_encounter.setup(foe,player,center,sector,layout.outline(id) if not layout.footprint_style(id).is_empty() else PackedVector2Array())
    boss_encounter.pattern_scale=RunConfig.pattern_scale(difficulty)
    boss_encounter.auxiliary_spawned.connect(connect_boss_auxiliary)
    boss_encounter.auxiliary_defeated.connect(on_boss_auxiliary_killed)
@@ -3121,11 +3195,12 @@ func on_kill(room_id: int,foe: Enemy) -> void:
 func spawn_cache(room_id: int,expected_sector: int) -> void:
  if not in_run or ended or sector!=expected_sector or caches.has(room_id):
   return
+ var fork:=layout.footprint_style(room_id)=="fork"
  var cache:=Cache.new()
  cache.room_id=room_id
  cache.configure(Loot.generate(run_state,layout.seed_value+room_id*9109,room_id==3),"%d:%d:main"%[sector,room_id])
  world.add_child(cache)
- cache.position=layout.center(room_id)+Vector3(3,0,3)
+ cache.position=layout.center(room_id)+(Vector3(-0.62,0,0) if fork else Vector3(3,0,3))
  cache.set_meta("stage",-7)
  caches[room_id]=cache
  stations.append(cache)
@@ -3135,7 +3210,7 @@ func spawn_cache(room_id: int,expected_sector: int) -> void:
   bonus.cache_id="%d:%d:bonus"%[sector,room_id]
   bonus.reward="credits"
   world.add_child(bonus)
-  bonus.position=layout.center(room_id)+Vector3(-3,0,3)
+  bonus.position=layout.center(room_id)+(Vector3(5.15,0,5.38) if fork else Vector3(-3,0,3))
   bonus.set_meta("stage",-7)
   bonus_caches[room_id]=bonus
   stations.append(bonus)
@@ -3144,7 +3219,7 @@ func spawn_cache(room_id: int,expected_sector: int) -> void:
   bonus.room_id=room_id
   bonus.configure(Loot.generate(run_state,layout.seed_value+room_id*9109+19937),"%d:%d:hoarder"%[sector,room_id])
   world.add_child(bonus)
-  bonus.position=layout.center(room_id)+Vector3(3,0,-3)
+  bonus.position=layout.center(room_id)+(Vector3(-5.3,0,-4.85) if fork else Vector3(3,0,-3))
   bonus.set_meta("stage",-7)
   rule_caches[room_id]=bonus
   stations.append(bonus)
@@ -3401,6 +3476,8 @@ func refresh_stock(model: Shop,stands: Array) -> void:
   var offer: Dictionary = model.offers[i]
   var tier:=int(Catalog.DATA[offer.id][3]) if offer.kind=="card" else -1
   var title:=model.describe(i)
+  if offer.kind=="empty" or offer.sold:
+   title=shop_unavailable_text(model,i)
   if offer.kind=="card" and not offer.sold:
    title="%s\n%s / %d CR"%[Catalog.DATA[offer.id][0],Catalog.RARITIES[tier],Effects.price(run_state,int(offer.price))]
   if not offer.sold and offer.kind=="weapon":
@@ -3413,6 +3490,7 @@ func refresh_stock(model: Shop,stands: Array) -> void:
     title="%s / REVEALED\n%d CR"%[Catalog.DATA[offer.id][0],Effects.price(run_state,int(offer.price))]
   var kind: String="empty" if offer.sold else (("card" if revealed else "unknown") if offer.kind=="mystery" else (str(offer.id) if offer.kind=="device" else offer.kind))
   stands[i].present(title,kind,tier)
+  stands[i].label.modulate=Color(0.68,0.73,0.71) if kind=="empty" else Color.WHITE
 func build_exploration(id: int) -> void:
  exploration=Exploration.new(id,geometry_version>=5)
  var c:=layout.center(id)
@@ -3665,7 +3743,7 @@ func event_interaction(item: Node3D,stage: int) -> bool:
  var terms:=event.describe(run_state)
  prompt.text+="\n"+terms
  if event.risky():
-  prompt.text+="\nE again: confirm" if confirmation_item==item and confirmation_left>0 else "\nRequires confirmation"
+  prompt.text+="\n"+confirmation_hint(confirmation_item==item and confirmation_left>0)
  if Input.is_action_just_pressed("interact"):
   if event.risky() and not (confirmation_item==item and confirmation_left>0 and confirmation_terms==terms):
    confirmation_item=item
@@ -3749,13 +3827,34 @@ func shop_terms(index: int,model: Shop=null) -> String:
  if model.offers[index].kind=="medical" and hp>=max_hp and not model.offers[index].sold:
   text+="\nFULL HP — no purchase"
  return text
+func shop_unavailable_text(model: Shop,index: int) -> String:
+ if index<0 or index>=model.offers.size(): return loc("Unavailable")
+ var offer: Dictionary=model.offers[index]
+ if offer.sold: return loc("SOLD")
+ if offer.kind=="empty":
+  if offer.id=="portable_turret":
+   return loc("Devices locked")+"\n"+loc("Research grenades in the hub")
+  if model.run.allowed.size()==1 and index<2 and model.category!=2:
+   return loc("Blueprints locked")+"\n"+loc("Research a weapon blueprint in the hub")
+  return loc("Unavailable")
+ return ""
+
+func shop_interaction_hint(model: Shop,index: int) -> String:
+ var unavailable:=shop_unavailable_text(model,index)
+ if not unavailable.is_empty(): return unavailable
+ var terms:=shop_terms(index,model)
+ return tutorial_key("interact")+": "+terms
+
 func confirm_shop(stage: int,index: int,model: Shop=null) -> bool:
  if model==null:
   model=shop
  if index<0 or index>=model.offers.size():
   return false
  var offer: Dictionary=model.offers[index]
- if offer.sold or offer.kind not in ["weapon","mystery"]:
+ if offer.sold or offer.kind=="empty":
+  clear_confirmation()
+  return false
+ if offer.kind not in ["weapon","mystery"]:
   return buy_offer(index,model)
  var terms:=str(model.revision)+":"+shop_terms(index,model)
  if confirmation_stage==stage and confirmation_terms==terms and confirmation_left>0:
@@ -4102,9 +4201,9 @@ func bonus_interaction(item: Node3D,stage: int) -> bool:
   var model: Shop=bonus_shops[id]
   if item.has_meta("offer_index"):
    var index: int=item.get_meta("offer_index")
-   prompt.text+="\nE: "+shop_terms(index,model)
+   prompt.text+="\n"+shop_interaction_hint(model,index)
    if not model.offers[index].sold and model.offers[index].kind in ["weapon","mystery"]:
-    prompt.text+="\nE again: confirm" if confirmation_left>0 else "\nRequires confirmation"
+    prompt.text+="\n"+confirmation_hint(confirmation_left>0)
    if Input.is_action_just_pressed("interact"):
     confirm_shop(stage,index,model)
   else:
@@ -4175,7 +4274,12 @@ func handle_out_of_bounds() -> bool:
   status="Returned to safe spawn"
  return true
 
+func confirmation_hint(armed: bool) -> String:
+ return loc("%s again: confirm")%tutorial_key("interact") if armed else loc("Requires confirmation")
+
 func localized_status(value: String) -> String:
+ if value in ["Press E again to accept cache risk","Press E again to confirm purchase","Press E again to confirm"]:
+  return loc(value.replace("Press E again","Press %s again"))%tutorial_key("interact")
  var translated:=loc(value)
  if translated!=value:
   return translated
@@ -4196,7 +4300,8 @@ func build_run_heading() -> String:
   result=loc("SECTOR %d/%d   |   CR %d   |   Threats %d\n%s\nLuck %+d | Curses %d | Tech x%.2f")%[sector,SECTORS,run_state.credits,remaining,loc(objective),shop.luck(),Effects.total_curses(run_state),float(stats.technology)]
   if current_room==3 and is_instance_valid(boss_encounter) and not boss_encounter.stopped:
    result+="\n"+loc(boss_encounter.description())
-  result+="\n"+loc(RunConfig.name_for(difficulty))+" | "+loc(str(layout.rooms[current_room].kind).capitalize())+"  |  "+loc("E interact / M map / Esc pause") if current_room>=0 else "\n"+loc("E interact / M map / Esc pause")
+  var keys:=loc("%s interact / %s map / Esc pause")%[tutorial_key("interact"),tutorial_key("map")]
+  result+="\n"+loc(RunConfig.name_for(difficulty))+" | "+loc(str(layout.rooms[current_room].kind).capitalize())+"  |  "+keys if current_room>=0 else "\n"+keys
  else:
   result=loc("HUB | XP %d | Blueprints %d | Cards %d/%d | Class: %s")%[profile.xp,profile.unlocked.size(),profile.card_pool().size(),Catalog.DATA.size(),loc(Classes.spec(profile.selected_class)[0])]
   result+="\n"+loc("Follow the floor markings to the airlock")
@@ -4424,9 +4529,9 @@ func _physics_process(delta: float) -> void:
   var terms:=service_terms(service_id)
   if confirmation_left>0 and confirmation_terms!=terms:
    clear_confirmation()
-  prompt.text+="\n"+terms
+  prompt.text+="\n"+terms.replace("E:","{interact}:").replace("T:","{cycle}:").format({"interact":tutorial_key("interact"),"cycle":tutorial_key("cycle")})
   if needs_service_confirmation(service_id) and terms.contains("E:"):
-   prompt.text+="\nE again: confirm" if confirmation_left>0 else "\nRequires confirmation"
+   prompt.text+="\n"+confirmation_hint(confirmation_left>0)
  elif stage==-25:
   prompt.text+="\nStarter already claimed" if run_state.starter_claimed else "\nE: Free starting blueprint — "+str(Weapon.DATA[starter_offer][0])
  elif stage==-24:
@@ -4437,9 +4542,9 @@ func _physics_process(delta: float) -> void:
   prompt.text+="\n"+card_choice.describe(-20-stage)
  elif stage <= -10:
   var index: int=-10-stage
-  prompt.text+="\nE: "+shop_terms(index)
+  prompt.text+="\n"+shop_interaction_hint(shop,index)
   if index>=0 and index<shop.offers.size() and not shop.offers[index].sold and shop.offers[index].kind in ["weapon","mystery"]:
-   prompt.text+="\nE again: confirm" if confirmation_left>0 else "\nRequires confirmation"
+   prompt.text+="\n"+confirmation_hint(confirmation_left>0)
  elif stage == -3:
   if run_state.location_level>=5:
    if Input.is_action_just_pressed("cycle"):
@@ -4504,7 +4609,7 @@ func _physics_process(delta: float) -> void:
   prompt.text+="\n"+item.describe()
   if not item.claimed and not item.declined:
    if item.requires_confirmation():
-    prompt.text+="\nE again: confirm" if confirmation_item==item and confirmation_left>0 else "\nRequires confirmation"
+    prompt.text+="\n"+confirmation_hint(confirmation_item==item and confirmation_left>0)
    if Input.is_action_just_pressed("cycle"):
     item.decline()
     clear_confirmation()
@@ -4684,10 +4789,12 @@ func set_paused(value: bool) -> void:
    save_button.disabled=not reason.is_empty()
    panel.add_child(save_button)
    save_button.pressed.connect(save_and_exit)
-   if not reason.is_empty():
-    var unavailable:=Label.new()
-    unavailable.text=loc(reason)
-    panel.add_child(unavailable)
+   var save_feedback:=Label.new()
+   save_feedback.name="SaveFeedback"
+   save_feedback.text=loc(reason) if not reason.is_empty() else ""
+   save_feedback.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+   save_feedback.visible=not reason.is_empty()
+   panel.add_child(save_feedback)
    var exit_save:=Button.new()
    exit_save.text=loc("Exit to previous checkpoint...")
    exit_save.disabled=not can_save or profile.checkpoint.is_empty()
