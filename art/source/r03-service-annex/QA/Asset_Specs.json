@@ -1,0 +1,152 @@
+{
+  "01_Wall_Bay": {
+    "description": "2 m wall bay: formwork concrete, lower enamel panel and steel skirting",
+    "triangles_low": 92,
+    "triangles_high": 940,
+    "width_depth_height_m": [
+      2.0,
+      0.25,
+      3.2
+    ]
+  },
+  "02_Floor_Bay": {
+    "description": "2 m structural floor slab with wide maintenance joint",
+    "triangles_low": 56,
+    "triangles_high": 376,
+    "width_depth_height_m": [
+      2.0,
+      2.0,
+      0.184
+    ]
+  },
+  "03_Ceiling_Bay": {
+    "description": "2 m underside infill slab, flange and exposed channels",
+    "triangles_low": 68,
+    "triangles_high": 564,
+    "width_depth_height_m": [
+      2.0,
+      2.0,
+      0.242
+    ]
+  },
+  "04_Door_Portal": {
+    "description": "Open service passage frame; nominal clear width 3.40 m",
+    "triangles_low": 204,
+    "triangles_high": 1692,
+    "width_depth_height_m": [
+      3.9,
+      0.3155,
+      3.1845
+    ]
+  },
+  "05_Utility_Pipes": {
+    "description": "Twin iron lines, couplers and wall fixing brackets",
+    "triangles_low": 520,
+    "triangles_high": 3400,
+    "width_depth_height_m": [
+      2.0,
+      0.311,
+      0.368
+    ]
+  },
+  "06_Fluorescent": {
+    "description": "Twin-tube industrial fixture, dull chipped enamel and glass",
+    "triangles_low": 268,
+    "triangles_high": 1692,
+    "width_depth_height_m": [
+      1.41,
+      0.277,
+      0.175
+    ]
+  },
+  "07_Vent_Grille": {
+    "description": "Recessed steel return vent with deep slots and wall frame",
+    "triangles_low": 144,
+    "triangles_high": 2256,
+    "width_depth_height_m": [
+      0.889,
+      0.103,
+      0.605
+    ]
+  },
+  "08_Breaker_Box": {
+    "description": "Closed olive breaker enclosure, small warning card and paired conduits",
+    "triangles_low": 284,
+    "triangles_high": 3596,
+    "width_depth_height_m": [
+      0.51,
+      0.2135,
+      1.18
+    ]
+  },
+  "09_Service_Locker": {
+    "description": "Two steel service cupboards, recessed vents and handles",
+    "triangles_low": 316,
+    "triangles_high": 3948,
+    "width_depth_height_m": [
+      1.05,
+      0.573,
+      1.8875
+    ]
+  },
+  "10_Workbench": {
+    "description": "Utility workbench with welded legs, thick top and shelf",
+    "triangles_low": 140,
+    "triangles_high": 1692,
+    "width_depth_height_m": [
+      1.98,
+      0.7,
+      1.052
+    ]
+  },
+  "11_Test_Console": {
+    "description": "Bench instrument with hooded phosphor meter, switches and carry rails",
+    "triangles_low": 380,
+    "triangles_high": 5012,
+    "width_depth_height_m": [
+      0.62,
+      0.4715,
+      0.3985
+    ]
+  },
+  "12_Service_Crate": {
+    "description": "Reusable plywood transit box with stapled boards and metal corners",
+    "triangles_low": 224,
+    "triangles_high": 3008,
+    "width_depth_height_m": [
+      0.82,
+      0.582,
+      0.46
+    ]
+  },
+  "13_Floor_Grate": {
+    "description": "Inset steel trench grate with individual slats and frame",
+    "triangles_low": 228,
+    "triangles_high": 3572,
+    "width_depth_height_m": [
+      0.877,
+      0.465,
+      0.047
+    ]
+  },
+  "14_Task_Lamp": {
+    "description": "Two articulated steel links, round foot and tapered reflector",
+    "triangles_low": 500,
+    "triangles_high": 3476,
+    "width_depth_height_m": [
+      0.4775,
+      0.23,
+      0.6275
+    ]
+  },
+  "15_Barrel07": {
+    "description": "Project steel drum, paired placement as in P6",
+    "triangles_low": 1504,
+    "triangles_high": 71296,
+    "width_depth_height_m": [
+      0.59,
+      0.59,
+      0.878
+    ]
+  }
+}
