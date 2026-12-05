@@ -1,0 +1,611 @@
+[gd_scene load_steps=80 format=3]
+[ext_resource type="PackedScene" path="res://R03_Annex.glb" id="1_model"]
+[sub_resource type="Environment" id="Environment_R03"]
+background_mode = 1
+background_color = Color(0.075, 0.077, 0.068, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.54, 0.56, 0.49, 1)
+ambient_light_energy = 0.42
+
+[sub_resource type="BoxShape3D" id="Proxy_0"]
+size = Vector3(3.40000, 0.18000, 2.00000)
+
+[sub_resource type="BoxShape3D" id="Proxy_1"]
+size = Vector3(3.40000, 0.15000, 2.00000)
+
+[sub_resource type="BoxShape3D" id="Proxy_2"]
+size = Vector3(2.00000, 3.20000, 0.20000)
+
+[sub_resource type="BoxShape3D" id="Proxy_3"]
+size = Vector3(2.00000, 3.20000, 0.20000)
+
+[sub_resource type="BoxShape3D" id="Proxy_4"]
+size = Vector3(1.48000, 0.11700, 1.52000)
+
+[sub_resource type="BoxShape3D" id="Proxy_5"]
+size = Vector3(3.40000, 0.18000, 2.00000)
+
+[sub_resource type="BoxShape3D" id="Proxy_6"]
+size = Vector3(3.40000, 0.15000, 2.00000)
+
+[sub_resource type="BoxShape3D" id="Proxy_7"]
+size = Vector3(2.00000, 3.20000, 0.20000)
+
+[sub_resource type="BoxShape3D" id="Proxy_8"]
+size = Vector3(2.00000, 3.20000, 0.20000)
+
+[sub_resource type="BoxShape3D" id="Proxy_9"]
+size = Vector3(3.40000, 0.18000, 2.00000)
+
+[sub_resource type="BoxShape3D" id="Proxy_10"]
+size = Vector3(3.40000, 0.15000, 2.00000)
+
+[sub_resource type="BoxShape3D" id="Proxy_11"]
+size = Vector3(2.00000, 3.20000, 0.20000)
+
+[sub_resource type="BoxShape3D" id="Proxy_12"]
+size = Vector3(2.00000, 3.20000, 0.20000)
+
+[sub_resource type="BoxShape3D" id="Proxy_13"]
+size = Vector3(1.48000, 0.11700, 1.52000)
+
+[sub_resource type="BoxShape3D" id="Proxy_14"]
+size = Vector3(3.40000, 0.18000, 2.00000)
+
+[sub_resource type="BoxShape3D" id="Proxy_15"]
+size = Vector3(3.40000, 0.15000, 2.00000)
+
+[sub_resource type="BoxShape3D" id="Proxy_16"]
+size = Vector3(2.00000, 3.20000, 0.20000)
+
+[sub_resource type="BoxShape3D" id="Proxy_17"]
+size = Vector3(2.00000, 3.20000, 0.20000)
+
+[sub_resource type="BoxShape3D" id="Proxy_18"]
+size = Vector3(0.24000, 2.70000, 0.28000)
+
+[sub_resource type="BoxShape3D" id="Proxy_19"]
+size = Vector3(0.24000, 2.70000, 0.28000)
+
+[sub_resource type="BoxShape3D" id="Proxy_20"]
+size = Vector3(3.90000, 0.13900, 0.22000)
+
+[sub_resource type="BoxShape3D" id="Proxy_21"]
+size = Vector3(1.70600, 3.20000, 0.20000)
+
+[sub_resource type="BoxShape3D" id="Proxy_22"]
+size = Vector3(1.70600, 3.20000, 0.20000)
+
+[sub_resource type="BoxShape3D" id="Proxy_23"]
+size = Vector3(1.80000, 0.18000, 2.00000)
+
+[sub_resource type="BoxShape3D" id="Proxy_24"]
+size = Vector3(1.80000, 0.15000, 2.00000)
+
+[sub_resource type="BoxShape3D" id="Proxy_25"]
+size = Vector3(1.80000, 0.18000, 2.00000)
+
+[sub_resource type="BoxShape3D" id="Proxy_26"]
+size = Vector3(1.80000, 0.15000, 2.00000)
+
+[sub_resource type="BoxShape3D" id="Proxy_27"]
+size = Vector3(1.80000, 0.18000, 2.00000)
+
+[sub_resource type="BoxShape3D" id="Proxy_28"]
+size = Vector3(1.80000, 0.15000, 2.00000)
+
+[sub_resource type="BoxShape3D" id="Proxy_29"]
+size = Vector3(1.80000, 0.18000, 2.00000)
+
+[sub_resource type="BoxShape3D" id="Proxy_30"]
+size = Vector3(1.80000, 0.15000, 2.00000)
+
+[sub_resource type="BoxShape3D" id="Proxy_31"]
+size = Vector3(2.00000, 3.20000, 0.20000)
+
+[sub_resource type="BoxShape3D" id="Proxy_32"]
+size = Vector3(2.00000, 3.20000, 0.20000)
+
+[sub_resource type="BoxShape3D" id="Proxy_33"]
+size = Vector3(1.80000, 0.18000, 2.00000)
+
+[sub_resource type="BoxShape3D" id="Proxy_34"]
+size = Vector3(1.80000, 0.15000, 2.00000)
+
+[sub_resource type="BoxShape3D" id="Proxy_35"]
+size = Vector3(1.80000, 0.18000, 2.00000)
+
+[sub_resource type="BoxShape3D" id="Proxy_36"]
+size = Vector3(1.80000, 0.15000, 2.00000)
+
+[sub_resource type="BoxShape3D" id="Proxy_37"]
+size = Vector3(1.80000, 0.18000, 2.00000)
+
+[sub_resource type="BoxShape3D" id="Proxy_38"]
+size = Vector3(1.80000, 0.15000, 2.00000)
+
+[sub_resource type="BoxShape3D" id="Proxy_39"]
+size = Vector3(1.80000, 0.18000, 2.00000)
+
+[sub_resource type="BoxShape3D" id="Proxy_40"]
+size = Vector3(1.80000, 0.15000, 2.00000)
+
+[sub_resource type="BoxShape3D" id="Proxy_41"]
+size = Vector3(2.00000, 3.20000, 0.20000)
+
+[sub_resource type="BoxShape3D" id="Proxy_42"]
+size = Vector3(2.00000, 3.20000, 0.20000)
+
+[sub_resource type="BoxShape3D" id="Proxy_43"]
+size = Vector3(1.80000, 0.18000, 2.00000)
+
+[sub_resource type="BoxShape3D" id="Proxy_44"]
+size = Vector3(1.80000, 0.15000, 2.00000)
+
+[sub_resource type="BoxShape3D" id="Proxy_45"]
+size = Vector3(1.80000, 0.18000, 2.00000)
+
+[sub_resource type="BoxShape3D" id="Proxy_46"]
+size = Vector3(1.80000, 0.15000, 2.00000)
+
+[sub_resource type="BoxShape3D" id="Proxy_47"]
+size = Vector3(1.80000, 0.18000, 2.00000)
+
+[sub_resource type="BoxShape3D" id="Proxy_48"]
+size = Vector3(1.80000, 0.15000, 2.00000)
+
+[sub_resource type="BoxShape3D" id="Proxy_49"]
+size = Vector3(1.80000, 0.18000, 2.00000)
+
+[sub_resource type="BoxShape3D" id="Proxy_50"]
+size = Vector3(1.80000, 0.15000, 2.00000)
+
+[sub_resource type="BoxShape3D" id="Proxy_51"]
+size = Vector3(2.00000, 3.20000, 0.20000)
+
+[sub_resource type="BoxShape3D" id="Proxy_52"]
+size = Vector3(2.00000, 3.20000, 0.20000)
+
+[sub_resource type="BoxShape3D" id="Proxy_53"]
+size = Vector3(1.80000, 0.18000, 0.60000)
+
+[sub_resource type="BoxShape3D" id="Proxy_54"]
+size = Vector3(1.80000, 0.15000, 0.60000)
+
+[sub_resource type="BoxShape3D" id="Proxy_55"]
+size = Vector3(1.80000, 0.18000, 0.60000)
+
+[sub_resource type="BoxShape3D" id="Proxy_56"]
+size = Vector3(1.80000, 0.15000, 0.60000)
+
+[sub_resource type="BoxShape3D" id="Proxy_57"]
+size = Vector3(1.80000, 0.18000, 0.60000)
+
+[sub_resource type="BoxShape3D" id="Proxy_58"]
+size = Vector3(1.80000, 0.15000, 0.60000)
+
+[sub_resource type="BoxShape3D" id="Proxy_59"]
+size = Vector3(1.80000, 0.18000, 0.60000)
+
+[sub_resource type="BoxShape3D" id="Proxy_60"]
+size = Vector3(1.80000, 0.15000, 0.60000)
+
+[sub_resource type="BoxShape3D" id="Proxy_61"]
+size = Vector3(0.60000, 3.20000, 0.20000)
+
+[sub_resource type="BoxShape3D" id="Proxy_62"]
+size = Vector3(0.60000, 3.20000, 0.20000)
+
+[sub_resource type="BoxShape3D" id="Proxy_63"]
+size = Vector3(1.80000, 3.20000, 0.20000)
+
+[sub_resource type="BoxShape3D" id="Proxy_64"]
+size = Vector3(1.80000, 3.20000, 0.20000)
+
+[sub_resource type="BoxShape3D" id="Proxy_65"]
+size = Vector3(1.80000, 3.20000, 0.20000)
+
+[sub_resource type="BoxShape3D" id="Proxy_66"]
+size = Vector3(1.80000, 3.20000, 0.20000)
+
+[sub_resource type="BoxShape3D" id="Proxy_67"]
+size = Vector3(1.10250, 2.15040, 0.55000)
+
+[sub_resource type="BoxShape3D" id="Proxy_68"]
+size = Vector3(2.43540, 0.07300, 0.70000)
+
+[sub_resource type="BoxShape3D" id="Proxy_69"]
+size = Vector3(2.22630, 0.06500, 0.54000)
+
+[sub_resource type="BoxShape3D" id="Proxy_70"]
+size = Vector3(0.08487, 0.89600, 0.07000)
+
+[sub_resource type="BoxShape3D" id="Proxy_71"]
+size = Vector3(0.08487, 0.89600, 0.07000)
+
+[sub_resource type="BoxShape3D" id="Proxy_72"]
+size = Vector3(0.08487, 0.89600, 0.07000)
+
+[sub_resource type="BoxShape3D" id="Proxy_73"]
+size = Vector3(0.08487, 0.89600, 0.07000)
+
+[sub_resource type="BoxShape3D" id="Proxy_74"]
+size = Vector3(0.76260, 0.50718, 0.52900)
+
+[sub_resource type="CylinderShape3D" id="Proxy_75"]
+radius = 0.295
+height = 0.878
+
+[sub_resource type="CylinderShape3D" id="Proxy_76"]
+radius = 0.295
+height = 0.878
+
+[node name="R03_Service_Annex" type="Node3D"]
+[node name="Visual" parent="." instance=ExtResource("1_model")]
+[node name="PracticalEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_R03")
+[node name="Collision" type="StaticBody3D" parent="."]
+collision_layer = 1
+collision_mask = 1
+[node name="Deck_00" type="CollisionShape3D" parent="Collision"]
+position = Vector3(0.00000, -0.09000, 7.40000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_0")
+[node name="Ceiling_01" type="CollisionShape3D" parent="Collision"]
+position = Vector3(0.00000, 3.27000, 7.40000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_1")
+[node name="Wall_02" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-1.80000, 1.60000, 7.40000)
+rotation = Vector3(0.00000, 1.57080, 0.00000)
+shape = SubResource("Proxy_2")
+[node name="Wall_03" type="CollisionShape3D" parent="Collision"]
+position = Vector3(1.80000, 1.60000, 7.40000)
+rotation = Vector3(0.00000, -1.57080, 0.00000)
+shape = SubResource("Proxy_3")
+[node name="Deck_04" type="CollisionShape3D" parent="Collision"]
+position = Vector3(1.42000, -0.06850, 7.52000)
+rotation = Vector3(0.00000, 1.57080, 0.00000)
+shape = SubResource("Proxy_4")
+[node name="Deck_05" type="CollisionShape3D" parent="Collision"]
+position = Vector3(0.00000, -0.09000, 5.40000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_5")
+[node name="Ceiling_06" type="CollisionShape3D" parent="Collision"]
+position = Vector3(0.00000, 3.27000, 5.40000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_6")
+[node name="Wall_07" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-1.80000, 1.60000, 5.40000)
+rotation = Vector3(0.00000, 1.57080, 0.00000)
+shape = SubResource("Proxy_7")
+[node name="Wall_08" type="CollisionShape3D" parent="Collision"]
+position = Vector3(1.80000, 1.60000, 5.40000)
+rotation = Vector3(0.00000, -1.57080, 0.00000)
+shape = SubResource("Proxy_8")
+[node name="Deck_09" type="CollisionShape3D" parent="Collision"]
+position = Vector3(0.00000, -0.09000, 3.40000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_9")
+[node name="Ceiling_10" type="CollisionShape3D" parent="Collision"]
+position = Vector3(0.00000, 3.27000, 3.40000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_10")
+[node name="Wall_11" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-1.80000, 1.60000, 3.40000)
+rotation = Vector3(0.00000, 1.57080, 0.00000)
+shape = SubResource("Proxy_11")
+[node name="Wall_12" type="CollisionShape3D" parent="Collision"]
+position = Vector3(1.80000, 1.60000, 3.40000)
+rotation = Vector3(0.00000, -1.57080, 0.00000)
+shape = SubResource("Proxy_12")
+[node name="Deck_13" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-1.42000, -0.06850, 3.52000)
+rotation = Vector3(0.00000, 1.57080, 0.00000)
+shape = SubResource("Proxy_13")
+[node name="Deck_14" type="CollisionShape3D" parent="Collision"]
+position = Vector3(0.00000, -0.09000, 1.40000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_14")
+[node name="Ceiling_15" type="CollisionShape3D" parent="Collision"]
+position = Vector3(0.00000, 3.27000, 1.40000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_15")
+[node name="Wall_16" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-1.80000, 1.60000, 1.40000)
+rotation = Vector3(0.00000, 1.57080, 0.00000)
+shape = SubResource("Proxy_16")
+[node name="Wall_17" type="CollisionShape3D" parent="Collision"]
+position = Vector3(1.80000, 1.60000, 1.40000)
+rotation = Vector3(0.00000, -1.57080, 0.00000)
+shape = SubResource("Proxy_17")
+[node name="Jamb_18" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-1.82300, 1.35000, 0.40000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_18")
+[node name="Jamb_19" type="CollisionShape3D" parent="Collision"]
+position = Vector3(1.82300, 1.35000, 0.40000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_19")
+[node name="Header_20" type="CollisionShape3D" parent="Collision"]
+position = Vector3(0.00000, 2.74700, 0.40000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_20")
+[node name="Wall_21" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-2.74700, 1.60000, 0.50300)
+rotation = Vector3(0.00000, 3.14159, 0.00000)
+shape = SubResource("Proxy_21")
+[node name="Wall_22" type="CollisionShape3D" parent="Collision"]
+position = Vector3(2.74700, 1.60000, 0.50300)
+rotation = Vector3(0.00000, 3.14159, 0.00000)
+shape = SubResource("Proxy_22")
+[node name="Deck_23" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-2.70000, -0.09000, -0.60000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_23")
+[node name="Ceiling_24" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-2.70000, 3.27000, -0.60000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_24")
+[node name="Deck_25" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-0.90000, -0.09000, -0.60000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_25")
+[node name="Ceiling_26" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-0.90000, 3.27000, -0.60000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_26")
+[node name="Deck_27" type="CollisionShape3D" parent="Collision"]
+position = Vector3(0.90000, -0.09000, -0.60000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_27")
+[node name="Ceiling_28" type="CollisionShape3D" parent="Collision"]
+position = Vector3(0.90000, 3.27000, -0.60000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_28")
+[node name="Deck_29" type="CollisionShape3D" parent="Collision"]
+position = Vector3(2.70000, -0.09000, -0.60000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_29")
+[node name="Ceiling_30" type="CollisionShape3D" parent="Collision"]
+position = Vector3(2.70000, 3.27000, -0.60000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_30")
+[node name="Wall_31" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-3.70000, 1.60000, -0.60000)
+rotation = Vector3(0.00000, 1.57080, 0.00000)
+shape = SubResource("Proxy_31")
+[node name="Wall_32" type="CollisionShape3D" parent="Collision"]
+position = Vector3(3.70000, 1.60000, -0.60000)
+rotation = Vector3(0.00000, -1.57080, 0.00000)
+shape = SubResource("Proxy_32")
+[node name="Deck_33" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-2.70000, -0.09000, -2.60000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_33")
+[node name="Ceiling_34" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-2.70000, 3.27000, -2.60000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_34")
+[node name="Deck_35" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-0.90000, -0.09000, -2.60000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_35")
+[node name="Ceiling_36" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-0.90000, 3.27000, -2.60000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_36")
+[node name="Deck_37" type="CollisionShape3D" parent="Collision"]
+position = Vector3(0.90000, -0.09000, -2.60000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_37")
+[node name="Ceiling_38" type="CollisionShape3D" parent="Collision"]
+position = Vector3(0.90000, 3.27000, -2.60000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_38")
+[node name="Deck_39" type="CollisionShape3D" parent="Collision"]
+position = Vector3(2.70000, -0.09000, -2.60000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_39")
+[node name="Ceiling_40" type="CollisionShape3D" parent="Collision"]
+position = Vector3(2.70000, 3.27000, -2.60000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_40")
+[node name="Wall_41" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-3.70000, 1.60000, -2.60000)
+rotation = Vector3(0.00000, 1.57080, 0.00000)
+shape = SubResource("Proxy_41")
+[node name="Wall_42" type="CollisionShape3D" parent="Collision"]
+position = Vector3(3.70000, 1.60000, -2.60000)
+rotation = Vector3(0.00000, -1.57080, 0.00000)
+shape = SubResource("Proxy_42")
+[node name="Deck_43" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-2.70000, -0.09000, -4.60000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_43")
+[node name="Ceiling_44" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-2.70000, 3.27000, -4.60000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_44")
+[node name="Deck_45" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-0.90000, -0.09000, -4.60000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_45")
+[node name="Ceiling_46" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-0.90000, 3.27000, -4.60000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_46")
+[node name="Deck_47" type="CollisionShape3D" parent="Collision"]
+position = Vector3(0.90000, -0.09000, -4.60000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_47")
+[node name="Ceiling_48" type="CollisionShape3D" parent="Collision"]
+position = Vector3(0.90000, 3.27000, -4.60000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_48")
+[node name="Deck_49" type="CollisionShape3D" parent="Collision"]
+position = Vector3(2.70000, -0.09000, -4.60000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_49")
+[node name="Ceiling_50" type="CollisionShape3D" parent="Collision"]
+position = Vector3(2.70000, 3.27000, -4.60000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_50")
+[node name="Wall_51" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-3.70000, 1.60000, -4.60000)
+rotation = Vector3(0.00000, 1.57080, 0.00000)
+shape = SubResource("Proxy_51")
+[node name="Wall_52" type="CollisionShape3D" parent="Collision"]
+position = Vector3(3.70000, 1.60000, -4.60000)
+rotation = Vector3(0.00000, -1.57080, 0.00000)
+shape = SubResource("Proxy_52")
+[node name="Deck_53" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-2.70000, -0.09000, -5.90000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_53")
+[node name="Ceiling_54" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-2.70000, 3.27000, -5.90000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_54")
+[node name="Deck_55" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-0.90000, -0.09000, -5.90000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_55")
+[node name="Ceiling_56" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-0.90000, 3.27000, -5.90000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_56")
+[node name="Deck_57" type="CollisionShape3D" parent="Collision"]
+position = Vector3(0.90000, -0.09000, -5.90000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_57")
+[node name="Ceiling_58" type="CollisionShape3D" parent="Collision"]
+position = Vector3(0.90000, 3.27000, -5.90000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_58")
+[node name="Deck_59" type="CollisionShape3D" parent="Collision"]
+position = Vector3(2.70000, -0.09000, -5.90000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_59")
+[node name="Ceiling_60" type="CollisionShape3D" parent="Collision"]
+position = Vector3(2.70000, 3.27000, -5.90000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_60")
+[node name="Wall_61" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-3.70000, 1.60000, -5.90000)
+rotation = Vector3(0.00000, 1.57080, 0.00000)
+shape = SubResource("Proxy_61")
+[node name="Wall_62" type="CollisionShape3D" parent="Collision"]
+position = Vector3(3.70000, 1.60000, -5.90000)
+rotation = Vector3(0.00000, -1.57080, 0.00000)
+shape = SubResource("Proxy_62")
+[node name="Wall_63" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-2.70000, 1.60000, -6.30000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_63")
+[node name="Wall_64" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-0.90000, 1.60000, -6.30000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_64")
+[node name="Wall_65" type="CollisionShape3D" parent="Collision"]
+position = Vector3(0.90000, 1.60000, -6.30000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_65")
+[node name="Wall_66" type="CollisionShape3D" parent="Collision"]
+position = Vector3(2.70000, 1.60000, -6.30000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_66")
+[node name="Locker_67" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-2.46000, 1.07520, -5.78500)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_67")
+[node name="BenchTop_68" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-0.22000, 0.93700, -5.45000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_68")
+[node name="BenchShelf_69" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-0.22000, 0.28500, -5.48600)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_69")
+[node name="BenchLeg_70" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-1.30855, 0.44900, -5.17900)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_70")
+[node name="BenchLeg_71" type="CollisionShape3D" parent="Collision"]
+position = Vector3(-1.30855, 0.44900, -5.72100)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_71")
+[node name="BenchLeg_72" type="CollisionShape3D" parent="Collision"]
+position = Vector3(0.86855, 0.44900, -5.17900)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_72")
+[node name="BenchLeg_73" type="CollisionShape3D" parent="Collision"]
+position = Vector3(0.86855, 0.44900, -5.72100)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_73")
+[node name="Crate_74" type="CollisionShape3D" parent="Collision"]
+position = Vector3(3.02000, 0.25359, -5.53000)
+rotation = Vector3(0.00000, 0.06981, 0.00000)
+shape = SubResource("Proxy_74")
+[node name="Barrel_75" type="CollisionShape3D" parent="Collision"]
+position = Vector3(1.62000, 0.43900, -5.54000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_75")
+[node name="Barrel_76" type="CollisionShape3D" parent="Collision"]
+position = Vector3(2.27000, 0.43900, -5.66000)
+rotation = Vector3(0.00000, 0.00000, 0.00000)
+shape = SubResource("Proxy_76")
+[node name="Fluorescent_1" type="OmniLight3D" parent="."]
+position = Vector3(0.00000, 2.99000, 7.40000)
+light_color = Color(0.82, 0.94, 0.89, 1)
+light_energy = 1.42
+shadow_enabled = true
+omni_range = 4.0
+omni_attenuation = 1.8
+
+[node name="Fluorescent_2" type="OmniLight3D" parent="."]
+position = Vector3(0.00000, 2.99000, 3.40000)
+light_color = Color(0.83, 0.94, 0.91, 1)
+light_energy = 1.55
+shadow_enabled = true
+omni_range = 4.1
+omni_attenuation = 1.8
+
+[node name="Fluorescent_3" type="OmniLight3D" parent="."]
+position = Vector3(0.00000, 2.99000, 1.40000)
+light_color = Color(0.88, 0.94, 0.91, 1)
+light_energy = 1.22
+shadow_enabled = true
+omni_range = 3.6
+omni_attenuation = 1.8
+
+[node name="Fluorescent_4" type="OmniLight3D" parent="."]
+position = Vector3(-1.60000, 2.99000, -2.25000)
+light_color = Color(0.83, 0.94, 0.92, 1)
+light_energy = 1.54
+shadow_enabled = true
+omni_range = 4.9
+omni_attenuation = 1.8
+
+[node name="Fluorescent_5" type="OmniLight3D" parent="."]
+position = Vector3(1.48000, 2.99000, -4.72000)
+light_color = Color(0.88, 0.94, 0.92, 1)
+light_energy = 1.7
+shadow_enabled = true
+omni_range = 5.0
+omni_attenuation = 1.8
+
+[node name="BenchLamp" type="SpotLight3D" parent="."]
+position = Vector3(0.47, 1.435, -5.49)
+rotation_degrees = Vector3(-72, 34, 0)
+light_color = Color(1, 0.69, 0.39, 1)
+light_energy = 1.18
+spot_range = 1.7
+spot_angle = 46.0
+shadow_enabled = true
+
+[node name="PreviewCamera" type="Camera3D" parent="."]
+position = Vector3(0.12, 1.59, 7.85)
+rotation_degrees = Vector3(-0.4, 0, 0)
+fov = 61.0
+current = true
