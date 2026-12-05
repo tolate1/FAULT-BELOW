@@ -1,0 +1,17 @@
+Packed UV triangles 3424 sampled overlaps 0 zero-area UV triangles 0
+Normal pixels 2419179 distinct triplets 32911 black ray misses 0
+Albedo range 10 235
+AO occupied texel percentiles p5/p25/p50/p90: [ 65. 160. 255. 255.]
+PASS R03_Annex 87 instances, 15 meshes, embedded normals and AO on every material.
+PASS R03_ModularKit 15 instances, 15 meshes, embedded normals and AO on every material.
+PASS R03_AO AO map (2048, 2048) nontrivial grayscale range 65 255
+PASS R03_Barrel_AO AO map (1024, 1024) nontrivial grayscale range 65 255
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS R03 Godot 4.7.2-stable (official): 123 capsule + floor samples, 6 expected obstacle probes; 95 material surfaces with normal, AO, UV and tangents
+PASS reopened Blender assembly, 87 instances, 14 editable meshes, 14 high-poly sources, 4K color and normal plus 2K AO packed, camera and lighting present.
+Blender 4.3.2
+Read blend: "/workspace/scratch/8bba6db5904e/fault_r03/Models/R03_Annex.blend"
+
+Blender quit
+PASS  105 model views rendered; no blank/cropped plates; six orthographic extents agree with model dimensions within 4.5 render pixels.
