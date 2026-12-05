@@ -1,0 +1,336 @@
+{
+  "schema_version": 1,
+  "collection": "FAULT BELOW source-style modular library",
+  "units": "meters",
+  "axes_godot": {
+    "up": "+Y",
+    "right": "+X",
+    "forward": "-Z"
+  },
+  "grid": {
+    "cell_m": 3.2,
+    "ceiling_y_m": 3.0,
+    "demo_cells": [
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        -1
+      ],
+      [
+        0,
+        -2
+      ],
+      [
+        1,
+        -2
+      ],
+      [
+        2,
+        -2
+      ]
+    ],
+    "demo_lamps": [
+      [
+        0,
+        -1
+      ],
+      [
+        1,
+        -2
+      ]
+    ]
+  },
+  "skill": "skill/fault-below-source-assets/SKILL.md",
+  "registry_help": "ASSET-INDEX.md",
+  "preview": "godot/project.godot",
+  "proofs": {
+    "visual": "Blender runtime GLB inspection",
+    "engine": "Godot 4.3 headless, 14 checks; no graphical Godot capture"
+  },
+  "assets": [
+    {
+      "id": "kit.corridor.wall_a",
+      "kind": "wall",
+      "variant": "A",
+      "state": "prototype_engine_checked",
+      "nominal_size_godot_xyz_m": [
+        3.2,
+        3.0,
+        0.15
+      ],
+      "visual_bounds_godot_xyz_m": [
+        [
+          -1.6,
+          1.6
+        ],
+        [
+          0.0,
+          3.0
+        ],
+        [
+          -0.15,
+          0.075
+        ]
+      ],
+      "game_glb": "art/game/wall_a.glb",
+      "sha256": "7d352da09cf0033d719fae2800ed82153ca7be4b30affbbb70b6e231f2a88bb2",
+      "blender": "art/source/FAULT-BELOW-Corridor-Kit.blend",
+      "collection": "wall_a",
+      "base_color_maps": [
+        "art/textures/Wall_A.jpg",
+        "art/textures/Lamp_Steel.jpg"
+      ],
+      "collision": "assembly proxy",
+      "triangles": 192,
+      "source_triangles": 196,
+      "runtime_meshes": 1,
+      "runtime_surfaces": 5,
+      "snap": {
+        "inside_face": "local +Z",
+        "wall_volume": "local Z −0.15..0",
+        "pivot": "bottom midpoint at interior plane"
+      },
+      "material": {
+        "matte": true,
+        "normal_map": false
+      }
+    },
+    {
+      "id": "kit.corridor.wall_b",
+      "kind": "wall",
+      "variant": "B",
+      "state": "prototype_engine_checked",
+      "nominal_size_godot_xyz_m": [
+        3.2,
+        3.0,
+        0.15
+      ],
+      "visual_bounds_godot_xyz_m": [
+        [
+          -1.6,
+          1.6
+        ],
+        [
+          0.0,
+          3.0
+        ],
+        [
+          -0.15,
+          0.108
+        ]
+      ],
+      "game_glb": "art/game/wall_b.glb",
+      "sha256": "b0681b7ba81beed0002f149009399ef342cd12accad7f66a6e1c76f46c43f82d",
+      "blender": "art/source/FAULT-BELOW-Corridor-Kit.blend",
+      "collection": "wall_b",
+      "base_color_maps": [
+        "art/textures/Wall_B.jpg",
+        "art/textures/Lamp_Steel.jpg"
+      ],
+      "collision": "assembly proxy",
+      "triangles": 284,
+      "source_triangles": 288,
+      "runtime_meshes": 1,
+      "runtime_surfaces": 6,
+      "snap": {
+        "inside_face": "local +Z",
+        "wall_volume": "local Z −0.15..0",
+        "pivot": "bottom midpoint at interior plane"
+      },
+      "material": {
+        "matte": true,
+        "normal_map": false
+      }
+    },
+    {
+      "id": "kit.corridor.floor_a",
+      "kind": "floor",
+      "variant": "A",
+      "state": "prototype_engine_checked",
+      "nominal_size_godot_xyz_m": [
+        3.2,
+        0.17,
+        3.2
+      ],
+      "visual_bounds_godot_xyz_m": [
+        [
+          -1.6,
+          1.6
+        ],
+        [
+          -0.17,
+          0.0
+        ],
+        [
+          -1.6,
+          1.6
+        ]
+      ],
+      "game_glb": "art/game/floor_a.glb",
+      "sha256": "ea738472c9dd2c14d91e2e5ed0bb933fa0efb16de0251eda4ced6a654745f8ef",
+      "blender": "art/source/FAULT-BELOW-Corridor-Kit.blend",
+      "collection": "floor_a",
+      "base_color_maps": [
+        "art/textures/Floor_A.jpg"
+      ],
+      "collision": "assembly proxy",
+      "triangles": 12,
+      "source_triangles": 12,
+      "runtime_meshes": 1,
+      "runtime_surfaces": 1,
+      "snap": {
+        "walk_y": 0,
+        "pivot": "center of top face"
+      },
+      "material": {
+        "matte": true,
+        "normal_map": false
+      }
+    },
+    {
+      "id": "kit.corridor.floor_b",
+      "kind": "floor",
+      "variant": "B",
+      "state": "prototype_engine_checked",
+      "nominal_size_godot_xyz_m": [
+        3.2,
+        0.17,
+        3.2
+      ],
+      "visual_bounds_godot_xyz_m": [
+        [
+          -1.6,
+          1.6
+        ],
+        [
+          -0.17,
+          0.0
+        ],
+        [
+          -1.6,
+          1.6
+        ]
+      ],
+      "game_glb": "art/game/floor_b.glb",
+      "sha256": "efd7c533c115e74b8157c63346dce1b376b9911d39392f4a66fde8b5ee5d32e3",
+      "blender": "art/source/FAULT-BELOW-Corridor-Kit.blend",
+      "collection": "floor_b",
+      "base_color_maps": [
+        "art/textures/Floor_B.jpg"
+      ],
+      "collision": "assembly proxy",
+      "triangles": 12,
+      "source_triangles": 12,
+      "runtime_meshes": 1,
+      "runtime_surfaces": 1,
+      "snap": {
+        "walk_y": 0,
+        "pivot": "center of top face"
+      },
+      "material": {
+        "matte": true,
+        "normal_map": false
+      }
+    },
+    {
+      "id": "kit.corridor.ceiling",
+      "kind": "ceiling",
+      "variant": "standard",
+      "state": "prototype_engine_checked",
+      "nominal_size_godot_xyz_m": [
+        3.2,
+        0.226,
+        3.2
+      ],
+      "visual_bounds_godot_xyz_m": [
+        [
+          -1.6,
+          1.6
+        ],
+        [
+          -0.09,
+          0.136
+        ],
+        [
+          -1.6,
+          1.6
+        ]
+      ],
+      "game_glb": "art/game/ceiling.glb",
+      "sha256": "586360e092698cb325734ef256231060d43dea708bc016d7a4d0ef7d21487f8d",
+      "blender": "art/source/FAULT-BELOW-Corridor-Kit.blend",
+      "collection": "ceiling",
+      "base_color_maps": [
+        "art/textures/Ceiling.jpg"
+      ],
+      "collision": "assembly proxy",
+      "triangles": 24,
+      "source_triangles": 24,
+      "runtime_meshes": 1,
+      "runtime_surfaces": 1,
+      "snap": {
+        "underside_y": 0,
+        "beam_drop_m": 0.09,
+        "pivot": "center of bare slab underside"
+      },
+      "material": {
+        "matte": true,
+        "normal_map": false
+      }
+    },
+    {
+      "id": "kit.corridor.lamp",
+      "kind": "fixture",
+      "variant": "caged_fluorescent",
+      "state": "prototype_engine_checked",
+      "nominal_size_godot_xyz_m": [
+        1.23,
+        0.186,
+        0.25
+      ],
+      "visual_bounds_godot_xyz_m": [
+        [
+          -0.615,
+          0.615
+        ],
+        [
+          -0.186,
+          0.0
+        ],
+        [
+          -0.125,
+          0.125
+        ]
+      ],
+      "game_glb": "art/game/lamp.glb",
+      "sha256": "44af4ecfeb24d6e4ac3391deddb44dfab55bc1867bcf8985cd315ada24c8e2a1",
+      "blender": "art/source/FAULT-BELOW-Corridor-Kit.blend",
+      "collection": "lamp",
+      "base_color_maps": [
+        "art/textures/Lamp_Steel.jpg",
+        "art/textures/Lamp_Lens.jpg"
+      ],
+      "collision": "non-solid in preview",
+      "triangles": 1080,
+      "source_triangles": 1080,
+      "runtime_meshes": 1,
+      "runtime_surfaces": 5,
+      "snap": {
+        "mount_y": 0,
+        "lowest_y": -0.186,
+        "long_axis": "X",
+        "pivot": "center of mounting plate",
+        "separate_light": true
+      },
+      "material": {
+        "matte": true,
+        "normal_map": false
+      }
+    }
+  ],
+  "collection_version": 2,
+  "comparison": "art/boards/FAULT-BELOW-Corridor-v2-Compare.jpg"
+}

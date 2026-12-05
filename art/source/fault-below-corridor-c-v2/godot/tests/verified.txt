@@ -1,0 +1,17 @@
+Godot Engine v4.3.stable.official.77dcf97d8 - https://godotengine.org
+
+PASS: 5 floor + 5 ceiling + 12 boundary wall collisions, plus 2 non-solid lamps
+PASS: All six module IDs used
+PASS: Two live ceiling light pools
+PASS: Two distinct downlights
+PASS: Two local ceiling spills and two wall returns
+PASS: Six GLBs imported, no fallback instances
+PASS: Imported materials matte and no Normal Map
+PASS: Player settles onto tile 1
+PASS: WASD crosses first two floor seams into the bend
+PASS: Mouse yaw turns the character and pitch tilts the eyes
+PASS: Turns through L and crosses two more floor seams
+PASS: End module stops movement at expected capsule clearance
+PASS: Lateral wall stops strafe at expected clearance
+PASS: No floor drop or step-up along seams (max error 0.0244 m)
+Result: 0 failures

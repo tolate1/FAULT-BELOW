@@ -1,0 +1,59 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://corridor.gd" id="1"]
+[ext_resource type="Script" path="res://walk.gd" id="2"]
+
+[sub_resource type="Environment" id="1"]
+background_mode = 1
+background_color = Color(0.025, 0.022, 0.019, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.59, 0.62, 0.54, 1)
+ambient_light_energy = 0.13
+reflected_light_source = 2
+
+[sub_resource type="CapsuleShape3D" id="2"]
+radius = 0.32
+height = 1.8
+
+[sub_resource type="StyleBoxFlat" id="3"]
+bg_color = Color(0.03, 0.03, 0.03, 0.75)
+content_margin_left = 12.0
+content_margin_right = 12.0
+content_margin_top = 7.0
+content_margin_bottom = 7.0
+
+[node name="CorridorPreview" type="Node3D"]
+
+[node name="Environment" type="WorldEnvironment" parent="."]
+environment = SubResource("1")
+
+[node name="Corridor" type="Node3D" parent="."]
+script = ExtResource("1")
+cells = Array[Vector2i]([Vector2i(0, 0), Vector2i(0, -1), Vector2i(0, -2), Vector2i(1, -2), Vector2i(2, -2)])
+lamps = Array[Vector2i]([Vector2i(0, -1), Vector2i(1, -2)])
+
+[node name="Player" type="CharacterBody3D" parent="."]
+position = Vector3(0, 0.07, 0.93)
+floor_snap_length = 0.18
+safe_margin = 0.016
+script = ExtResource("2")
+
+[node name="Capsule" type="CollisionShape3D" parent="Player"]
+position = Vector3(0, 0.9, 0)
+shape = SubResource("2")
+
+[node name="Eyes" type="Camera3D" parent="Player"]
+position = Vector3(0, 1.62, 0)
+current = true
+fov = 72.0
+near = 0.035
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="Hint" type="Label" parent="HUD"]
+offset_left = 16.0
+offset_top = 16.0
+theme_override_styles/normal = SubResource("3")
+theme_override_colors/font_color = Color(0.85, 0.83, 0.77, 1)
+theme_override_font_sizes/font_size = 17
+text = "R-03  /  WASD · мышь   |   Esc: освободить курсор   |   клик: захватить"
