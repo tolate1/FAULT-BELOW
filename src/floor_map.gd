@@ -12,6 +12,7 @@ var exploration: RefCounted
 var exit_locked: bool=true
 var current: int=-1
 var expanded: bool=false
+var toggle_binding: String="M"
 var player_position: Vector3=Vector3.ZERO
 var player_yaw: float=0
 func _ready() -> void:
@@ -32,11 +33,14 @@ func objective() -> String:
  return loc("Clear combat rooms")
 func _draw() -> void:
  if layout==null: return
- var side:=300.0 if expanded else 176.0
- var footer:=68.0 if expanded else 36.0
- draw_rect(Rect2(0,0,side,side+footer),Color(0.06,0.09,0.10,0.88))
  var known:=visible_rooms()
  if known.is_empty(): return
+ if expanded:
+  draw_sector_map(known)
+  return
+ var side:=176.0
+ var footer:=36.0
+ draw_rect(Rect2(0,0,side,side+footer),Color(0.06,0.09,0.10,0.88))
  var lo:=Vector2(999,999)
  var hi:=Vector2(-999,-999)
  for id in known:
@@ -86,8 +90,60 @@ func _draw() -> void:
   draw_colored_polygon(arrow,Color(0.97,0.90,0.58))
   arrow.append(arrow[0])
   draw_polyline(arrow,Color(0.07,0.10,0.11),1.5,true)
- draw_string(font,Vector2(8,side+14),loc("M: map | %d/%d")%[visited.size(),layout.rooms.size()],HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color(0.78,0.84,0.83))
+ draw_string(font,Vector2(8,side+14),"[%s] %s   %d/%d"%[toggle_binding,loc("Map"),visited.size(),layout.rooms.size()],HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color(0.78,0.84,0.83))
  draw_string(font,Vector2(8,side+30),objective(),HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color(0.78,0.84,0.83))
- if expanded:
-  draw_string(font,Vector2(8,side+45),loc("S Start  C Combat  B Boss  X Exit  $ Shop"),HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color(0.78,0.84,0.83))
-  draw_string(font,Vector2(8,side+59),loc("W Wheel  P Cleanser  + Supply  ! Event  K Key vault"),HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color(0.78,0.84,0.83))
+
+func panel_size() -> Vector2:
+ return Vector2(510,304) if expanded else Vector2(176,212)
+
+func draw_sector_map(known: Dictionary) -> void:
+ var theme_font:=ThemeDB.fallback_font
+ var paper:=Color("#dbe0d0")
+ var outline:=Color("#8eaaa8")
+ var active:=Color("#a8d58a")
+ var unknown_color:=Color("#50686a")
+ var amber:=Color("#edbd6c")
+ var panel:=panel_size()
+ draw_rect(Rect2(Vector2.ZERO,panel),Color(0.09,0.14,0.15,0.94))
+ draw_rect(Rect2(Vector2.ZERO,panel),Color("#566f70"),false,1.0)
+ draw_string(theme_font,Vector2(17,26),loc("SECTOR MAP"),HORIZONTAL_ALIGNMENT_LEFT,230,18,paper)
+ var close_hint: String="[%s] %s"%[toggle_binding,loc("Close map")]
+ draw_string(theme_font,Vector2(panel.x-184,26),close_hint,HORIZONTAL_ALIGNMENT_RIGHT,168,13,paper)
+ draw_line(Vector2(17,37),Vector2(panel.x-17,37),unknown_color)
+ var lower:=Vector2(INF,INF)
+ var upper:=Vector2(-INF,-INF)
+ for id in known:
+  var p:=Vector2(layout.rooms[id].cell)
+  var half: Vector2=layout.module(id).half/Layout.STEP
+  lower=lower.min(p-half)
+  upper=upper.max(p+half)
+ var region:=Rect2(24,54,panel.x-48,panel.y-92)
+ var extent: Vector2=(upper-lower).max(Vector2.ONE)
+ var unit:=minf(92.0,minf(region.size.x/extent.x,region.size.y/extent.y))
+ var origin: Vector2=region.get_center()-(lower+upper)*0.5*unit
+ for edge: Vector2i in layout.links:
+  if not known.has(edge.x) or not known.has(edge.y) or (not visited.has(edge.x) and not visited.has(edge.y)):
+   continue
+  var a:=origin+Vector2(layout.rooms[edge.x].cell)*unit
+  var b:=origin+Vector2(layout.rooms[edge.y].cell)*unit
+  draw_line(a,b,outline,9.0,true)
+  draw_line(a,b,Color("#26383b"),6.0,true)
+  var closed: bool=(edge==Vector2i(2,3) and not (cleared.has(1) and cleared.has(2))) or (edge==Vector2i(3,4) and exit_locked and not cleared.has(3))
+  if closed:
+   var midpoint:=a.lerp(b,0.5)
+   draw_rect(Rect2(midpoint-Vector2(4,3),Vector2(8,7)),amber)
+   draw_arc(midpoint-Vector2(0,3),2.6,PI,TAU,8,amber,1.6,true)
+ for id in known:
+  var p:=origin+Vector2(layout.rooms[id].cell)*unit
+  var half: Vector2=layout.module(id).half/Layout.STEP*unit
+  var room_rect:=Rect2(p-half,2.0*half)
+  draw_rect(room_rect,Color("#2b3d3f") if visited.has(id) else Color("#1f3033"))
+  draw_rect(room_rect,active if cleared.has(id) else (outline if visited.has(id) else unknown_color),false,1.4)
+  var symbol: String="✓" if cleared.has(id) else (SYMBOLS.get(layout.rooms[id].kind,"?") if visited.has(id) else "?")
+  if current!=id:
+   draw_string(theme_font,p-Vector2(10,-5),symbol,HORIZONTAL_ALIGNMENT_CENTER,20,13,paper)
+ var player_on_map:=origin+Vector2(player_position.x,player_position.z)/Layout.STEP*unit
+ if region.grow(4).has_point(player_on_map):
+  var forward:=Vector2(-sin(player_yaw),-cos(player_yaw))
+  draw_colored_polygon(PackedVector2Array([player_on_map+forward*7,player_on_map-forward*4+forward.orthogonal()*4,player_on_map-forward*4-forward.orthogonal()*4]),paper)
+ draw_string(theme_font,Vector2(17,panel.y-13),loc("Rooms discovered: %d / %d")%[visited.size(),layout.rooms.size()],HORIZONTAL_ALIGNMENT_LEFT,270,13,outline)

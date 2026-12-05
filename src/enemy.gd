@@ -6,6 +6,8 @@ signal boss_phase_changed(phase_index: int)
 const BossRules=preload("res://src/boss_rules.gd")
 var boss_rules: BossRules
 var objective_name: String=""
+const FigureLocale=preload("res://src/ui_locale.gd")
+const Figure=preload("res://src/enemy_figure.gd")
 const Navigation=preload("res://src/room_navigation.gd")
 const TYPES={
  "infected":[70,2.6,12,0.45,0.9,Color(0.65,0.24,0.22)],
@@ -34,6 +36,7 @@ var windup: float=0.0
 var attack: String=""
 var aim_direction: Vector3=Vector3.ZERO
 var dead: bool=false
+var figure: Figure
 var mesh: MeshInstance3D
 var label: Label3D
 var material: StandardMaterial3D
@@ -117,6 +120,11 @@ func _ready() -> void:
  material=StandardMaterial3D.new()
  mesh.material_override=material
  add_child(mesh)
+ # Same spawn roster and capsule; keep bosses and practice targets unchanged.
+ if not boss and objective_name.is_empty() and archetype in ["infected","brute"]:
+  figure=Figure.new()
+  figure.mount(self,shape.height,archetype=="brute")
+  mesh.hide()
  paint(base_color())
  label=Label3D.new()
  label.position.y=shape.height+0.3
@@ -136,7 +144,10 @@ func update_label() -> void:
  elif not objective_name.is_empty():
   label.text="%s | %d HP"%[objective_name,hp]
  else:
-  label.text="%s%s | %d HP%s" % [archetype.to_upper(),(" / "+elite.to_upper()) if not elite.is_empty() else "",hp,(" +%d shield"%elite_shield) if elite_shield>0 else ""]
+  var display:=archetype.to_upper()
+  if is_instance_valid(figure):
+   display=FigureLocale.message(TranslationServer.get_locale(),"SUMPKEEPER" if figure.keeper else "ARCHIVIST")
+  label.text="%s%s | %d HP%s" % [display,(" / "+elite.to_upper()) if not elite.is_empty() else "",hp,(" +%d shield"%elite_shield) if elite_shield>0 else ""]
  var flags: Array[String]=[]
  if stun_left>0: flags.append("STUN")
  if slow_left>0: flags.append("SLOW")
@@ -146,6 +157,9 @@ func update_label() -> void:
   label.text+="\n"+" / ".join(flags)
 func paint(color: Color) -> void:
  material.albedo_color=color
+ if is_instance_valid(figure):
+  var factor:=0.0 if color==base_color() else (0.66 if windup>0.0 else 0.39)
+  figure.set_signal(color,factor)
 func hurt(amount: int,source: Dictionary={}) -> bool:
  if dead or amount<=0:
   return false

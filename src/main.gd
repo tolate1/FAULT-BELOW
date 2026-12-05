@@ -1,5 +1,15 @@
 extends Node
 const Player = preload("res://src/player.gd")
+const BunkerStyle=preload("res://src/bunker_style.gd")
+const BunkerEntranceArt=preload("res://src/bunker_entrance_art.gd")
+const RangeArt=preload("res://src/bunker_range_art.gd")
+const ResearchServices=preload("res://src/research_service_art.gd")
+const ResearchArt=preload("res://src/research_entry_art.gd")
+const PracticeHud=preload("res://src/practice_hud.gd")
+const BunkerServiceArt=preload("res://src/bunker_service_art.gd")
+const BunkerRightArt=preload("res://src/bunker_right_art.gd")
+const WorkshopAssets=preload("res://src/workshop_assets.gd")
+const TitleTerminal=preload("res://src/title_terminal.gd")
 const UiLocale=preload("res://src/ui_locale.gd")
 var ui_language: String="en"
 var ui_translation: Translation
@@ -93,6 +103,8 @@ var navigation_rooms: Dictionary={}
 var grenade_kind: String="frag"
 var weapon_view: WeaponView
 var paused: bool=false
+var hub_station_overlay: ColorRect
+var station_hud_hidden: Array[Control]=[]
 var pause_overlay: Control
 var pause_settings_panel: Control
 var fire_blocked: bool=false
@@ -101,6 +113,7 @@ var ability_hud: AbilityHud
 var max_armor: int=25
 var feedback_left: float=0.0
 var feedback_label: Label
+var tutorial_banner: Label
 var ability: Ability=Ability.new()
 var class_index: int=0
 var stats: Dictionary={}
@@ -443,6 +456,7 @@ func apply_hud_layout() -> void:
   return
  var viewport_size:=get_viewport().get_visible_rect().size
  var factor:=AbilityHud.effective_scale(hud_scale,viewport_size)
+ if is_instance_valid(practice_hud): practice_hud.layout(viewport_size,factor)
  crosshair.size=Vector2.ONE*40.0*factor
  crosshair.position=(viewport_size-crosshair.size)*0.5
  crosshair.queue_redraw()
@@ -451,13 +465,19 @@ func apply_hud_layout() -> void:
   ability_hud.queue_redraw()
  var heading_right:=viewport_size.x-24.0*factor
  if is_instance_valid(floor_map):
-  var map_size:=Vector2(300,368) if floor_map.expanded else Vector2(176,212)
-  # Keep even the expanded map above the bottom HUD.
+  var map_size: Vector2=floor_map.panel_size()
   var map_factor:=minf(factor,(viewport_size.y-128.0*factor)/map_size.y)
+  map_factor=minf(map_factor,(viewport_size.x-32.0*factor)/map_size.x)
   floor_map.size=map_size
   floor_map.scale=Vector2.ONE*map_factor
-  floor_map.position=Vector2(viewport_size.x-16.0*factor-map_size.x*map_factor,16.0*factor)
+  if floor_map.expanded:
+   floor_map.scale=Vector2.ONE*minf(map_factor,(viewport_size.y-224.0*factor)/map_size.y)
+   map_factor=floor_map.scale.x
+   floor_map.position=(viewport_size-map_size*map_factor)*0.5
+  else:
+   floor_map.position=Vector2(viewport_size.x-16.0*factor-map_size.x*map_factor,16.0*factor)
   heading_right=floor_map.position.x-16.0*factor
+  crosshair.visible=not floor_map.expanded
   floor_map.queue_redraw()
  if is_instance_valid(heading):
   heading.add_theme_font_size_override("font_size",maxi(10,roundi(16*factor)))
@@ -465,13 +485,18 @@ func apply_hud_layout() -> void:
   heading.size=Vector2(maxf(1.0,heading_right-heading.position.x),0)
  if is_instance_valid(prompt):
   prompt.add_theme_font_size_override("font_size",maxi(10,roundi(17*factor)))
-  prompt.size=Vector2(minf(640.0*factor,viewport_size.x-48.0*factor),0)
+  prompt.size=Vector2(minf(460.0*factor,viewport_size.x-48.0*factor),0)
   prompt.position=Vector2((viewport_size.x-prompt.size.x)*0.5,viewport_size.y*0.55)
  if is_instance_valid(feedback_label):
   feedback_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
   feedback_label.add_theme_font_size_override("font_size",maxi(10,roundi(20*factor)))
   feedback_label.size=Vector2(minf(320.0*factor,viewport_size.x-48.0*factor),0)
   feedback_label.position=Vector2((viewport_size.x-feedback_label.size.x)*0.5,viewport_size.y*0.18)
+ if is_instance_valid(tutorial_banner):
+  tutorial_banner.add_theme_font_size_override("font_size",maxi(11,roundi(17*factor)))
+  tutorial_banner.size=Vector2(minf(420.0*factor,viewport_size.x*0.49),0)
+  tutorial_banner.position=Vector2((viewport_size.x-tutorial_banner.size.x)*0.5,viewport_size.y-114.0*factor)
+
 func apply_graphics_settings() -> void:
  apply_hud_layout()
  if is_instance_valid(weapon_view): weapon_view.set_reduced_flashes(reduced_flashes)
@@ -481,9 +506,11 @@ func apply_graphics_settings() -> void:
  for node in world.get_children():
   if node is WorldEnvironment:
    node.environment.fog_enabled=in_run and geometry_version>=3 and sector==3 and graphics_fog
-   node.environment.ambient_light_energy=0.7*graphics_brightness
+   node.environment.ambient_light_energy=(0.7 if in_run else (RangeArt.AMBIENT if practice_mode else 0.40))*graphics_brightness
   elif node is DirectionalLight3D:
    node.shadow_enabled=graphics_shadows
+ for accent in world.find_children("*","SpotLight3D",true,false):
+  (accent as SpotLight3D).shadow_enabled=graphics_shadows
  if is_instance_valid(player):
   player.flashlight.shadow_enabled=graphics_shadows
   if reduced_motion:
@@ -676,6 +703,8 @@ var stations: Array[Node3D] = []
 var status: String = ""
 var in_run: bool = false
 var practice_mode: bool=false
+var practice_return: Dictionary={}
+var practice_hud: PracticeHud
 var tutorial_active: bool=false
 var tutorial_step: int=0
 var tutorial_origin: Vector3=Vector3.ZERO
@@ -739,6 +768,8 @@ func clear_scene() -> void:
  binding_buttons.clear()
  binding_feedback=null
  practice_mode=false
+ practice_return={}
+ practice_hud=null
  tutorial_active=false
  tutorial_step=0
  tutorial_reloads=0
@@ -758,6 +789,8 @@ func clear_scene() -> void:
  course_time=0.0
  course_best=0.0
  paused=false
+ hub_station_overlay=null
+ station_hud_hidden.clear()
  pause_overlay=null
  pause_settings_panel=null
  build_overlay=null
@@ -776,6 +809,7 @@ func clear_scene() -> void:
  crosshair = null
  heading = null
  ability_hud=null
+ tutorial_banner=null
  feedback_label=null
  stations.clear()
  for tween in card_gate_tweens.values():
@@ -838,12 +872,13 @@ func make_ui() -> VBoxContainer:
  ui = CanvasLayer.new()
  add_child(ui)
  var panel := VBoxContainer.new()
+ panel.theme=BunkerStyle.theme()
  panel.position = Vector2(32,32)
  ui.add_child(panel)
  return panel
 func screen_backdrop(panel: VBoxContainer) -> void:
  var backdrop:=ColorRect.new()
- backdrop.color=Color(0.055,0.085,0.09)
+ backdrop.color=BunkerStyle.PANEL
  backdrop.size=get_viewport().get_visible_rect().size
  backdrop.mouse_filter=Control.MOUSE_FILTER_IGNORE
  ui.add_child(backdrop)
@@ -862,7 +897,8 @@ func menu_scroll_panel(width: float=440.0) -> VBoxContainer:
  ui=CanvasLayer.new()
  add_child(ui)
  var background:=ColorRect.new()
- background.color=Color(0.055,0.085,0.09)
+ background.color=BunkerStyle.PANEL
+ background.theme=BunkerStyle.theme()
  ui.add_child(background)
  background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  var scroll:=ScrollContainer.new()
@@ -986,56 +1022,110 @@ func show_first_launch() -> void:
  button(panel,"Continue without saving",func():
   apply_language(ui_language)
   show_menu())
+func build_title_backdrop() -> void:
+ # Render the same bunker as the playable hub, without a player, HUD or run state.
+ world=Node3D.new()
+ world.name="TitleBunker"
+ world.process_mode=Node.PROCESS_MODE_DISABLED
+ add_child(world)
+ var env:=WorldEnvironment.new()
+ var lighting:=Environment.new()
+ lighting.background_mode=Environment.BG_COLOR
+ lighting.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+ env.environment=lighting
+ world.add_child(env)
+ var fill:=DirectionalLight3D.new()
+ fill.rotation_degrees=Vector3(-55,-35,0)
+ world.add_child(fill)
+ build_bunker_hub(lighting,fill)
+ var camera:=Camera3D.new()
+ camera.name="TitleCamera"
+ camera.fov=57
+ camera.position=Vector3(0.04,1.61,3.42)
+ # Keep the expedition door and floor markings clear of the terminal.
+ var frame:=func():
+  var width:=get_viewport().get_visible_rect().size.x
+  camera.rotation_degrees=Vector3(-2.2,lerpf(12.0,4.0,clampf((width-800.0)/480.0,0.0,1.0)),0)
+ world.add_child(camera)
+ frame.call()
+ get_viewport().size_changed.connect(frame)
+ camera.tree_exiting.connect(func(): get_viewport().size_changed.disconnect(frame))
+ camera.make_current()
+
 func show_menu(message: String="") -> void:
  clear_scene()
- in_run = false
- ended = false
- Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
- var panel := menu_scroll_panel()
- var title := Label.new()
- title.text = "FAULT BELOW"
- title.add_theme_font_size_override("font_size",40)
- panel.add_child(title)
- var version:=Label.new()
- version.text="0.5g / GRAYBOX"
- version.modulate=Color(0.62,0.72,0.73)
- panel.add_child(version)
- var info := Label.new()
- info.text = loc("XP: %d | Blueprints: %d") % [profile.xp,profile.unlocked.size()]
+ in_run=false
+ ended=false
+ Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+ build_title_backdrop()
+ ui=CanvasLayer.new()
+ add_child(ui)
+ var panel:=TitleTerminal.panel(ui)
+ TitleTerminal.label(panel,loc("COMMAND TERMINAL   /   01"),12,BunkerStyle.GREEN)
+ TitleTerminal.label(panel,"FAULT BELOW",31)
+ TitleTerminal.rule(panel)
+ TitleTerminal.label(panel,loc("XP: %d | Blueprints: %d")%[profile.xp,profile.unlocked.size()],14,TitleTerminal.Muted,true)
+ TitleTerminal.section(panel,loc("DEPLOYMENT"))
  if not can_save:
-  info.text += "\n" + store.error
- panel.add_child(info)
+  TitleTerminal.label(panel,store.error,14,BunkerStyle.AMBER,true)
  if not message.is_empty():
-  dossier_line(panel,message,16,Color(0.94,0.65,0.43))
+  TitleTerminal.label(panel,message,14,BunkerStyle.AMBER,true)
+ var first: Button
  if not profile.checkpoint.is_empty():
-  var saved:=Label.new()
-  saved.text=loc("Checkpoint: sector %d / %d | Seed %d\n%s")%[profile.checkpoint.sector,SECTORS,profile.checkpoint.seed,loc("Safe-room snapshot; resumes saved room and transactions.") if profile.checkpoint.has("world") else loc("Resumes at sector entrance; later actions are lost.")] if Checkpoint.valid(profile.checkpoint) else loc("Checkpoint invalid — cannot resume.")
-  panel.add_child(saved)
-  if Checkpoint.valid(profile.checkpoint) and can_save:
-   button(panel,"Continue expedition",resume_checkpoint)
-  var replace_button:=button(panel,"New expedition...",func(): show_briefing(false,true))
-  replace_button.name="ReplaceExpedition"
-  replace_button.disabled=not can_save
-  var discard:=Button.new()
-  discard.text=loc("Discard checkpoint...")
-  panel.add_child(discard)
+  var valid:=Checkpoint.valid(profile.checkpoint)
+  var saved:=loc("Checkpoint: sector %d / %d | Seed %d")%[profile.checkpoint.sector,SECTORS,profile.checkpoint.seed] if valid else loc("Checkpoint invalid — cannot resume.")
+  var summary:=TitleTerminal.label(panel,saved,14,BunkerStyle.AMBER,true)
+  summary.name="CheckpointSummary"
+  if valid:
+   summary.tooltip_text=loc("Safe-room snapshot; resumes saved room and transactions.") if profile.checkpoint.has("world") else loc("Resumes at sector entrance; later actions are lost.")
+  if valid and can_save:
+   first=TitleTerminal.action(panel,"ResumeExpedition",loc("Continue expedition"),resume_checkpoint,true)
+  var replace:=TitleTerminal.action(panel,"ReplaceExpedition",loc("New expedition..."),func(): show_briefing(false,true),first==null and can_save)
+  replace.disabled=not can_save
+  if first==null and not replace.disabled:
+   first=replace
+  TitleTerminal.action(panel,"EnterHub",loc("Enter hub"),func(): build_world(false)).tooltip_text=loc("Prepare in the hub without changing your checkpoint.")
+  var discard:=TitleTerminal.action(panel,"DiscardCheckpoint",loc("Discard checkpoint..."),func(): pass)
+  discard.disabled=not can_save
+  var confirmation:=VBoxContainer.new()
+  confirmation.hide()
+  panel.add_child(confirmation)
+  TitleTerminal.action(confirmation,"ConfirmDiscard",loc("Confirm discard (no XP)"),func():
+   if discard_checkpoint():
+    show_menu.call_deferred()
+   else:
+    summary.text=loc("SAVE FAILED"))
+  var cancel:=TitleTerminal.action(confirmation,"CancelDiscard",loc("Keep checkpoint"),func():
+   confirmation.hide()
+   discard.show()
+   discard.grab_focus())
   discard.pressed.connect(func():
-   discard.disabled=true
-   button(panel,"Confirm discard (no XP)",func():
-    if discard_checkpoint():
-     show_menu.call_deferred()
-    else:
-     discard.text=loc("SAVE FAILED")))
+   discard.hide()
+   confirmation.show()
+   cancel.grab_focus())
  else:
-  button(panel,"Enter hub",func(): build_world(false))
-  button(panel,"New expedition",func(): show_briefing(false))
- button(panel,"Training range",open_practice)
- button(panel,"Guided training",open_tutorial)
- button(panel,"Challenges",show_challenges)
- button(panel,"Expedition records",show_history)
- button(panel,"Field archive",open_menu_archive)
- button(panel,"Settings",show_controls)
- button(panel,"Quit",func(): get_tree().quit())
+  first=TitleTerminal.action(panel,"EnterHub",loc("Enter hub"),func(): build_world(false),true)
+  TitleTerminal.action(panel,"NewExpedition",loc("New expedition"),func(): show_briefing(false))
+ TitleTerminal.rule(panel)
+ TitleTerminal.section(panel,loc("PREPARATION & RECORDS"))
+ var links:=TitleTerminal.grid(panel)
+ var training:=TitleTerminal.action(links,"OpenTraining",loc("Training range"),open_practice)
+ TitleTerminal.action(links,"OpenGuided",loc("Guided training"),open_tutorial)
+ TitleTerminal.action(links,"OpenArchive",loc("Field archive"),open_menu_archive)
+ TitleTerminal.action(links,"OpenChallenges",loc("Challenges"),show_challenges)
+ TitleTerminal.action(links,"OpenRecords",loc("Expedition records"),show_history)
+ TitleTerminal.action(links,"OpenSettings",loc("Settings"),show_controls)
+ TitleTerminal.rule(panel)
+ var footer:=HBoxContainer.new()
+ footer.add_theme_constant_override("separation",20)
+ panel.add_child(footer)
+ var build:=TitleTerminal.label(footer,"0.5g   /   "+loc("OFFLINE"),12,TitleTerminal.Muted)
+ build.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ build.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+ var quit:=TitleTerminal.action(footer,"QuitGame",loc("Quit"),func(): get_tree().quit())
+ quit.size_flags_horizontal=Control.SIZE_SHRINK_END
+ (first if first!=null else training).grab_focus()
+
 func show_controls() -> void:
  var panel:=settings_panel("CONTROLS")
  var fov_label:=Label.new()
@@ -1178,11 +1268,90 @@ func records_panel(title_text: String) -> VBoxContainer:
  panel.custom_minimum_size.x=width
  dossier_line(panel,title_text,28,Color(0.82,0.91,0.90))
  return panel
+# Station menus stay in the bunker. Rebuilding the world on Back used to
+# reset the player's pose, browsed class, and flashlight even without a purchase.
+func hub_station_panel(width: float) -> VBoxContainer:
+ if not is_instance_valid(world) or not is_instance_valid(player) or not is_instance_valid(ui) or in_run or practice_mode or paused or ended:
+  return null
+ if is_instance_valid(hub_station_overlay):
+  ui.remove_child(hub_station_overlay)
+  hub_station_overlay.queue_free()
+ else:
+  clear_confirmation()
+  for child: Node in ui.get_children():
+   if child is Control and child.visible:
+    station_hud_hidden.append(child)
+    child.hide()
+  player.active=false
+  player.velocity=Vector3.ZERO
+ Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+ var overlay:=ColorRect.new()
+ overlay.name="HubStationOverlay"
+ overlay.color=Color(0.028,0.043,0.045,0.71)
+ overlay.theme=BunkerStyle.theme()
+ ui.add_child(overlay)
+ overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ hub_station_overlay=overlay
+ var scroll:=ScrollContainer.new()
+ overlay.add_child(scroll)
+ scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ scroll.offset_left=16
+ scroll.offset_right=-16
+ scroll.offset_top=14
+ scroll.offset_bottom=-14
+ scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+ var centered:=CenterContainer.new()
+ centered.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ centered.size_flags_vertical=Control.SIZE_EXPAND_FILL
+ scroll.add_child(centered)
+ var plate:=PanelContainer.new()
+ plate.add_theme_stylebox_override("panel",BunkerStyle.surface(Color("#172224"),Color("#59706b"),16))
+ centered.add_child(plate)
+ var panel:=VBoxContainer.new()
+ panel.name="HubStationPanel"
+ panel.add_theme_constant_override("separation",8)
+ plate.add_child(panel)
+ var resize:=func(): panel.custom_minimum_size.x=minf(width,maxf(260.0,scroll.size.x-56.0))
+ scroll.resized.connect(resize)
+ resize.call()
+ return panel
+
+func close_hub_station_panel() -> void:
+ if not is_instance_valid(hub_station_overlay):
+  return
+ ui.remove_child(hub_station_overlay)
+ hub_station_overlay.queue_free()
+ hub_station_overlay=null
+ for control: Control in station_hud_hidden:
+  if is_instance_valid(control):
+   control.show()
+ station_hud_hidden.clear()
+ briefing_from_hub=false
+ archive_from_hub=false
+ player.active=true
+ fire_blocked=true
+ Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+ apply_hud_layout()
+
 func show_briefing(from_hub: bool=false,replace_existing: bool=false) -> void:
  briefing_from_hub=from_hub
  var replacing:=replace_existing and not profile.checkpoint.is_empty()
- var panel:=records_panel("EXPEDITION BRIEFING")
+ var panel:=hub_station_panel(660) if from_hub else null
+ if panel==null:
+  clear_scene()
+  in_run=false
+  ended=false
+  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+  panel=menu_scroll_panel(660)
+ BunkerStyle.frame(panel,loc("AIRLOCK 01"))
+ dossier_line(panel,"EXPEDITION BRIEFING",29)
  dossier_line(panel,"Choose class, risk level and seed. Permanent research determines available loot.",17)
+ if from_hub and not profile.checkpoint.is_empty() and Checkpoint.valid(profile.checkpoint) and can_save:
+  var resume:=button(panel,"Continue expedition",resume_checkpoint)
+  resume.name="ResumeFromAirlock"
+  resume.theme_type_variation="BunkerPrimary"
+  dossier_line(panel,loc("Checkpoint: sector %d / %d | Seed %d")%[profile.checkpoint.sector,SECTORS,profile.checkpoint.seed],15)
+ dossier_line(panel,"CLASS",13,BunkerStyle.GREEN)
  var class_select:=OptionButton.new()
  class_select.name="ClassChoice"
  var available: Array[String]=[]
@@ -1198,6 +1367,7 @@ func show_briefing(from_hub: bool=false,replace_existing: bool=false) -> void:
   class_details.text=loc("%d HP / %d armor / %.1f m/s / %.1fs cooldown\n%s\n%s")%[spec[1],spec[2],spec[3],spec[4],loc(str(spec[6])),loc(str(spec[7]))]
  class_select.item_selected.connect(func(_index: int): update_class.call())
  update_class.call()
+ dossier_line(panel,"RISK LEVEL",13,BunkerStyle.GREEN)
  var risk:=OptionButton.new()
  risk.name="DifficultyChoice"
  for title in RunConfig.NAMES: risk.add_item(loc(title))
@@ -1205,12 +1375,13 @@ func show_briefing(from_hub: bool=false,replace_existing: bool=false) -> void:
  panel.add_child(risk)
  var details:=dossier_line(panel,loc(RunConfig.DETAILS[0]),16)
  risk.item_selected.connect(func(index: int): details.text=loc(RunConfig.DETAILS[index]))
+ dossier_line(panel,"MAP SEED",13,BunkerStyle.GREEN)
  var seed_field:=LineEdit.new()
  seed_field.name="SeedInput"
  seed_field.placeholder_text=loc("Random seed (blank), or 0–4294967295")
  seed_field.max_length=10
  panel.add_child(seed_field)
- var notice:=dossier_line(panel,("Your saved expedition will be replaced only after a new checkpoint is successfully saved." if replacing else "Existing checkpoint must be discarded from the main menu.") if not profile.checkpoint.is_empty() else (store.error if not can_save else ""),15,Color(0.94,0.65,0.43))
+ var notice:=dossier_line(panel,("Your saved expedition will be replaced only after a new checkpoint is successfully saved." if replacing else "To replace or discard this checkpoint, use the main menu.") if not profile.checkpoint.is_empty() else (store.error if not can_save else ""),15,Color(0.94,0.65,0.43))
  var confirmation: CheckButton
  if replacing:
   confirmation=CheckButton.new()
@@ -1220,6 +1391,7 @@ func show_briefing(from_hub: bool=false,replace_existing: bool=false) -> void:
 
  var start:=Button.new()
  start.name="StartExpedition"
+ start.theme_type_variation="BunkerPrimary"
  start.text=loc("Replace checkpoint and begin") if replacing else loc("Begin descent")
  start.custom_minimum_size.y=44
  start.disabled=not can_save or not profile.checkpoint.is_empty()
@@ -1235,7 +1407,8 @@ func show_briefing(from_hub: bool=false,replace_existing: bool=false) -> void:
   if not start_configured(id,RunConfig.IDS[risk.selected],parsed,replacing and confirmation.button_pressed):
    notice.text=loc("Cannot start: invalid configuration, existing checkpoint or save failure."))
  button(panel,"Back",func():
-  if briefing_from_hub: build_world(false)
+  if is_instance_valid(hub_station_overlay): close_hub_station_panel()
+  elif from_hub: build_world(false)
   else: show_menu())
 func start_configured(id: String,risk: String,seed_value: int,replace_confirmed: bool=false) -> bool:
  if in_run or not can_save or (not profile.checkpoint.is_empty() and not replace_confirmed) or not RunConfig.valid(risk) or not profile.class_available(id) or seed_value< -1 or seed_value>4294967295:
@@ -1257,7 +1430,9 @@ func open_hub_archive() -> void:
  archive_from_hub=true
  show_archive()
 func exit_archive() -> void:
- if archive_from_hub:
+ if is_instance_valid(hub_station_overlay):
+  close_hub_station_panel()
+ elif archive_from_hub:
   build_world(false)
  else:
   show_menu()
@@ -1302,7 +1477,11 @@ func archive_entries(category: String) -> Array[Dictionary]:
     entries.append({"known":profile.grenade_level>=Devices.UNLOCK_LEVELS[i],"title":loc(d[0]),"detail":loc("%d CR / %.0f s / %s / J deploy")%[d[1],d[2],loc(Devices.description(id))]})
  return entries
 func show_archive(category: String="weapons") -> void:
- var panel:=records_panel("FIELD ARCHIVE")
+ var panel:=hub_station_panel(770) if archive_from_hub else null
+ if panel==null:
+  panel=records_panel("FIELD ARCHIVE")
+ else:
+  BunkerStyle.frame(panel,loc("FIELD ARCHIVE"))
  var tabs:=HFlowContainer.new()
  panel.add_child(tabs)
  for id in ["weapons","cards","curses","classes","enemies","bosses","biomes","grenades","devices"]:
@@ -1317,7 +1496,8 @@ func show_archive(category: String="weapons") -> void:
   if entry.known: count+=1
  dossier_line(panel,loc("%s / %d of %d discovered")%[loc(category.capitalize()).to_upper(),count,entries.size()],18)
  var scroll:=ScrollContainer.new()
- scroll.custom_minimum_size=Vector2(panel.custom_minimum_size.x,minf(420,get_viewport().get_visible_rect().size.y*0.52))
+ scroll.custom_minimum_size.y=minf(420,get_viewport().get_visible_rect().size.y*0.52)
+ scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
  panel.add_child(scroll)
  var rows:=VBoxContainer.new()
  rows.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -1406,21 +1586,26 @@ func claim_challenge(id: String) -> bool:
   profile.challenge_claims.assign(old_claims)
   return false
  return true
-func show_challenges() -> void:
- clear_scene()
- in_run=false
- ended=false
- Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
- var panel:=make_ui()
- screen_backdrop(panel)
+func show_challenges(from_hub: bool=false) -> void:
+ var panel:=hub_station_panel(670) if from_hub else null
+ if panel==null:
+  clear_scene()
+  in_run=false
+  ended=false
+  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+  panel=menu_scroll_panel(670)
+ BunkerStyle.frame(panel,loc("REWARDS"))
  var title:=Label.new()
  title.text=loc("FIELD CHALLENGES  /  XP %d")%profile.xp
  title.add_theme_font_size_override("font_size",26)
  panel.add_child(title)
  var scroll:=ScrollContainer.new()
- scroll.custom_minimum_size=Vector2(650,420)
+ scroll.custom_minimum_size.y=minf(420.0,get_viewport().get_visible_rect().size.y*0.53)
+ scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
  panel.add_child(scroll)
  var rows:=VBoxContainer.new()
+ rows.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ rows.add_theme_constant_override("separation",5)
  scroll.add_child(rows)
  for id in Challenges.DATA:
   var data: Array=Challenges.DATA[id]
@@ -1430,12 +1615,14 @@ func show_challenges() -> void:
   var row:=HBoxContainer.new()
   rows.add_child(row)
   var label:=Label.new()
-  label.custom_minimum_size.x=420
+  label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+  label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
   label.text=loc("%s   %d/%d")%[loc(str(data[0])),count,data[1]]
   if Challenges.SECRET_REWARDS.has(id):
    label.text+="\n"+loc("Secret discovery: ")+loc(str(Classes.spec(Challenges.SECRET_REWARDS[id])[0]))
   row.add_child(label)
   var claim:=Button.new()
+  claim.name="ClaimChallenge_"+id
   claim.text=loc("CLAIM %d XP")%data[2] if not id in profile.challenge_claims else loc("CLAIMED")
   if Challenges.SECRET_REWARDS.has(id) and not id in profile.challenge_claims:
    claim.text+=loc(" + CLASS")
@@ -1443,10 +1630,13 @@ func show_challenges() -> void:
   row.add_child(claim)
   claim.pressed.connect(func():
    if claim_challenge(id):
-    show_challenges.call_deferred()
+    show_challenges.call_deferred(from_hub)
    else:
     claim.text=loc("SAVE FAILED"))
- button(panel,"Back",show_menu)
+ button(panel,"Back",func():
+  if is_instance_valid(hub_station_overlay): close_hub_station_panel()
+  elif from_hub: build_world(false)
+  else: show_menu())
 func box_at(pos: Vector3,size: Vector3,color: Color) -> StaticBody3D:
  var body := StaticBody3D.new()
  world.add_child(body)
@@ -1655,7 +1845,6 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
  light.rotation_degrees = Vector3(-55,-35,0)
  light.shadow_enabled = graphics_shadows
  world.add_child(light)
- var grey := Color(0.36,0.40,0.39)
  player=Player.new()
  world.add_child(player)
  apply_controls()
@@ -1765,6 +1954,7 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   add_service("armor",shop_center+Vector3(4.5,0.7,-1.2))
   add_service("grenades",shop_center+Vector3(4.5,0.7,1.2))
   station(layout.center(4)+Vector3(3,0.7,-3.0),"Next sector" if sector<SECTORS else "Evacuation",-2)
+  if sector==1 and geometry_version>=7: skin_research_stations()
   cleanse_index=0
   room_enemies={1:2,2:3,3:1}
   remaining=6
@@ -1782,42 +1972,13 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   else:
    status+=" | CHECKPOINT SAVE FAILED"
  elif practice_mode:
+  e.background_color=Color("#121716")
+  e.ambient_light_color=Color("#d5d9cd")
+  e.ambient_light_energy=RangeArt.AMBIENT*graphics_brightness
+  light.light_energy=0.12
   build_practice_room()
  else:
-  box_at(Vector3(0,-0.25,0),Vector3(24,0.5,24),grey)
-  box_at(Vector3(0,2,-12),Vector3(24,4,0.5),grey)
-  box_at(Vector3(0,2,12),Vector3(24,4,0.5),grey)
-  box_at(Vector3(-12,2,0),Vector3(0.5,4,24),grey)
-  box_at(Vector3(12,2,0),Vector3(0.5,4,24),grey)
-  for i in range(4):
-   var x := -7.5+i*5.0
-   station(Vector3(x,0.7,-8),"Research %d" % (i+1),i)
-   box_at(Vector3(x-2.2,1.5,-8),Vector3(0.3,3,5),grey)
-   box_at(Vector3(x+2.2,1.5,-8),Vector3(0.3,3,5),grey)
-   gates[i] = box_at(Vector3(x,1.5,-5.7),Vector3(4.0,3,0.3),Color(0.44,0.49,0.46))
-   update_gate(i)
-  for i in range(Catalog.RESEARCH.size()):
-   var x: float=-9.0+i*4.5
-   station(Vector3(x,0.7,9.3),str(Catalog.RESEARCH_NAMES[i])+" research",100+i)
-   box_at(Vector3(x-2.1,1.5,9.3),Vector3(0.25,3,4.5),grey)
-   box_at(Vector3(x+2.1,1.5,9.3),Vector3(0.25,3,4.5),grey)
-   card_gates[i]=box_at(Vector3(x,1.5,7.0),Vector3(3.9,3,0.3),Color(0.32,0.42,0.44))
-   var sign:=Label3D.new()
-   sign.position=Vector3(x,3.55,6.8)
-   sign.rotation.y=PI
-   sign.font_size=28
-   sign.pixel_size=0.005
-   world.add_child(sign)
-   card_gate_labels[i]=sign
-   update_card_gate(i,false)
-  station(Vector3(-7,0.7,4.5),"Economy research",105)
-  station(Vector3(7,0.7,4.5),"Location research",106)
-  station(Vector3(0,0.7,0),"Test expedition",-1)
-  station(Vector3(7,0.7,1),"Character terminal",-8)
-  station(Vector3(-7,0.7,1),"Grenade research",-9)
-  station(Vector3(0,0.7,-3.6),"Field archive",107)
-  station(Vector3(0,0.7,5.5),"Training range",108)
-  class_index=Classes.IDS.find(profile.selected_class)
+  build_bunker_hub(e,light)
  make_ui()
  heading = Label.new()
  heading.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -1830,7 +1991,10 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
  prompt.add_theme_font_size_override("font_size",17)
  prompt.add_theme_constant_override("outline_size",6)
  prompt.add_theme_color_override("font_outline_color",Color(0.035,0.055,0.06))
+ prompt.add_theme_stylebox_override("normal",BunkerStyle.surface(Color(0.07,0.10,0.10,0.91),Color("#65735d")))
+ prompt.hide()
  prompt.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ prompt.hide()
  ui.add_child(prompt)
  crosshair=HitReticle.new()
  ui.add_child(crosshair)
@@ -1867,8 +2031,198 @@ func build_world(run: bool, requested_seed: int = -1, continuing: bool=false, re
   weapon_view.set_reduced_flashes(reduced_flashes)
   weapon_view.scale=Vector3.ONE*0.8
   weapon_view.position=Vector3(0.23,-0.21,-0.38)
+  practice_hud=PracticeHud.new()
+  ui.add_child(practice_hud)
+  heading.hide()
+  update_practice_hud(weapon.spec())
  apply_hud_layout()
  Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+func build_bunker_hub(environment: Environment, light: DirectionalLight3D) -> void:
+ environment.background_color=Color("#101413")
+ environment.ambient_light_color=Color("#ded8ce")
+ environment.ambient_light_energy=0.40*graphics_brightness
+ light.light_energy=0.15
+ var shell:=Node3D.new()
+ shell.name="BunkerPresentation"
+ world.add_child(shell)
+ bunker_concrete(Vector3(0,-0.25,0),Vector3(24,0.5,24),Color("#67635d"),4)
+ bunker_concrete(Vector3(0,3.87,0),Vector3(24,0.27,24),Color("#57544e"),5)
+ for side in [-1,1]:
+  bunker_concrete(Vector3(side*12,1.87,0),Vector3(0.5,3.74,24))
+  bunker_concrete(Vector3(0,1.87,side*12),Vector3(24,3.74,0.5))
+  var stripe:=BunkerStyle.mesh(shell,Vector3(side*1.94,0.013,-0.25),Vector3(0.105,0.014,11),BunkerStyle.PAPER)
+  BunkerStyle.wear(stripe,Color("#b9b5a8"),2)
+  bunker_concrete(Vector3(side*2.34,1.41,-6.18),Vector3(1.03,2.82,0.45))
+  bunker_concrete(Vector3(side*2.40,1.86,7.17),Vector3(0.43,3.72,1.6))
+ # Left opening spans the two nearest research bays. Right wall has two
+ # separate doors, one for the agent and one for contract rewards.
+ bulkhead(Vector3(-2.85,1.87,-4.55),3.55)
+ bulkhead(Vector3(-2.85,1.87,4.30),3.60)
+ # Deep masonry reveals across the two right bays, with room above the player.
+ bunker_concrete(Vector3(2.91,1.87,-5.75),Vector3(0.39,3.74,1.30),BunkerStyle.CONCRETE,3)
+ bunker_concrete(Vector3(2.92,1.87,-1.44),Vector3(0.41,3.74,1.26),BunkerStyle.CONCRETE,3)
+ bunker_concrete(Vector3(2.91,1.87,3.98),Vector3(0.39,3.74,3.45),BunkerStyle.CONCRETE,3)
+ bunker_concrete(Vector3(3.43,3.19,-3.58),Vector3(0.48,1.10,3.04),Color("#73716b"),3)
+ bunker_concrete(Vector3(2.94,3.09,0.11),Vector3(0.48,1.30,4.36),Color("#74716a"),3)
+ bunker_concrete(Vector3(0,1.87,6.68),Vector3(5.28,3.74,0.35),BunkerStyle.CONCRETE,3)
+ # The decorative arrival doors sit behind spawn against the existing end wall.
+ # Side blocks are solid; the doors intentionally do not advertise an action.
+ for side in [-1,1]:
+  bunker_concrete(Vector3(side*1.95,1.87,6.11),Vector3(0.88,3.74,0.82),Color("#77756d"),3)
+  bunker_concrete(Vector3(side*2.46,1.87,6.25),Vector3(0.21,3.74,0.72),Color("#706e66"),3)
+  var edge:=BunkerStyle.mesh(shell,Vector3(side*1.52,1.36,5.86),Vector3(0.055,2.72,0.61),Color("#454941"))
+  BunkerStyle.wear(edge,Color("#484d43"),1,0.72)
+ bunker_concrete(Vector3(0,3.22,5.96),Vector3(3.09,1.04,1.24),Color("#74716a"),3)
+ BunkerEntranceArt.mount(shell,loc("ARRIVAL"),graphics_shadows)
+ for z in [-2.56,2.40]:
+  BunkerStyle.mesh(shell,Vector3(-2.78,1.57,z),Vector3(0.56,3.13,0.17),BunkerStyle.FRAME)
+  BunkerStyle.mesh(shell,Vector3(-2.71,0.42,z+0.10),Vector3(0.39,0.76,0.075),BunkerStyle.AMBER)
+ for z in [-5.10,-2.06,2.28]:
+  var jamb:=BunkerStyle.mesh(shell,Vector3(2.82,1.46,z),Vector3(0.32,2.93,0.16),BunkerStyle.FRAME)
+  BunkerStyle.wear(jamb,Color("#4f514a"),1)
+ BunkerStyle.utilities(shell)
+ BunkerStyle.corridor_service(shell)
+ BunkerStyle.corridor_fittings(shell,graphics_shadows)
+ BunkerStyle.portal(shell,loc("EXPEDITION"))
+ for side in [-1,1]:
+  var jamb_collision:=box_at(Vector3(side*2.32,1.44,-4.16),Vector3(0.33,2.88,0.43),BunkerStyle.FRAME)
+  jamb_collision.get_child(0).hide()
+  var return_collision:=box_at(Vector3(side*2.174,1.43,-4.86),Vector3(0.074,2.86,1.83),BunkerStyle.STEEL)
+  return_collision.get_child(0).hide()
+ BunkerStyle.bay_trim(shell,-2.83,-0.62,3.68,loc("CARDS AND BLUEPRINTS"),0.0048,true)
+ # Place the active first cabinets as one row, with both fronts facing the entry.
+ var workshop_yaw:=0.56
+ var workshop_center:=Vector3(-5.23,0.7,-3.29)
+ for index in range(2):
+  var is_cards:=index==0
+  var stage:=100 if is_cards else 0
+  var category:=loc("CARDS") if is_cards else loc("BLUEPRINTS")
+  var offset:=Vector3((index-0.5)*1.44,0,0).rotated(Vector3.UP,workshop_yaw)
+  station(workshop_center+offset,category,stage)
+  WorkshopAssets.mount(stations.back(),category,is_cards,workshop_yaw)
+ var backing_at:=Vector3(workshop_center.x,1.86,workshop_center.z)+Vector3(0,0,-0.43).rotated(Vector3.UP,workshop_yaw)
+ var backing:=box_at(backing_at,Vector3(3.05,3.72,0.20),Color("#48463e"))
+ backing.rotation.y=workshop_yaw
+ shell_material(backing)
+ refresh_workshop_cabinets()
+ BunkerStyle.workshop_canopy(shell,Vector3(workshop_center.x,0,workshop_center.z),workshop_yaw,graphics_shadows)
+ BunkerStyle.workshop_queue(shell,Vector3(workshop_center.x,0,workshop_center.z),workshop_yaw)
+ BunkerStyle.vent(shell,Vector3(2.707,3.19,-1.03),-PI*0.5,0.53,0.29,true)
+ BunkerStyle.vent(shell,Vector3(-2.690,2.80,-4.05),PI*0.5,0.73,0.33)
+ BunkerStyle.vent(shell,Vector3(2.19,1.94,-5.942),0.0,0.52,0.36)
+ BunkerStyle.vent(shell,Vector3(-2.19,1.94,-5.942),0.0,0.52,0.36)
+ # Make the east frontage a real set of rooms, not props in an open hall.
+ # The agent is an alcove; rewards has a back wall with a separate side route.
+ # Keep the route past the hatch at z=1.60 open to the archive and range.
+ bunker_concrete(Vector3(3.84,1.87,-5.51),Vector3(2.21,3.74,0.24),Color("#6b6d65"),3)
+ bunker_concrete(Vector3(4.89,1.87,-3.85),Vector3(0.23,3.74,3.48),Color("#676a64"),3)
+ bunker_concrete(Vector3(4.06,1.87,-2.14),Vector3(1.75,3.74,0.24),Color("#75746c"),3)
+ bunker_concrete(Vector3(4.76,1.87,-0.45),Vector3(0.23,3.74,2.89),Color("#6d6c61"),3)
+ bunker_concrete(Vector3(3.89,1.87,-1.84),Vector3(1.82,3.74,0.19),Color("#6c6d63"),3)
+ # The opening beyond the hatch has a solid header, lit recess and no floor collision.
+ bunker_concrete(Vector3(2.926,3.25,1.58),Vector3(0.51,0.98,1.24),Color("#717068"),3)
+ BunkerStyle.east_passage(shell,loc("SERVICE WING"),graphics_shadows)
+ BunkerServiceArt.cargo(box_at(Vector3(9.42,0.51,2.68),Vector3(1.47,1.02,0.79),BunkerStyle.LOWER))
+ BunkerStyle.lamp(shell,Vector3(-4.22,2.98,0.35),Color("#f7d8a1"),1.75)
+ BunkerStyle.lamp(shell,Vector3(4.90,2.91,-3.39),Color("#ddeddc"),1.32)
+ BunkerStyle.lamp(shell,Vector3(3.96,3.54,1.63),Color("#ebdfc9"),0.92)
+ # Floor paint uses both shape and tint, so navigation doesn't depend on color.
+ BunkerStyle.route_arrow(shell,Vector3(0,0.021,-0.79),0.0,1.24,BunkerStyle.PAPER.darkened(0.15))
+ BunkerStyle.route_arrow(shell,Vector3(0,0.021,-4.21),0.0,0.48,BunkerStyle.PAPER.darkened(0.22))
+ BunkerStyle.route_arrow(shell,Vector3(-2.64,0.021,0.85),PI*0.5,0.75,BunkerStyle.AMBER)
+ BunkerStyle.route_arrow(shell,Vector3(2.61,0.021,-3.2),-PI*0.5,0.67,BunkerStyle.COLD)
+ for z in [-5.55,-3.2,-0.85,1.5,3.85]:
+  BunkerStyle.mesh(shell,Vector3(-2.46,3.46,z),Vector3(0.24,0.095,0.33),BunkerStyle.FRAME)
+ for z in [-4.02,2.15,4.62]:
+  BunkerStyle.corridor_fixture(shell,Vector3(0,3.70,z),Color("#e9edf0"),1.17 if z>4.0 else 1.42)
+ BunkerStyle.spot(shell,Vector3(0,2.58,-4.89),Vector3(0,1.13,-5.82),Color("#e2e8ef"),0.38,68,graphics_shadows)
+ BunkerStyle.spot(shell,Vector3(0,2.55,-4.89),Vector3(0,0.02,-4.44),Color("#e5edf5"),0.75,67,graphics_shadows)
+ for z in [-7.8,-2.7,2.2,7.1]:
+  BunkerStyle.lamp(shell,Vector3(-7.65,3.66,z),Color("#ffe0a4"),1.85)
+ for z in [-4.2,1.2,5.0]:
+  BunkerStyle.lamp(shell,Vector3(5.2,3.67,z),BunkerStyle.COLD,1.63)
+ # Later research stays behind its original progression-controlled gates.
+ for i in range(1,4):
+  research_bay(i,-0.35-i*2.72,2.42,false)
+ for i in range(1,Catalog.RESEARCH.size()):
+  research_bay(i,2.08+i*1.93,1.74,true)
+ hub_console(Vector3(-4.14,0.7,5.73),loc("Economy research"),105,-PI*0.5,BunkerStyle.AMBER)
+ station(Vector3(7.4,0.7,4.18),loc("Location research"),106)
+ BunkerServiceArt.stand(stations.back(),loc("LOCATIONS"),"location",0.0,graphics_shadows)
+ hub_console(Vector3(-4.28,0.7,-4.95),loc("Grenade research"),-9,-PI*0.5,BunkerStyle.AMBER)
+ # The displayed objects are the actual interaction targets, not scenery proxies.
+ station(Vector3(3.32,0.7,-4.31),loc("AGENT"),-8)
+ BunkerRightArt.agent(stations.back(),loc("AGENT"),-PI*0.16,graphics_shadows)
+ show_agent_profile(stations.back(),profile.selected_class)
+ station(Vector3(2.96,0.7,-0.03),loc("REWARDS"),113)
+ BunkerRightArt.rewards(stations.back(),loc("REWARDS"),graphics_shadows)
+ station(Vector3(6.67,0.7,0.98),loc("Field archive"),107)
+ BunkerServiceArt.stand(stations.back(),loc("Field archive").to_upper(),"archive",-PI*0.5,graphics_shadows)
+ station(Vector3(8.15,0.7,5.50),loc("Training range"),108)
+ BunkerServiceArt.stand(stations.back(),loc("RANGE"),"range",-PI*0.5,graphics_shadows)
+ BunkerServiceArt.route(shell,loc("ARCHIVE"),loc("RANGE"),loc("HUB RETURN"))
+ var airlock:=box_at(Vector3(0,1.36,-6.14),Vector3(3.84,2.72,0.30),BunkerStyle.STEEL)
+ airlock.set_meta("stage",-1)
+ stations.append(airlock)
+ BunkerStyle.airlock(airlock)
+ class_index=Classes.IDS.find(profile.selected_class)
+
+func bulkhead(at: Vector3,depth: float) -> void:
+ bunker_concrete(at,Vector3(0.27,3.74,depth))
+
+func bunker_concrete(at: Vector3,dimensions: Vector3,color: Color=BunkerStyle.CONCRETE,finish: int=0) -> void:
+ var body:=box_at(at,dimensions,color)
+ BunkerStyle.wear(body.get_child(0) as MeshInstance3D,color,finish)
+
+func show_agent_profile(body: Node3D,id: String) -> void:
+ var spec: Array=Classes.spec(id)
+ BunkerRightArt.agent_status(body,loc(str(spec[0])),int(spec[1]),int(spec[2]))
+
+func hub_console(at: Vector3,title: String,stage: int,yaw: float,accent: Color) -> void:
+ station(at,title,stage)
+ BunkerStyle.console(stations.back(),title,yaw,accent)
+
+func refresh_workshop_cabinets() -> void:
+ for body in stations:
+  if not body.has_node("WorkshopV9"):
+   continue
+  var cards: bool=int(body.get_meta("stage"))==100
+  var index:=profile.card_stage_level(0) if cards else profile.level(0)
+  var pool: Array=Catalog.RESEARCH[0] if cards else Progression.STAGES[0]
+  var pool_open:=profile.card_stage_available(0) if cards else profile.available(0)
+  WorkshopAssets.set_state(body,pool_open,index<pool.size())
+
+func research_bay(index: int,z: float,width: float,cards: bool) -> void:
+ var width_half:=width*0.5
+ var stage:=100+index if cards else index
+ var title:=loc("CARDS") if cards else loc("BLUEPRINTS")
+ var accent:=BunkerStyle.AMBER if cards else BunkerStyle.COLD
+ station(Vector3(-8.94,0.7,z),title,stage)
+ BunkerStyle.cabinet(stations.back(),title,index+1,PI*0.5,accent)
+ for side in [-1,1]:
+  bunker_concrete(Vector3(-9.5,1.53,z+side*(width_half+0.08)),Vector3(4.89,3.06,0.13))
+ var gate:=box_at(Vector3(-7.1,1.5,z),Vector3(0.23,3.0,width),BunkerStyle.STEEL)
+ BunkerStyle.shutter(gate,width,index+1,accent)
+ if cards:
+  card_gates[index]=gate
+  var label:=Label3D.new()
+  label.position=Vector3(-6.98,3.27,z)
+  label.rotation.y=PI*0.5
+  label.font_size=28
+  label.pixel_size=0.004
+  label.outline_size=4
+  world.add_child(label)
+  card_gate_labels[index]=label
+  update_card_gate(index,false)
+ else:
+  gates[index]=gate
+  update_gate(index)
+
+func shell_material(body: StaticBody3D) -> void:
+ var mesh_instance:=body.get_child(0) as MeshInstance3D
+ var base:=mesh_instance.material_override as StandardMaterial3D
+ BunkerStyle.wear(mesh_instance,base.albedo_color)
+
 func open_tutorial() -> void:
  if in_run: return
  open_practice()
@@ -1879,6 +2233,19 @@ func open_tutorial() -> void:
  status="Guided training — no resources or progression consumed"
  build_tutorial_shop()
  build_tutorial_airlock()
+ ability_hud=AbilityHud.new()
+ ability_hud.training_display=true
+ ability_hud.snapshot={"max_hp":max_hp}
+ ui.add_child(ability_hud)
+ tutorial_banner=Label.new()
+ tutorial_banner.name="TutorialBanner"
+ tutorial_banner.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+ tutorial_banner.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+ tutorial_banner.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ tutorial_banner.add_theme_stylebox_override("normal",BunkerStyle.surface(Color(0.10,0.15,0.15,0.94),Color("#53645d")))
+ ui.add_child(tutorial_banner)
+ apply_hud_layout()
+
 func tutorial_key(action: String) -> String:
  return binding_label(int(control_keys.get(action,DEFAULT_KEYS.get(action,KEY_NONE))))
 func tutorial_hint() -> String:
@@ -1984,17 +2351,47 @@ func tutorial_purchase(index: int) -> bool:
   status="Blueprint equipped — proceed to the training airlock"
  update_tutorial_shop()
  return true
-func open_practice() -> void:
+func open_practice(from_hub: bool=false) -> void:
  if in_run: return
+ var origin: Dictionary={}
+ if from_hub and not practice_mode and not paused and is_instance_valid(player) and is_instance_valid(world):
+  origin={"position":player.position,"yaw":player.rotation.y,"pitch":player.pitch,
+          "flashlight":player.flashlight_enabled,"class_index":class_index}
  build_world(false,-1,false,{},"standard",true)
+ practice_return=origin
+
+func exit_practice() -> void:
+ if not practice_mode: return
+ var origin:=practice_return.duplicate(true)
+ if origin.is_empty():
+  show_menu()
+  return
+ build_world(false)
+ player.position=origin.position
+ player.rotation.y=origin.yaw
+ player.pitch=origin.pitch
+ player.camera.rotation.x=player.pitch
+ player.velocity=Vector3.ZERO
+ if bool(origin.flashlight)!=player.flashlight_enabled:
+  player.toggle_flashlight()
+ class_index=clampi(int(origin.class_index),0,Classes.IDS.size()-1)
+ for item: Node3D in stations:
+  if item.get_meta("stage",0)==-8:
+   show_agent_profile(item,Classes.IDS[class_index])
+   break
+ fire_blocked=true
+
+func practice_exit_label() -> String:
+ return "Return to main menu" if practice_return.is_empty() else "Return to service wing"
 
 func build_practice_room() -> void:
- var concrete:=Color(0.32,0.39,0.40)
- box_at(Vector3(0,-0.25,-6),Vector3(18,0.5,36),concrete)
- box_at(Vector3(0,2.5,-24),Vector3(18,5,0.4),concrete)
- box_at(Vector3(0,2.5,12),Vector3(18,5,0.4),concrete)
+ var concrete:=RangeArt.CONCRETE
+ RangeArt.material(box_at(Vector3(0,-0.25,-6),Vector3(18,0.5,36),concrete),Color("#666964"))
+ RangeArt.material(box_at(Vector3(0,2.5,-24),Vector3(18,5,0.4),concrete),concrete)
+ RangeArt.material(box_at(Vector3(0,2.5,12),Vector3(18,5,0.4),concrete),concrete)
  for side in [-1,1]:
-  box_at(Vector3(9*side,2.5,-6),Vector3(0.4,5,36),concrete)
+  RangeArt.material(box_at(Vector3(9*side,2.5,-6),Vector3(0.4,5,36),concrete),concrete)
+ RangeArt.overlay(world,{"targets":loc("TARGET LANE"),"vertical":loc("VERTICAL COURSE"),"movement":loc("MOVEMENT COURSE")},graphics_shadows)
  for id in Weapon.DATA:
   if id=="p9" or id in profile.unlocked:
    practice_ids.append(id)
@@ -2010,9 +2407,13 @@ func build_practice_room() -> void:
   dummy.label.text=loc("TRAINING TARGET / %.0f m")%player.position.distance_to(p)
   dummy.damaged.connect(practice_hit.bind(dummy))
   practice_targets.append(dummy)
+  RangeArt.target_finish(dummy,practice_targets.size())
  station(Vector3(-3,0.7,2),"T / E: Weapon selection",110)
+ RangeArt.equipment_front(stations.back(),loc("EQUIPMENT"),RangeArt.COLD,-0.35)
  station(Vector3(3,0.7,2),"Reset ammunition / metrics",111)
+ RangeArt.equipment_front(stations.back(),loc("REFILL"),RangeArt.WARM,0.35)
  station(Vector3(0,0.7,7),"Return to main menu",109)
+ RangeArt.equipment_front(stations.back(),loc("TRAINING EXIT"),RangeArt.COLD,PI)
  build_practice_course()
  build_vertical_training()
  status="Practice only: no XP, discoveries or run progress"
@@ -2026,19 +2427,23 @@ func stair_flight(start: Vector3,count: int,rise: float,tread: float,width: floa
   steps.append(body)
  return steps
 func build_vertical_training() -> void:
- var steel:=Color(0.39,0.44,0.46)
+ var steel:=RangeArt.STEEL
  practice_steps=stair_flight(Vector3(-6.8,0,8.5),5,0.2,0.55,2.6,steel)
- box_at(Vector3(-6.8,0.5,4.85),Vector3(2.6,1.0,1.8),steel)
+ for step in practice_steps:
+  RangeArt.material(step,steel,1)
+  var shape:=step.get_child(1).shape as BoxShape3D
+  RangeArt.obstacle_edge(step,shape.size.y*0.5-0.028,0.280,2.54,0.042)
+ RangeArt.material(box_at(Vector3(-6.8,0.5,4.85),Vector3(2.6,1.0,1.8),steel),steel,1)
  course_sign(Vector3(-6.8,2.5,7.2),"STAIRS / WALK WITHOUT JUMPING")
  # West lane, physically separated from target lanes.
- box_at(Vector3(-4.95,1.35,-10.5),Vector3(0.25,2.7,23),steel)
- box_at(Vector3(-6.8,1.2,-6.5),Vector3(2.8,2.4,3.0),steel)
+ RangeArt.material(box_at(Vector3(-4.95,1.35,-10.5),Vector3(0.25,2.7,23),steel),steel,1)
+ RangeArt.material(box_at(Vector3(-6.8,1.2,-6.5),Vector3(2.8,2.4,3.0),steel),steel,1)
  practice_ladder=Ladder.new()
  practice_ladder.position=Vector3(-6.8,0,-5.0)
  world.add_child(practice_ladder)
  course_sign(Vector3(-6.8,3.6,-5.0),"E / W S / SPACE: LADDER")
  # Walkable landing and a shuttle at ground level beyond the ladder.
- box_at(Vector3(-6.8,1.1,-9),Vector3(2.8,2.2,2),steel)
+ RangeArt.material(box_at(Vector3(-6.8,1.1,-9),Vector3(2.8,2.2,2),steel),steel,1)
  course_sign(Vector3(-6.8,3.4,-9.5),"Drop to shuttle / jump aboard")
  practice_platform=TrainingPlatform.new()
  practice_platform.position=Vector3(-6.8,0.15,-13.0)
@@ -2047,36 +2452,34 @@ func build_vertical_training() -> void:
  course_sign(Vector3(-6.8,2.4,-15.5),"MOVING PLATFORM / SHUTTLE")
 
 func course_sign(pos: Vector3,caption: String) -> void:
- var sign:=Label3D.new()
- sign.text=caption
- sign.billboard=BaseMaterial3D.BILLBOARD_ENABLED
- sign.font_size=32
- sign.pixel_size=0.005
- world.add_child(sign)
- sign.position=pos
+ RangeArt.lane_sign(world,Vector3(pos.x,maxf(3.47,pos.y),pos.z),loc(caption),RangeArt.WARM if pos.x>0.0 else RangeArt.COLD,2.57)
 
 func course_marker(z: float,caption: String) -> void:
- box_at(Vector3(COURSE_X,0.012,z),Vector3(2.6,0.024,0.18),Color(0.55,0.72,0.39))
+ RangeArt.material(box_at(Vector3(COURSE_X,0.012,z),Vector3(2.6,0.024,0.18),RangeArt.WARM),RangeArt.WARM,2)
  course_sign(Vector3(COURSE_X,2.4,z),caption)
 
 func build_practice_course() -> void:
- var metal:=Color(0.42,0.48,0.46)
- var safety:=Color(0.65,0.43,0.18)
+ var metal:=RangeArt.STEEL
+ var safety:=Color("#83734f")
  # Separate movement lane from the shooting lanes; enter from the south.
- box_at(Vector3(4.95,1.35,-10.5),Vector3(0.25,2.7,23),metal)
+ RangeArt.material(box_at(Vector3(4.95,1.35,-10.5),Vector3(0.25,2.7,23),metal),metal,1)
  course_marker(3.0,"MOVEMENT / START")
- box_at(Vector3(COURSE_X,0.18,-1),Vector3(2.8,0.36,0.6),safety)
+ var jump_box:=RangeArt.material(box_at(Vector3(COURSE_X,0.18,-1),Vector3(2.8,0.36,0.6),safety),safety,1)
+ RangeArt.obstacle_edge(jump_box,0.049,0.304,2.72,0.166)
  course_sign(Vector3(COURSE_X,2.4,-1),"SPACE / JUMP")
  for side in [-1,1]:
-  box_at(Vector3(COURSE_X+side*1.35,0.675,-5),Vector3(0.24,1.35,3.0),metal)
- box_at(Vector3(COURSE_X,1.48,-5),Vector3(2.9,0.26,3.0),metal)
+  RangeArt.material(box_at(Vector3(COURSE_X+side*1.35,0.675,-5),Vector3(0.24,1.35,3.0),metal),metal,1)
+ var crawl_top:=RangeArt.material(box_at(Vector3(COURSE_X,1.48,-5),Vector3(2.9,0.26,3.0),metal),metal,1)
+ RangeArt.obstacle_edge(crawl_top,0.015,1.505,2.86,0.162)
  course_sign(Vector3(COURSE_X,2.4,-4),"CTRL / CROUCH")
  var ascent:=box_at(Vector3(COURSE_X,0.50,-11.5),Vector3(2.8,0.22,sqrt(17.44)),metal)
  ascent.rotation.x=atan2(1.2,4.0)
- box_at(Vector3(COURSE_X,0.6,-15),Vector3(2.8,1.2,3.0),metal)
+ RangeArt.material(ascent,metal,1)
+ RangeArt.material(box_at(Vector3(COURSE_X,0.6,-15),Vector3(2.8,1.2,3.0),metal),metal,1)
  course_sign(Vector3(COURSE_X,3.2,-14.5),"RAMP / HIGH PLATFORM")
  var descent:=box_at(Vector3(COURSE_X,0.50,-18),Vector3(2.8,0.22,sqrt(10.44)),metal)
  descent.rotation.x=-atan2(1.2,3.0)
+ RangeArt.material(descent,metal,1)
  course_marker(-21,"FINISH")
  course_sign(Vector3(COURSE_X,2.4,-22),"Return to start to retry")
 
@@ -2158,6 +2561,30 @@ func practice_fire() -> bool:
  weapon_view.shot(0.0 if reduced_motion else (0.025 if bool(spec[6]) else 0.045))
  return true
 
+func update_practice_hud(spec: Array) -> void:
+ if not is_instance_valid(practice_hud): return
+ var guide:=tutorial_active
+ var part:=clampi(course_step,0,COURSE_NAMES.size()-1)
+ var next_text:=loc(COURSE_NAMES[part])
+ if part==1: next_text=loc("[%s] Jump hurdle")%tutorial_key("jump")
+ if part==2: next_text=loc("[%s] Crouch tunnel")%tutorial_key("crouch")
+ var progress:=clampi(part-1,0,4)
+ var relevant:=absf(player.position.x-COURSE_X)<1.85 and player.position.z<5.25
+ var best_text: String=loc("%.2f s")%course_best if course_best>0.0 else "—"
+ var finished:=part==5
+ var echoed_finish:=finished and status==loc("Movement course complete — %.2fs")%course_time
+ practice_hud.update_snapshot({
+  "title":loc("GUIDED PRACTICE") if guide else loc("PRACTICE / NO PROGRESSION"),
+  "primary":(loc("Lesson %d / %d")%[mini(tutorial_step+1,TUTORIAL_TOTAL),TUTORIAL_TOTAL] if tutorial_step<TUTORIAL_TOTAL else loc("Training complete")) if guide else "%s  ·  %d / %d"%[loc(str(spec[0])),weapon.magazine,weapon.reserve],
+  "secondary":(loc("Credits %d  ·  Cards %d")%[tutorial_run.credits,tutorial_run.cards.size()] if tutorial_run!=null and tutorial_step>=5 else "") if guide else loc("Hits %d / %d  ·  Damage %d  ·  DPS %.1f")%[shots_hit,shots_fired,practice_damage,practice_damage/maxf(0.1,practice_elapsed)],
+  "status":"" if guide or echoed_finish or status=="Practice only: no XP, discoveries or run progress" else loc(status),
+  "course":(not guide or tutorial_step==4) and (relevant or part>0),
+  "course_title":loc("OBSTACLE COURSE") if part==0 or finished else loc("OBSTACLES  %d / 4")%mini(4,part),
+  "next":loc("Course complete") if finished else next_text,
+  "time":loc("Time %.2f s  ·  Best %s")%[course_time,best_text],
+  "completed":4 if finished else progress
+ })
+
 func tick_practice(delta: float) -> void:
  weapon.tick(delta)
  update_practice_course(delta)
@@ -2172,34 +2599,48 @@ func tick_practice(delta: float) -> void:
  var wants_fire:=Input.is_action_pressed("fire") if bool(spec[6]) else Input.is_action_just_pressed("fire")
  if wants_fire and not fire_blocked: practice_fire()
  weapon_view.update(delta,player.aiming,weapon.reload_left>0 or weapon.equip_left>0)
- heading.text=loc("TRAINING / NO PROGRESSION\n%s | %d / %d %s | %s\nShots %d | Hits %d | Damage %d | Avg DPS %.1f\n%s fire / %s aim / %s reload / %s stations\n%s")%[spec[0],weapon.magazine,weapon.reserve,weapon.ammo_type(),loc(weapon.state_name()),shots_fired,shots_hit,practice_damage,practice_damage/maxf(0.1,practice_elapsed),tutorial_key("fire"),tutorial_key("aim"),tutorial_key("reload"),tutorial_key("interact"),loc(status)]
- heading.text+=loc("\nMovement: %s | %.2fs | Best %s")%[loc(COURSE_NAMES[course_step]),course_time,("%.2fs"%course_best if course_best>0 else "—")]
  update_tutorial()
+ update_practice_hud(spec)
  if tutorial_active:
-  heading.text+=loc("\nGUIDED TRAINING %d/%d — %s")%[tutorial_step,TUTORIAL_TOTAL,tutorial_hint()]
-  if tutorial_run!=null: heading.text+=loc("\nTraining credits: %d / Cards: %d")%[tutorial_run.credits,tutorial_run.cards.size()]
+  tutorial_banner.text=tutorial_hint()
+  tutorial_banner.size.y=0
+  tutorial_banner.position.y=get_viewport().get_visible_rect().size.y-tutorial_banner.size.y-32.0*AbilityHud.effective_scale(hud_scale,get_viewport().get_visible_rect().size)
+  ability_hud.health=hp
+  ability_hud.armor=armor
+  ability_hud.gun_name=loc(str(spec[0]))
+  ability_hud.magazine=weapon.magazine
+  ability_hud.reserve=weapon.reserve
+  ability_hud.low_ammo=weapon.magazine<=maxi(1,floori(weapon.capacity()*0.2))
+  ability_hud.status_text=("[%s] "%tutorial_key("reload")+loc("RELOAD")) if ability_hud.low_ammo and weapon.reserve>0 and weapon.reload_left<=0 else ""
+  ability_hud.queue_redraw()
+ prompt.hide()
  prompt.text=""
  prompt.size.y=0
  if is_instance_valid(player.ladder):
+  prompt.show()
   prompt.text=loc("%s / %s climb | %s / %s detach")%[tutorial_key("forward"),tutorial_key("back"),tutorial_key("interact"),tutorial_key("jump")]
   return
  if player.nearby_ladder()!=null:
+  prompt.show()
   prompt.text=tutorial_key("interact")+": "+loc("Mount ladder")
   return
  var hit:=ray(2.5)
  if hit.is_empty(): return
  if tutorial_active and hit.collider==tutorial_airlock:
+  prompt.show()
   prompt.text=tutorial_key("interact")+": "+loc("Open training airlock") if tutorial_step==9 else "Training airlock locked until the blueprint lesson is complete"
   if Input.is_action_just_pressed("interact"):
    open_tutorial_airlock()
   return
  if tutorial_active and hit.collider is Pedestal and hit.collider in tutorial_pedestals:
+  prompt.show()
   var index:=tutorial_pedestals.find(hit.collider)
   prompt.text=tutorial_key("interact")+": "+tutorial_offer_text(index)
   if Input.is_action_just_pressed("interact") and not tutorial_purchase(index):
    status="Follow the current training step / offer unavailable"
   return
  if not hit.collider in stations: return
+ prompt.show()
  var stage: int=hit.collider.get_meta("stage")
  match stage:
   112:
@@ -2207,8 +2648,8 @@ func tick_practice(delta: float) -> void:
    if Input.is_action_just_pressed("interact") and not tutorial_research():
     status="Training research locked or already completed"
   109:
-   prompt.text=tutorial_key("interact")+": "+loc("Return to main menu")
-   if Input.is_action_just_pressed("interact"): show_menu.call_deferred()
+   prompt.text=tutorial_key("interact")+": "+loc(practice_exit_label())
+   if Input.is_action_just_pressed("interact"): exit_practice.call_deferred()
   110:
    var next: String=practice_ids[posmod(practice_ids.find(weapon.id)+1,practice_ids.size())]
    prompt.text=tutorial_key("interact")+" / "+tutorial_key("cycle")+": "+loc("Next researched blueprint — %s")%str(Weapon.DATA[next][0])
@@ -2222,21 +2663,24 @@ func tick_practice(delta: float) -> void:
      tutorial_step=6
      status="Refill complete — visit the gold card pedestal"
 
-func wall(center: Vector3,direction: Vector2i,opening: bool,half: Vector2,height: float,color: Color) -> void:
+func wall(center: Vector3,direction: Vector2i,opening: bool,half: Vector2,height: float,color: Color,research: bool=false) -> void:
  var normal:=Vector3(direction.x,0,direction.y)
  var tangent:=Vector3(-direction.y,0,direction.x)
  var base:=center+normal*(half.x if direction.x!=0 else half.y)+Vector3.UP*height*0.5
  var length:=2.0*(half.y if direction.x!=0 else half.x)+0.4
  if not opening:
-  box_at(base,Vector3(0.4,height,length) if direction.x!=0 else Vector3(length,height,0.4),color)
+  research_body(box_at(base,Vector3(0.4,height,length) if direction.x!=0 else Vector3(length,height,0.4),color),research,ResearchArt.WALL)
  else:
   var segment: float=(length-3.4)/2.0
   var size:=Vector3(0.4,height,segment) if direction.x!=0 else Vector3(segment,height,0.4)
   for sign_value in [-1,1]:
-   box_at(base+tangent*float(sign_value)*(1.7+segment/2.0),size,color)
+   research_body(box_at(base+tangent*float(sign_value)*(1.7+segment/2.0),size,color),research,ResearchArt.WALL)
   var header_height:=height-3.0
   var header:=Vector3(0.4,header_height,3.4) if direction.x!=0 else Vector3(3.4,header_height,0.4)
-  box_at(center+normal*(half.x if direction.x!=0 else half.y)+Vector3.UP*(3.0+header_height*0.5),header,color)
+  research_body(box_at(center+normal*(half.x if direction.x!=0 else half.y)+Vector3.UP*(3.0+header_height*0.5),header,color),research,ResearchArt.WALL)
+func research_body(body: StaticBody3D, enabled: bool, tint: Color) -> void:
+ if enabled: ResearchArt.material(body,tint,3)
+
 func tree_trunk(pos: Vector3,size: Vector3,color: Color) -> void:
  var body:=StaticBody3D.new()
  world.add_child(body)
@@ -2271,9 +2715,22 @@ func tree_trunk(pos: Vector3,size: Vector3,color: Color) -> void:
  branch.position=Vector3(0.5,0.6,0)
  branch.rotation.z=-0.9
 func build_floor() -> void:
+ var research_sector:=sector==1 and geometry_version>=7
+ var labels: Dictionary={}
+ if research_sector:
+  labels={"intake":loc("RESEARCH INTAKE"),"hall":loc("RESEARCH HALL 01"),"passage":loc("SECTOR PASSAGE")}
+  labels[0]=labels.intake
+  labels[1]=labels.hall
+  labels[2]=loc("RESEARCH HALL 02")
+  for i in range(5,layout.rooms.size()):
+   var slot:=ResearchServices.code(layout.rooms[i].kind)
+   if slot>=0: labels[i]=loc(ResearchServices.KEYS[slot])
  for i in range(layout.rooms.size()):
   var center := layout.center(i)
   var kind: String=layout.rooms[i].kind
+  var service_slot:=ResearchServices.code(kind) if research_sector else -1
+  var research:=research_sector and (i in [0,1,2] or service_slot>=0)
+  var polished_floor: Color=ResearchServices.COLORS[service_slot] if service_slot>=0 else ResearchArt.FLOOR
   var color := Color(0.36,0.40,0.39)
   if kind in ["shop","wheel","cleanser","supply"]:
    color=Color(0.28,0.43,0.38)
@@ -2285,13 +2742,13 @@ func build_floor() -> void:
   var height: float=module.height
   if geometry_version>=2: color=color.lerp(Modules.COLORS[sector-1],0.65)
   var wall_color: Color=Modules.WALLS[sector-1] if geometry_version>=2 else Color(0.29,0.34,0.34)
-  box_at(center+Vector3(0,-0.25,0),Vector3(half.x*2+0.4,0.5,half.y*2+0.4),color)
+  research_body(box_at(center+Vector3(0,-0.25,0),Vector3(half.x*2+0.4,0.5,half.y*2+0.4),color),research,polished_floor)
   var outdoors: bool=geometry_version>=3 and sector==3 and kind in ["combat","boss","explore","event"]
   if not outdoors:
-   box_at(center+Vector3.UP*(height+0.15),Vector3(half.x*2+0.4,0.3,half.y*2+0.4),wall_color)
+   research_body(box_at(center+Vector3.UP*(height+0.15),Vector3(half.x*2+0.4,0.3,half.y*2+0.4),wall_color),research,ResearchArt.CEILING)
   var lamp := OmniLight3D.new()
   lamp.omni_range=13.0
-  lamp.light_energy=1.1
+  lamp.light_energy=0.74 if research else 1.1
   lamp.light_color=[Color(0.89,0.95,1.0),Color(1.0,0.82,0.62),Color(0.83,0.79,1.0)][sector-1]
   world.add_child(lamp)
   lamp.position=center+Vector3.UP*(height-0.5)
@@ -2299,6 +2756,7 @@ func build_floor() -> void:
   for prop in Modules.architecture(kind,layout.rooms[i].variant,sector,geometry_version):
    var architecture_body:=box_at(center+prop.position,prop.size,prop.color)
    architecture_body.set_meta("module_structure",i)
+   if research: ResearchArt.fixture(architecture_body,prop.size,false)
    if float(prop.position.y)-float(prop.size.y)*0.5<1.8:
     var footprint:=Vector2(prop.size.x,prop.size.z)
     obstacles.append(Rect2(Vector2(prop.position.x,prop.position.z)-footprint*0.5,footprint))
@@ -2311,7 +2769,8 @@ func build_floor() -> void:
     if spec.form=="trunk":
      tree_trunk(center+p,size,spec.color)
     else:
-     box_at(center+p,size,spec.color)
+     var cover_body:=box_at(center+p,size,spec.color)
+     if research: ResearchArt.fixture(cover_body,size,true)
    if geometry_version>=3 and sector==2:
     var zone:=ElectricalZone.new()
     world.add_child(zone)
@@ -2346,12 +2805,14 @@ func build_floor() -> void:
    var stair_parts:=stair_flight(center+Vector3(route_x,0,route_start_z),stair_count,stair_rise,stair_tread,stair_width,wall_color.lightened(0.10),route_direction)
    for stair_index in range(stair_parts.size()):
     var stair: StaticBody3D=stair_parts[stair_index]
+    if research: ResearchArt.stair_face(stair,route_direction,stair_width,stair_tread)
     stair.set_meta("arena_vertical",i)
     stair.set_meta("module_structure",i)
     var stair_z: float=route_start_z+route_direction*(float(stair_index)+0.5)*stair_tread
     obstacles.append(Rect2(Vector2(route_x,stair_z)-Vector2(stair_width*0.5,stair_tread*0.5),Vector2(stair_width,stair_tread)))
    var landing_y: float=stair_rise*float(stair_count)-0.09
    var stair_landing:=box_at(center+Vector3(route_x,landing_y,landing_z),Vector3(stair_width,0.18,landing_depth),wall_color)
+   if research: ResearchArt.material(stair_landing,ResearchArt.STEEL,1)
    stair_landing.set_meta("arena_vertical",i)
    stair_landing.set_meta("arena_landing",true)
    stair_landing.set_meta("module_structure",i)
@@ -2363,22 +2824,31 @@ func build_floor() -> void:
   if kind in ["combat","boss"] or (geometry_version>=8 and kind=="event"):
    navigation_rooms[i]=Navigation.new(center,obstacles,half if geometry_version>=3 else Vector2(7,7))
   for dir in Layout.DIRS:
-   wall(center,dir,layout.has_opening(i,dir),half,height,wall_color)
+   wall(center,dir,layout.has_opening(i,dir),half,height,wall_color,research)
+  if service_slot>=0:
+   var side_labels:=labels.duplicate()
+   side_labels.note=loc(ResearchServices.NOTES[service_slot])
+   ResearchServices.add(world,layout,i,side_labels,graphics_shadows)
+  elif research:
+   ResearchArt.room(world,layout,i,labels,graphics_shadows)
   # Room identity is displayed in HUD and map, not oversized world-space debug text.
  for edge in layout.links:
   var first := layout.center(edge.x)
   var second := layout.center(edge.y)
+  var signed_link:=research_sector and edge.x in labels and edge.y in labels
+  var adjacent:=research_sector and (labels.has(edge.x) or labels.has(edge.y))
   var corridor:=Modules.corridor(first,second,layout.module(edge.x).half,layout.module(edge.y).half)
   var middle: Vector3=corridor.middle
   var along_x: bool=corridor.along_x
   var length: float=corridor.length
   var size := Vector3(length,0.5,3.8) if along_x else Vector3(3.8,0.5,length)
-  box_at(middle+Vector3.DOWN*0.25,size,Color(0.33,0.38,0.37))
-  box_at(middle+Vector3.UP*4.15,Vector3(size.x,0.3,size.z),Color(0.26,0.30,0.30))
+  ResearchArt.seam(box_at(middle+Vector3.DOWN*0.25,size,Color(0.33,0.38,0.37)),adjacent,along_x,ResearchArt.FLOOR)
+  ResearchArt.seam(box_at(middle+Vector3.UP*4.15,Vector3(size.x,0.3,size.z),Color(0.26,0.30,0.30)),adjacent,along_x,ResearchArt.CEILING)
   var side := Vector3(0,0,1.9) if along_x else Vector3(1.9,0,0)
   var wall_size := Vector3(length,4,0.4) if along_x else Vector3(0.4,4,length)
   for sign_value in [-1,1]:
-   box_at(middle+Vector3.UP*2+side*float(sign_value),wall_size,Color(0.29,0.34,0.34))
+   ResearchArt.seam(box_at(middle+Vector3.UP*2+side*float(sign_value),wall_size,Color(0.29,0.34,0.34)),adjacent,along_x,ResearchArt.WALL)
+  if signed_link: ResearchArt.passage(world,corridor,graphics_shadows,edge==Vector2i(0,1))
   if edge==Vector2i(2,3):
    var gate_size := Vector3(0.4,3.2,3.4) if along_x else Vector3(3.4,3.2,0.4)
    boss_gate=box_at(middle+Vector3.UP*1.6,gate_size,Color(0.65,0.29,0.19))
@@ -2455,7 +2925,7 @@ func update_card_gate(stage: int,animate: bool) -> void:
  var label: Label3D=card_gate_labels[stage]
  var current:=profile.card_stage_level(stage)
  var total: int=Catalog.RESEARCH[stage].size()
- label.text="%s %d/%d\n%s"%[Catalog.RESEARCH_NAMES[stage],current,total,"COMPLETE" if current==total else ("OPEN" if profile.card_stage_available(stage) else "LOCKED")]
+ label.text="%s %d/%d\n%s"%[loc(Catalog.RESEARCH_NAMES[stage]),current,total,loc("COMPLETE" if current==total else ("OPEN" if profile.card_stage_available(stage) else "LOCKED"))]
  if is_equal_approx(gate.position.y,y):
   return
  if card_gate_tweens.has(stage) and card_gate_tweens[stage].is_valid():
@@ -2482,6 +2952,7 @@ func research_card(stage: int) -> bool:
  status="Card researched: "+str(Catalog.DATA[profile.card_pool().back()][0])
  for i in card_gates:
   update_card_gate(i,true)
+ refresh_workshop_cabinets()
  return true
 func research_meta(is_location: bool) -> bool:
  if in_run or not can_save:
@@ -2755,23 +3226,23 @@ func finish_run(won: bool,reason: String="failed") -> void:
  Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
  remove_child(ui)
  ui.queue_free()
- var panel := make_ui()
- screen_backdrop(panel)
- var result := Label.new()
- result.add_theme_font_size_override("font_size",20)
+ ui=CanvasLayer.new()
+ add_child(ui)
+ var backdrop:=ColorRect.new()
+ ui.add_child(backdrop)
+ var panel:=BunkerStyle.modal(backdrop,get_viewport().get_visible_rect().size)
  var reward := 0
  var earned := RunConfig.xp(completed_sectors,won,difficulty)
  run_state.events.publish("run_finished",{"won":won,"class":ability.class_id,"sectors":completed_sectors})
  var record:=History.capture(self,won,reason,earned)
  var saved_progress:=false
- var new_discoveries:=0
  if can_save:
   var old_counts:=profile.challenge_progress.duplicate(true)
   var old_checkpoint:=profile.checkpoint
   var old_history: Array[Dictionary]=profile.history.duplicate(true)
   var old_discoveries:=profile.discoveries.duplicate(true)
   record["discoveries"]=Discoveries.difference(old_discoveries,run_state.discoveries.seen)
-  new_discoveries=Discoveries.merge(profile.discoveries,run_state.discoveries.seen)
+  Discoveries.merge(profile.discoveries,run_state.discoveries.seen)
   profile.checkpoint={}
   History.append(profile.history,record)
   profile.merge_challenges(run_state.challenges.progress)
@@ -2785,21 +3256,18 @@ func finish_run(won: bool,reason: String="failed") -> void:
    profile.checkpoint=old_checkpoint
    profile.history.assign(old_history)
    profile.discoveries=old_discoveries
-   new_discoveries=0
- result.text="%s\nSectors: %d/%d | Kills: %d | Time: %s\nSaved XP: +%d" % [History.reason_name(reason),completed_sectors,SECTORS,kills,History.duration(elapsed),reward]
+ BunkerStyle.frame(panel,loc("EXPEDITION"))
+ var outcome: String=loc("EXPEDITION COMPLETE") if won else (loc("RUN ABORTED") if reason=="abandoned" else loc(History.reason_name(reason)).to_upper())
+ dossier_line(panel,outcome,27,BunkerStyle.PAPER)
+ dossier_line(panel,loc("Sectors: %d/%d   /   XP: +%d")%[completed_sectors,SECTORS,reward],18)
  if not saved_progress:
-  result.text += "\nProfile write failed or disabled; XP/challenges not saved."
- result.text+="\nShots: %d | Hit shots: %d | Accuracy %s"%[shots_fired,shots_hit,History.accuracy(shots_fired,shots_hit)]
- result.text+="\nDamage %d dealt / %d received"%[record.metrics.totals.dealt,record.metrics.totals.received]
- result.text+="\nSeed %d | %s | %s"%[run_seed,Classes.spec(ability.class_id)[0],Weapon.DATA[weapon.id][0]]
- result.text+="\n%s difficulty | Rooms %d/%d visited/cleared | Bosses %d"%[RunConfig.name_for(difficulty),record.metrics.totals.visited,record.metrics.totals.cleared,record.metrics.totals.bosses]
- result.text+="\nNew archive discoveries: %d"%new_discoveries
- panel.add_child(result)
+  dossier_line(panel,"Profile write failed or disabled; XP/challenges not saved.",15,BunkerStyle.AMBER)
+ if saved_progress or profile.checkpoint.is_empty():
+  button(panel,"Return to hub",func(): build_world(false)).theme_type_variation="BunkerVictory" if won else "BunkerPrimary"
  if saved_progress:
   button(panel,"View full expedition record",func(): show_record(0))
- if saved_progress or profile.checkpoint.is_empty():
-  button(panel,"Return to hub",func(): build_world(false))
  button(panel,"Main menu",show_menu)
+
 func research(stage: int) -> void:
  if not can_save:
   status = store.error
@@ -2817,6 +3285,7 @@ func research(stage: int) -> void:
  status = "Blueprint unlocked: "+profile.unlocked.back()
  for i in gates:
   update_gate(i)
+ refresh_workshop_cabinets()
 func clear_confirmation() -> void:
  confirmation_stage=0
  confirmation_item=null
@@ -2855,6 +3324,27 @@ func add_service(id: String,pos: Vector3) -> void:
  sign.font_size=28
  sign.pixel_size=0.0028
  sign.outline_size=4
+func skin_research_stations() -> void:
+ var service_tags: Dictionary={}
+ var codes={"analyze":"ANL","recycle":"RCY","duplicate":"DUP","transform":"TRF","medical":"MED","armory":"ARM","altar":"ALT","ammo":"SUP","armor":"PRT","grenades":"AUX"}
+ for service in service_bodies:
+  service_tags[service_bodies[service]]=codes[service]
+ for item: Node3D in stations:
+  var id: int=layout.room_at(item.position)
+  if id<0: continue
+  var slot:=ResearchServices.code(layout.rooms[id].kind)
+  if slot<0: continue
+  var accent: Color=ResearchServices.FRAMES[slot]
+  if item is Pedestal:
+   ResearchServices.display(item,accent)
+  elif item is Wheel:
+   ResearchServices.wheel_shell(item)
+  elif item is StaticBody3D and item.get_child_count()==3 and item.get_child(2) is Label3D:
+   var mesh:=item.get_child(0) as MeshInstance3D
+   ResearchServices.counter(item,accent.lerp(mesh.material_override.albedo_color,0.72),service_tags.get(item,["EXC","SIG","DEC","LOG"][slot]))
+   var billboard:=item.get_child(item.get_child_count()-1) as Label3D
+   billboard.text=loc(billboard.text)
+
 func update_service_labels() -> void:
  for body in service_bodies.values():
   var sign: Label3D=body.get_child(body.get_child_count()-1)
@@ -3709,9 +4199,24 @@ func build_run_heading() -> String:
   result+="\n"+loc(RunConfig.name_for(difficulty))+" | "+loc(str(layout.rooms[current_room].kind).capitalize())+"  |  "+loc("E interact / M map / Esc pause") if current_room>=0 else "\n"+loc("E interact / M map / Esc pause")
  else:
   result=loc("HUB | XP %d | Blueprints %d | Cards %d/%d | Class: %s")%[profile.xp,profile.unlocked.size(),profile.card_pool().size(),Catalog.DATA.size(),loc(Classes.spec(profile.selected_class)[0])]
-  result+="\n"+loc("WASD / mouse / T browse / E select\nWeapons: north / Card workshops: south\nEconomy: west / Locations: east")
+  result+="\n"+loc("Follow the floor markings to the airlock")
  result+="\n"+localized_status(status)
  return result
+func hub_action(action: String) -> String:
+ return "[%s] %s"%[tutorial_key("interact"),loc(action)]
+
+func compact_run_heading() -> String:
+ var result:=loc("SECTOR %02d   /   %d CR")%[sector,run_state.credits]
+ var complete:=int(cleared.has(1))+int(cleared.has(2))
+ if cleared.has(3):
+  return result+"\n"+loc("Find exit")
+ if complete==2:
+  var objective:=loc("Defeat guardian")
+  if current_room==3 and is_instance_valid(boss_encounter) and not boss_encounter.stopped:
+   objective=loc(boss_encounter.description())
+  return result+"\n"+objective
+ return result+"\n"+loc("Clear two combat rooms")+"     %d/2"%complete
+
 func _physics_process(delta: float) -> void:
  if paused or not is_instance_valid(player) or not player.active or ended:
   return
@@ -3735,13 +4240,17 @@ func _physics_process(delta: float) -> void:
   if ended: return
   update_service_labels()
   update_regeneration(delta)
-  if Input.is_action_just_pressed("map"):
-   floor_map.expanded=not floor_map.expanded
+  var can_use_map:=Effects.count(run_state,"oblivion")==0
+  if (Input.is_action_just_pressed("map") and can_use_map) or (floor_map.expanded and not can_use_map):
+   floor_map.expanded=not floor_map.expanded if can_use_map else false
+   fire_blocked=true
    apply_hud_layout()
+  var map_open: bool=floor_map.expanded
   floor_map.current=current_room
   floor_map.player_position=player.global_position
   floor_map.player_yaw=player.rotation.y
-  floor_map.visible=Effects.count(run_state,"oblivion")==0
+  floor_map.toggle_binding=tutorial_key("map")
+  floor_map.visible=can_use_map
   floor_map.queue_redraw()
   advance_wheel(delta)
   if ability.tick(delta):
@@ -3749,13 +4258,13 @@ func _physics_process(delta: float) -> void:
     shield=0
    apply_effects()
    ability_feedback("ABILITY EXPIRED")
-  if Input.is_action_just_pressed("ability"):
+  if not map_open and Input.is_action_just_pressed("ability"):
    activate_ability()
-  if Input.is_action_just_pressed("grenade_cycle"):
+  if not map_open and Input.is_action_just_pressed("grenade_cycle"):
    cycle_grenade()
-  if Input.is_action_just_pressed("grenade"):
+  if not map_open and Input.is_action_just_pressed("grenade"):
    throw_grenade()
-  if Input.is_action_just_pressed("deploy"):
+  if not map_open and Input.is_action_just_pressed("deploy"):
    deploy_portable()
   var was_reloading:=weapon.reload_left>0
   weapon.tick(delta)
@@ -3764,7 +4273,7 @@ func _physics_process(delta: float) -> void:
   dry_timer=maxf(0,dry_timer-delta)
   if fire_blocked and not Input.is_action_pressed("fire"):
    fire_blocked=false
-  if Input.is_action_just_pressed("reload"):
+  if not map_open and Input.is_action_just_pressed("reload"):
    if weapon.reload():
     if weapon.jammed:
      status="Clearing jam"
@@ -3772,7 +4281,7 @@ func _physics_process(delta: float) -> void:
     status="No reserve ammunition"
   var spec: Array = weapon.spec()
   var wants_fire := Input.is_action_pressed("fire") if bool(spec[6]) else Input.is_action_just_pressed("fire")
-  if fire_blocked:
+  if fire_blocked or map_open:
    wants_fire=false
   if wants_fire and weapon.can_fire() and Effects.jam_chance(run_state)>0 and weapon.try_jam(Effects.jam_chance(run_state),shot_rng.randf()):
    status="Weapon jammed — R to clear"
@@ -3810,7 +4319,7 @@ func _physics_process(delta: float) -> void:
    player.add_recoil(0.0 if reduced_motion else (0.018 if bool(spec[6]) else 0.035))
    weapon_view.shot(0.0 if reduced_motion else (0.025 if bool(spec[6]) else 0.045))
   weapon_view.update(delta,player.aiming,weapon.reload_left>0 or weapon.clear_left>0 or weapon.equip_left>0)
-  heading.text=build_run_heading()
+  heading.text=compact_run_heading()
   ability_hud.snapshot=stats
   ability_hud.health=hp
   ability_hud.armor=armor
@@ -3821,10 +4330,17 @@ func _physics_process(delta: float) -> void:
   ability_hud.cooldown_total=float(Classes.spec(ability.class_id)[4])*float(stats.cooldown)
   ability_hud.charges=ability.grenades
   ability_hud.devices=run_state.portable_charges
+  ability_hud.ability_binding=tutorial_key("ability")
+  ability_hud.device_binding=tutorial_key("deploy")
+  ability_hud.grenade_binding=tutorial_key("grenade")
   ability_hud.device_name=loc(str(Devices.spec(run_state.portable_id)[6])) if run_state.portable_charges>0 else "—"
   ability_hud.grenade_name=loc(str(Grenades.spec(grenade_kind)[0]))
   ability_hud.gun_name=loc(str(spec[0]))
-  ability_hud.ammo=loc("%d / %d  %s") % [weapon.magazine,weapon.reserve,loc(weapon.ammo_type())]
+  ability_hud.low_ammo=weapon.magazine<=maxi(1,floori(weapon.capacity()*0.2))
+  ability_hud.status_text=("[%s] "%tutorial_key("reload")+loc("RELOAD")) if ability_hud.low_ammo and weapon.reserve>0 and weapon.reload_left<=0 and not weapon.jammed else ""
+  ability_hud.magazine=weapon.magazine
+  ability_hud.reserve=weapon.reserve
+  ability_hud.observe_credits(run_state.credits,delta)
   if weapon.jammed or weapon.clear_left>0:
    ability_hud.gun_name+=" / "+loc(weapon.state_name())
   elif weapon.reload_left>0:
@@ -3835,13 +4351,19 @@ func _physics_process(delta: float) -> void:
   feedback_label.size.y=0
  else:
   heading.text=build_run_heading()
+ prompt.hide()
  prompt.text=""
  prompt.size.y=0
+ if in_run and floor_map.expanded:
+  clear_confirmation()
+  return
  if is_instance_valid(player.ladder):
+  prompt.show()
   prompt.text=loc("%s / %s climb | %s / %s detach")%[tutorial_key("forward"),tutorial_key("back"),tutorial_key("interact"),tutorial_key("jump")]
   clear_confirmation()
   return
  if player.nearby_ladder()!=null:
+  prompt.show()
   prompt.text=tutorial_key("interact")+": Mount ladder"
   clear_confirmation()
   return
@@ -3849,6 +4371,7 @@ func _physics_process(delta: float) -> void:
  if target.is_empty() or not target.collider in stations:
   clear_confirmation()
   return
+ prompt.show()
  var item: Node3D = target.collider
  var stage: int = item.get_meta("stage")
  if confirmation_stage!=stage or (is_instance_valid(confirmation_item) and confirmation_item!=item):
@@ -3859,35 +4382,40 @@ func _physics_process(delta: float) -> void:
   return
  if bonus_interaction(item,stage):
   return
- if stage==108 and not in_run:
-  prompt.text+="\nE: Enter isolated training range"
+ if stage==113 and not in_run:
+  prompt.text=tutorial_key("interact")+": "+loc("Open field challenges")
+ elif stage==108 and not in_run:
+  prompt.text=hub_action("Enter training range")
  elif stage==107:
-  prompt.text+="\nE: Browse field archive"
+  prompt.text=hub_action("Browse field archive")
  elif stage==105:
   var n:=profile.economy_level
-  prompt.text+="\nEconomy %d/3 | Starting %d CR"%[n,profile.starting_credits()]
-  prompt.text+="\nE: +10 starting CR — %d XP"%Progression.ECONOMY_COSTS[n] if n<Progression.ECONOMY_COSTS.size() else "\nResearch complete"
+  prompt.text=loc("Economy %d/3   /   Starting %d CR")%[n,profile.starting_credits()]
+  prompt.text+="\n"+(hub_action("Increase starting CR by 10")+"   /   %d XP"%Progression.ECONOMY_COSTS[n] if n<Progression.ECONOMY_COSTS.size() else loc("Research complete"))
  elif stage==106:
   var n:=profile.location_level
-  prompt.text+="\nLocation research %d/%d"%[n,Progression.LOCATION_COSTS.size()]
-  prompt.text+="\nE: %s — %d XP"%[Progression.LOCATION_NAMES[n],Progression.LOCATION_COSTS[n]] if n<Progression.LOCATION_COSTS.size() else "\nCurrent research complete"
+  prompt.text=loc("Location research %d/%d")%[n,Progression.LOCATION_COSTS.size()]
+  prompt.text+="\n"+(hub_action(Progression.LOCATION_NAMES[n])+"   /   %d XP"%Progression.LOCATION_COSTS[n] if n<Progression.LOCATION_COSTS.size() else loc("Research complete"))
  elif stage>=100:
   var card_stage:=stage-100
   var index:=profile.card_stage_level(card_stage)
   var entries: Array=Catalog.RESEARCH[card_stage]
   if not profile.card_stage_available(card_stage):
-   prompt.text+="\nComplete the previous card workshop"
+   prompt.text=loc("Complete the previous card workshop")
   elif index>=entries.size():
-   prompt.text+="\nAll cards in this workshop researched"
+   prompt.text=loc("Research complete")
   else:
-   prompt.text+="\n"+Catalog.describe(entries[index])+"\nE: Research — %d XP (%d/%d)"%[Catalog.RESEARCH_COSTS[card_stage],index,entries.size()]
+   var card: Array=Catalog.DATA[entries[index]]
+   prompt.text=loc(str(card[0]))+"   /   "+loc(str(Catalog.RARITIES[card[3]]))+"\n"+loc(str(card[1]))
+   prompt.text+="\n"+hub_action("Research")+"   /   %d XP   /   %d/%d"%[Catalog.RESEARCH_COSTS[card_stage],index,entries.size()]
  elif stage >= 0:
   var index := profile.level(stage)
   var entries: Array = Progression.STAGES[stage]
   if index == entries.size():
-   prompt.text += "\nResearch complete"
+   prompt.text=loc("Research complete")
   else:
-   prompt.text += "\nE: %s — %d XP (%d/%d)" % [entries[index],Progression.COSTS[stage],index,entries.size()]
+   prompt.text=loc(str(Weapon.DATA[entries[index]][0]))+"   /   %d/%d"%[index,entries.size()]
+   prompt.text+="\n"+hub_action("Research")+"   /   %d XP"%Progression.COSTS[stage]
  elif stage<=-30 and stage>=-39:
   var service_id: String=Services.IDS[-30-stage]
   if Input.is_action_just_pressed("cycle"):
@@ -3958,9 +4486,20 @@ func _physics_process(delta: float) -> void:
  elif stage == -8:
   if Input.is_action_just_pressed("cycle"):
    class_index=posmod(class_index+1,Classes.IDS.size())
+   show_agent_profile(item,Classes.IDS[class_index])
   var id: String=Classes.IDS[class_index]
   var c: Array=Classes.spec(id)
-  prompt.text+="\nT: browse | %s %s\nHP %d / Armor %d / Speed %.1f\n%s | %s\n%s" % [c[0],"SELECTED" if id==profile.selected_class else "",c[1],c[2],c[3],c[6],c[7],"E: Select" if profile.class_available(id) else "E: Research — "+Classes.requirement(id)]
+  prompt.text=loc(str(c[0]))+("   /   "+loc("SELECTED") if id==profile.selected_class else "")
+  prompt.text+="\n"+loc("%d HP / %d armor / %.1f m/s")%[c[1],c[2],c[3]]
+  prompt.text+="\n"+loc(str(c[6]))+"   /   "+loc(str(c[7]))
+  prompt.text+="\n[%s] %s   /   "%[tutorial_key("cycle"),loc("Browse classes")]
+  if profile.class_available(id):
+   prompt.text+=hub_action("Select class")
+  elif Classes.RESEARCH.has(id):
+   var cost: Array = Classes.RESEARCH[id]
+   prompt.text+=hub_action("Research")+" (%s)"%(loc("%d XP / %d researched blueprints")%[cost[0],cost[1]])
+  else:
+   prompt.text+=loc("Class unavailable")
  elif stage == -7:
   prompt.text+="\n"+item.describe()
   if not item.claimed and not item.declined:
@@ -3973,7 +4512,7 @@ func _physics_process(delta: float) -> void:
  elif stage == -6:
   prompt.text += "\nSupply cache empty" if supply_used else "\nE: take 30 HP and 36 reserve ammo"
  elif stage == -1:
-  prompt.text += "\nE: Prepare expedition"
+  prompt.text=tutorial_key("interact")+": "+loc("Prepare expedition")
  else:
   prompt.text += ("\nE: Next sector" if sector<SECTORS else "\nE: Evacuate") if remaining == 0 else "\nEliminate remaining enemies"
  if Input.is_action_just_pressed("interact"):
@@ -4021,8 +4560,10 @@ func _physics_process(delta: float) -> void:
     heal(30)
     weapon.reserve+=36
     status="Supplies received"
+  elif stage==113 and not in_run:
+   show_challenges.call_deferred(true)
   elif stage==108 and not in_run:
-   open_practice.call_deferred()
+   open_practice.call_deferred(true)
   elif stage==107:
    open_hub_archive.call_deferred()
   elif stage==105 or stage==106:
@@ -4126,18 +4667,14 @@ func set_paused(value: bool) -> void:
   player.active=false
   Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
   pause_overlay=ColorRect.new()
-  pause_overlay.color=Color(0.025,0.04,0.045,0.9)
-  pause_overlay.size=get_viewport().get_visible_rect().size
   ui.add_child(pause_overlay)
-  var panel:=VBoxContainer.new()
-  panel.position=pause_overlay.size*0.5-Vector2(150,90)
-  panel.custom_minimum_size=Vector2(300,0)
-  pause_overlay.add_child(panel)
+  var panel:=BunkerStyle.modal(pause_overlay,get_viewport().get_visible_rect().size)
+  BunkerStyle.frame(panel,loc("COMMAND TERMINAL"))
   var title:=Label.new()
   title.text=loc("PAUSED")
   title.add_theme_font_size_override("font_size",28)
   panel.add_child(title)
-  button(panel,"Resume",func(): set_paused(false))
+  button(panel,"Resume",func(): set_paused(false)).theme_type_variation="BunkerPrimary"
   button(panel,"Settings",show_controls)
   if in_run:
    var save_button:=Button.new()
@@ -4174,6 +4711,9 @@ func set_paused(value: bool) -> void:
      set_paused(false)
      ended=true
      finish_run(false,"abandoned")))
+  elif practice_mode:
+   var leave:=button(panel,"Main menu" if practice_return.is_empty() else practice_exit_label(),exit_practice)
+   leave.name="LeavePractice"
   else:
    button(panel,"Main menu",show_menu)
  else:
@@ -4195,6 +4735,11 @@ func _input(event: InputEvent) -> void:
   return
  if not is_instance_valid(player) or ended or not event.is_pressed() or event.is_echo():
   return
+ if is_instance_valid(hub_station_overlay):
+  if event is InputEventKey and (event.keycode==KEY_ESCAPE or event.physical_keycode==KEY_ESCAPE):
+   close_hub_station_panel()
+   get_viewport().set_input_as_handled()
+  return
  if is_instance_valid(pause_settings_panel):
   if event is InputEventKey and (event.keycode==KEY_ESCAPE or event.physical_keycode==KEY_ESCAPE):
    close_pause_settings()
@@ -4212,4 +4757,9 @@ func _input(event: InputEvent) -> void:
   if is_instance_valid(build_overlay):
    toggle_build()
   else:
-   set_paused(not paused)
+   if not paused and is_instance_valid(floor_map) and floor_map.expanded:
+    floor_map.expanded=false
+    fire_blocked=true
+    apply_hud_layout()
+   else:
+    set_paused(not paused)

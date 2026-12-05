@@ -795,7 +795,7 @@ func run_test() -> void:
  var hub_stages: Array=[]
  for body in scene.stations:
   hub_stages.append(body.get_meta("stage",0))
- if not check(not scene.in_run and not scene.practice_mode and scene.stations.size()==16 and hub_stages.count(108)==1,"Hub station regression: "+str(hub_stages)):
+ if not check(not scene.in_run and not scene.practice_mode and scene.stations.size()==17 and hub_stages.count(108)==1 and hub_stages.count(113)==1,"Hub station regression: "+str(hub_stages)):
   return
  scene.build_world(true,42)
  await physics_frame
@@ -1449,12 +1449,7 @@ func run_test() -> void:
  scene.build_world(false)
  scene.profile.xp=1000
  scene.profile.card_level=0
- scene.player.position=Vector3(-9,0.1,7.5)
- scene.player.rotation.y=PI
- scene.player.pitch=-0.25
- scene.player.camera.rotation.x=-0.25
- await physics_frame
- await physics_frame
+ await aim_at_hub_station(scene,100)
  await capture("23-card-workshops")
  var research_hit: Dictionary=scene.ray(2.5)
  if not check(not research_hit.is_empty() and research_hit.collider.get_meta("stage",0)==100,"Workshop ray"):
@@ -1498,12 +1493,7 @@ func run_test() -> void:
  scene.profile.xp=1000
  scene.profile.economy_level=0
  scene.profile.location_level=0
- scene.player.position=Vector3(-7,0.1,6.3)
- scene.player.rotation.y=0
- scene.player.pitch=-0.25
- scene.player.camera.rotation.x=-0.25
- await physics_frame
- await physics_frame
+ await aim_at_hub_station(scene,105)
  var meta_hit: Dictionary=scene.ray(2.5)
  if not check(not meta_hit.is_empty() and meta_hit.collider.get_meta("stage",0)==105,"Economy terminal ray"):
   return
@@ -3487,10 +3477,18 @@ func run_test() -> void:
  quit()
 
 func go_hub_terminal(scene: Node) -> void:
- scene.player.position=Vector3(7,0.1,3)
- scene.player.rotation.y=0
- scene.player.pitch=-0.25
- scene.player.camera.rotation.x=-0.25
- await physics_frame
- await physics_frame
- await process_frame
+ await aim_at_hub_station(scene,-8)
+
+func aim_at_hub_station(scene: Node,stage: int) -> void:
+ for station: Node3D in scene.stations:
+  if station.get_meta("stage",0)!=stage:
+   continue
+  var yaw:=float(station.get_meta("front_yaw",0.0))
+  scene.player.position=station.position+Vector3(0,-0.6,1.8).rotated(Vector3.UP,yaw)
+  scene.player.rotation.y=yaw
+  scene.player.pitch=-0.25
+  scene.player.camera.rotation.x=-0.25
+  await physics_frame
+  await physics_frame
+  await process_frame
+  return
