@@ -1,0 +1,42 @@
+{
+  "id": "kit.corridor.service_door_d14n",
+  "version": 2,
+  "replaces_existing": false,
+  "status": "approved_asset_library_stock",
+  "asset_collection": "D14N | Pump station door",
+  "blender": "source/D14N-Port-v2.blend",
+  "glb": "D14N-Port-v2.glb",
+  "sha256_glb": "b5d06a7c26453d402f27fc31b72d85cdf6e9ecb0a1f6558f7c6f163c71ecb656",
+  "positioning": {
+    "meter_units": true,
+    "front": "+Z",
+    "vertical": "+Y",
+    "origin": "bottom center, finished floor",
+    "wall_opening_width_m": 1.16,
+    "wall_opening_height_m": 2.22,
+    "hinge_node": "LeafPivot"
+  },
+  "triangles": 8156,
+  "mesh_count": 2,
+  "base_color_maps": [
+    "maps/D14N_Back.jpg",
+    "maps/D14N_Frame.jpg",
+    "maps/D14N_Front.jpg",
+    "maps/D14N_Kick.jpg",
+    "maps/D14N_Lever.jpg",
+    "maps/D14N_Pane.jpg",
+    "maps/D14N_Tag.jpg"
+  ],
+  "normal_map": false,
+  "godot_scene": "d14_port.tscn",
+  "game_integration": false,
+  "approved_variant": "C",
+  "headless_checks": "Godot 4.7.2: 10/10",
+  "photo_source_license": "CC0",
+  "physics": {
+    "leaf": "AnimatableBody3D on LeafPivot",
+    "fixed": "Box colliders, jambs and header",
+    "threshold": "Visual only",
+    "opening_degrees_max": 100
+  }
+}

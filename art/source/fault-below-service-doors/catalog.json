@@ -1,0 +1,89 @@
+{
+  "kit": "fault-below-service-doors",
+  "approved_stock": [
+    {
+      "path": "d14-service-door-v2",
+      "id": "kit.corridor.service_door_d14",
+      "status": "approved_asset_library_stock",
+      "version": 2,
+      "asset_collection": "D14 | Technical door",
+      "blender": "source/D14-Service-Door.blend",
+      "glb": "D14-Service-Door.glb",
+      "sha256_glb": "e49094c8fa8db5205bf888f1fdbb773c22f3504c42b02059d90b48201661b74d",
+      "positioning": {
+        "meter_units": true,
+        "front": "+Z",
+        "vertical": "+Y",
+        "origin": "bottom center, finished floor",
+        "wall_opening_width_m": 1.16,
+        "wall_opening_height_m": 2.22,
+        "hinge_node": "LeafPivot",
+        "approx_clear_passage_m": 0.94
+      },
+      "triangles": 1776,
+      "mesh_count": 2,
+      "base_color_maps": [
+        "maps/D14_Back.jpg",
+        "maps/D14_Front.jpg",
+        "maps/D14_Lever.jpg",
+        "maps/D14_Trim.jpg",
+        "maps/D14_Wired_Glass.jpg"
+      ],
+      "normal_map": false,
+      "godot_scene": "d14_service_door.tscn",
+      "game_integration": false,
+      "approved_variant": "v2_cast_handle_wired_glass",
+      "headless_checks": "Godot 4.7.2: 10/10",
+      "photo_source_license": "CC0",
+      "physics": {
+        "leaf": "AnimatableBody3D on LeafPivot",
+        "fixed": "Box colliders, jambs and header",
+        "threshold": "Visual only",
+        "opening_degrees_max": 100
+      }
+    },
+    {
+      "path": "d14n-port-v2",
+      "id": "kit.corridor.service_door_d14n",
+      "version": 2,
+      "replaces_existing": false,
+      "status": "approved_asset_library_stock",
+      "asset_collection": "D14N | Pump station door",
+      "blender": "source/D14N-Port-v2.blend",
+      "glb": "D14N-Port-v2.glb",
+      "sha256_glb": "b5d06a7c26453d402f27fc31b72d85cdf6e9ecb0a1f6558f7c6f163c71ecb656",
+      "positioning": {
+        "meter_units": true,
+        "front": "+Z",
+        "vertical": "+Y",
+        "origin": "bottom center, finished floor",
+        "wall_opening_width_m": 1.16,
+        "wall_opening_height_m": 2.22,
+        "hinge_node": "LeafPivot"
+      },
+      "triangles": 8156,
+      "mesh_count": 2,
+      "base_color_maps": [
+        "maps/D14N_Back.jpg",
+        "maps/D14N_Frame.jpg",
+        "maps/D14N_Front.jpg",
+        "maps/D14N_Kick.jpg",
+        "maps/D14N_Lever.jpg",
+        "maps/D14N_Pane.jpg",
+        "maps/D14N_Tag.jpg"
+      ],
+      "normal_map": false,
+      "godot_scene": "d14_port.tscn",
+      "game_integration": false,
+      "approved_variant": "C",
+      "headless_checks": "Godot 4.7.2: 10/10",
+      "photo_source_license": "CC0",
+      "physics": {
+        "leaf": "AnimatableBody3D on LeafPivot",
+        "fixed": "Box colliders, jambs and header",
+        "threshold": "Visual only",
+        "opening_degrees_max": 100
+      }
+    }
+  ]
+}
