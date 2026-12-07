@@ -7,3 +7,5 @@
 
 Menu numbering preserves capture order. [Index](03-ROGUE-Menu/index.csv) maps the originals to the organized files and records SHA-256.
 Third-party screenshots and game photographs are study references, not game-ready textures or redistribution licenses for FAULT BELOW builds.
+
+[Current H02 card and blueprint photos](04-H02-Asset-Photos/README.md)
