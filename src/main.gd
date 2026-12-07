@@ -1397,7 +1397,7 @@ func show_briefing(from_hub: bool=false,replace_existing: bool=false) -> void:
  var seed_field:=LineEdit.new()
  seed_field.name="SeedInput"
  seed_field.placeholder_text=loc("Random seed (blank), or 0–4294967295")
- seed_field.max_length=10
+ # Validate the complete input so a long pasted seed cannot be silently shortened.
  panel.add_child(seed_field)
  var notice:=dossier_line(panel,("Your saved expedition will be replaced only after a new checkpoint is successfully saved." if replacing else "To replace or discard this checkpoint, use the main menu.") if not profile.checkpoint.is_empty() else (store.error if not can_save else ""),15,Color(0.94,0.65,0.43))
  var confirmation: CheckButton

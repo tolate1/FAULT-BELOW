@@ -1,0 +1,13 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/props/ak47_r5/AK-47-R5.glb" id="1"]
+
+[sub_resource type="BoxShape3D" id="outer_bounds"]
+size = Vector3(0.88, 0.268, 0.079)
+
+[node name="AK47Prop" type="StaticBody3D"]
+[node name="Visual" parent="." instance=ExtResource("1")]
+scale = Vector3(0.1, 0.1, 0.1)
+[node name="BroadPropCollision" type="CollisionShape3D" parent="."]
+position = Vector3(0, -0.048, 0)
+shape = SubResource("outer_bounds")
