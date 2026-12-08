@@ -28,6 +28,54 @@ jobs:
           test -s game/index.html
           test -s game/index.wasm
           test -s game/index.pck
+      - name: Apply exact verified WebGL hub hotfix
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 4 --retry-all-errors --output hub-fix.delta https://raw.githubusercontent.com/tolate1/FAULT-BELOW/cb8f2c5f37ac55b824e38ddbd67d04f7c67c994a/web-release/hub-fix.delta
+          echo '159ac2f22d1a1f176bd7bb56be247e9732fdb7d478fb6123f8dc20c21fac8a6f  hub-fix.delta' | sha256sum --check
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib, struct, zlib
+          work = Path("game")
+          archive = work / "index.pck"
+          replacement = work / "index.pck.next"
+          delta = zlib.decompress(Path("hub-fix.delta").read_bytes())
+          if not delta.startswith(b"FBP1"):
+              raise SystemExit("Invalid delta signature")
+          i = 4
+          with archive.open("rb") as base, replacement.open("wb") as target:
+              while delta[i:i+1] != b"E":
+                  record = delta[i:i+1]
+                  i += 1
+                  if record == b"C":
+                      offset, length = struct.unpack_from("<II", delta, i)
+                      i += 8
+                      base.seek(offset)
+                      data = base.read(length)
+                      if len(data) != length:
+                          raise SystemExit("Truncated base resource")
+                  elif record == b"L":
+                      length, = struct.unpack_from("<I", delta, i)
+                      i += 4
+                      data = delta[i:i+length]
+                      if len(data) != length:
+                          raise SystemExit("Truncated patch data")
+                      i += length
+                  else:
+                      raise SystemExit("Invalid delta operation")
+                  target.write(data)
+          assert i + 1 == len(delta)
+          with replacement.open("rb") as result:
+              digest = hashlib.file_digest(result, "sha256").hexdigest()
+          assert digest == "876dd7f520beadcd564e70849779edf6749eeffedb386f3833e09e4d2b9928b4", digest
+          html = work / "index.html"
+          data = html.read_bytes()
+          assert data.count(b'"index.pck":115882864') == 1
+          data = data.replace(b'"index.pck":115882864', b'"index.pck":115883072')
+          assert hashlib.sha256(data).hexdigest() == "aec9028df9d96b284102ffc6563508dd1e6e58d277f40c7f2fb23d3e750470ab"
+          replacement.replace(archive)
+          html.write_bytes(data)
+          PY
       - name: Upload static game
         uses: actions/upload-pages-artifact@v3
         with:
