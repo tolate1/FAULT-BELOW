@@ -1,0 +1,309 @@
+{
+  "raster_resolution": 768,
+  "angles": [
+    {
+      "view": "Лево",
+      "azimuth": 270,
+      "elevation": 0,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "Право",
+      "azimuth": 90,
+      "elevation": 0,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "Перед",
+      "azimuth": 180,
+      "elevation": 0,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "Тыл",
+      "azimuth": 0,
+      "elevation": 0,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "Верх",
+      "azimuth": 270,
+      "elevation": 90,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "Низ",
+      "azimuth": 270,
+      "elevation": -90,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "000° / -32°",
+      "azimuth": 0,
+      "elevation": -32,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "045° / -32°",
+      "azimuth": 45,
+      "elevation": -32,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "090° / -32°",
+      "azimuth": 90,
+      "elevation": -32,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "135° / -32°",
+      "azimuth": 135,
+      "elevation": -32,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "180° / -32°",
+      "azimuth": 180,
+      "elevation": -32,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "225° / -32°",
+      "azimuth": 225,
+      "elevation": -32,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "270° / -32°",
+      "azimuth": 270,
+      "elevation": -32,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "315° / -32°",
+      "azimuth": 315,
+      "elevation": -32,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "045° / +0°",
+      "azimuth": 45,
+      "elevation": 0,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "135° / +0°",
+      "azimuth": 135,
+      "elevation": 0,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "225° / +0°",
+      "azimuth": 225,
+      "elevation": 0,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "315° / +0°",
+      "azimuth": 315,
+      "elevation": 0,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "000° / +32°",
+      "azimuth": 0,
+      "elevation": 32,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "045° / +32°",
+      "azimuth": 45,
+      "elevation": 32,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "090° / +32°",
+      "azimuth": 90,
+      "elevation": 32,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "135° / +32°",
+      "azimuth": 135,
+      "elevation": 32,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "180° / +32°",
+      "azimuth": 180,
+      "elevation": 32,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "225° / +32°",
+      "azimuth": 225,
+      "elevation": 32,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "270° / +32°",
+      "azimuth": 270,
+      "elevation": 32,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "315° / +32°",
+      "azimuth": 315,
+      "elevation": 32,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "Камера игрока",
+      "azimuth": 300,
+      "elevation": 24,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "022° / -55°",
+      "azimuth": 22,
+      "elevation": -55,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "067° / -55°",
+      "azimuth": 67,
+      "elevation": -55,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "112° / -55°",
+      "azimuth": 112,
+      "elevation": -55,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "157° / -55°",
+      "azimuth": 157,
+      "elevation": -55,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "202° / -55°",
+      "azimuth": 202,
+      "elevation": -55,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "247° / -55°",
+      "azimuth": 247,
+      "elevation": -55,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "292° / -55°",
+      "azimuth": 292,
+      "elevation": -55,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "337° / -55°",
+      "azimuth": 337,
+      "elevation": -55,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "022° / +55°",
+      "azimuth": 22,
+      "elevation": 55,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "067° / +55°",
+      "azimuth": 67,
+      "elevation": 55,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "112° / +55°",
+      "azimuth": 112,
+      "elevation": 55,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "157° / +55°",
+      "azimuth": 157,
+      "elevation": 55,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "202° / +55°",
+      "azimuth": 202,
+      "elevation": 55,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "247° / +55°",
+      "azimuth": 247,
+      "elevation": 55,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "292° / +55°",
+      "azimuth": 292,
+      "elevation": 55,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    },
+    {
+      "view": "337° / +55°",
+      "azimuth": 337,
+      "elevation": 55,
+      "different_color_pixels": 0,
+      "different_reimport_pixels": 0
+    }
+  ],
+  "total_color_difference": 0,
+  "total_reimport_difference": 0,
+  "scope": "Left-side visual game prop only; right-side reference not included in checked Workbench archive."
+}
