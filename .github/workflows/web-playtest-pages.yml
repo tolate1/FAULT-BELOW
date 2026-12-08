@@ -21,8 +21,8 @@ jobs:
       - name: Fetch and verify public test build
         run: |
           set -euo pipefail
-          curl --fail --location --retry 4 --retry-all-errors --output build.zip https://github.com/tolate1/FAULT-BELOW/releases/download/web-playtest-2026-12-08/FAULT-BELOW-Web-2026-12-08.zip
-          echo '69de9e2e97bd9cfb3a3c8afd78be65b5a9b052ab7dc52cda45a118cede39f7f9  build.zip' | sha256sum --check
+          curl --fail --location --retry 4 --retry-all-errors --output build.zip https://github.com/tolate1/FAULT-BELOW/releases/download/web-playtest-2026-12-08/FAULT-BELOW-Web-Mouse-Fix-2026-12-08.zip
+          echo 'f750b05c2d4364dfb1666a96f5becbdb1047b2dde05fac73bdd03e2154c6a896  build.zip' | sha256sum --check
           mkdir game
           unzip -q build.zip -d game
           test -s game/index.html
