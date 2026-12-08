@@ -1,0 +1,356 @@
+{
+  "source": "Valve CS:GO Workbench, OBJs/usp-s.obj (2013-10-16)",
+  "source_page": "https://www.counter-strike.net/workshop/workshopresources",
+  "comparison": "Same official game-art mesh imported twice; no claim of an independently modelled mesh.",
+  "raster_resolution": [
+    768,
+    768
+  ],
+  "angles": [
+    {
+      "view": "Лево",
+      "azimuth": 270,
+      "elevation": 0,
+      "different_pixels": 0,
+      "union_pixels": 55771,
+      "iou": 1.0
+    },
+    {
+      "view": "Право",
+      "azimuth": 90,
+      "elevation": 0,
+      "different_pixels": 0,
+      "union_pixels": 55771,
+      "iou": 1.0
+    },
+    {
+      "view": "Перед",
+      "azimuth": 180,
+      "elevation": 0,
+      "different_pixels": 0,
+      "union_pixels": 10796,
+      "iou": 1.0
+    },
+    {
+      "view": "Тыл",
+      "azimuth": 0,
+      "elevation": 0,
+      "different_pixels": 0,
+      "union_pixels": 10793,
+      "iou": 1.0
+    },
+    {
+      "view": "Верх",
+      "azimuth": 270,
+      "elevation": 90,
+      "different_pixels": 0,
+      "union_pixels": 31233,
+      "iou": 1.0
+    },
+    {
+      "view": "Низ",
+      "azimuth": 270,
+      "elevation": -90,
+      "different_pixels": 0,
+      "union_pixels": 31233,
+      "iou": 1.0
+    },
+    {
+      "view": "000° / -32°",
+      "azimuth": 0,
+      "elevation": -32,
+      "different_pixels": 0,
+      "union_pixels": 18165,
+      "iou": 1.0
+    },
+    {
+      "view": "045° / -32°",
+      "azimuth": 45,
+      "elevation": -32,
+      "different_pixels": 0,
+      "union_pixels": 45497,
+      "iou": 1.0
+    },
+    {
+      "view": "090° / -32°",
+      "azimuth": 90,
+      "elevation": -32,
+      "different_pixels": 0,
+      "union_pixels": 55531,
+      "iou": 1.0
+    },
+    {
+      "view": "135° / -32°",
+      "azimuth": 135,
+      "elevation": -32,
+      "different_pixels": 0,
+      "union_pixels": 47404,
+      "iou": 1.0
+    },
+    {
+      "view": "180° / -32°",
+      "azimuth": 180,
+      "elevation": -32,
+      "different_pixels": 0,
+      "union_pixels": 25534,
+      "iou": 1.0
+    },
+    {
+      "view": "225° / -32°",
+      "azimuth": 225,
+      "elevation": -32,
+      "different_pixels": 0,
+      "union_pixels": 46849,
+      "iou": 1.0
+    },
+    {
+      "view": "270° / -32°",
+      "azimuth": 270,
+      "elevation": -32,
+      "different_pixels": 0,
+      "union_pixels": 55149,
+      "iou": 1.0
+    },
+    {
+      "view": "315° / -32°",
+      "azimuth": 315,
+      "elevation": -32,
+      "different_pixels": 0,
+      "union_pixels": 45123,
+      "iou": 1.0
+    },
+    {
+      "view": "045° / +0°",
+      "azimuth": 45,
+      "elevation": 0,
+      "different_pixels": 0,
+      "union_pixels": 45197,
+      "iou": 1.0
+    },
+    {
+      "view": "135° / +0°",
+      "azimuth": 135,
+      "elevation": 0,
+      "different_pixels": 0,
+      "union_pixels": 45309,
+      "iou": 1.0
+    },
+    {
+      "view": "225° / +0°",
+      "azimuth": 225,
+      "elevation": 0,
+      "different_pixels": 0,
+      "union_pixels": 45198,
+      "iou": 1.0
+    },
+    {
+      "view": "315° / +0°",
+      "azimuth": 315,
+      "elevation": 0,
+      "different_pixels": 0,
+      "union_pixels": 45308,
+      "iou": 1.0
+    },
+    {
+      "view": "000° / +32°",
+      "azimuth": 0,
+      "elevation": 32,
+      "different_pixels": 0,
+      "union_pixels": 25534,
+      "iou": 1.0
+    },
+    {
+      "view": "045° / +32°",
+      "azimuth": 45,
+      "elevation": 32,
+      "different_pixels": 0,
+      "union_pixels": 46851,
+      "iou": 1.0
+    },
+    {
+      "view": "090° / +32°",
+      "azimuth": 90,
+      "elevation": 32,
+      "different_pixels": 0,
+      "union_pixels": 55150,
+      "iou": 1.0
+    },
+    {
+      "view": "135° / +32°",
+      "azimuth": 135,
+      "elevation": 32,
+      "different_pixels": 0,
+      "union_pixels": 45121,
+      "iou": 1.0
+    },
+    {
+      "view": "180° / +32°",
+      "azimuth": 180,
+      "elevation": 32,
+      "different_pixels": 0,
+      "union_pixels": 18164,
+      "iou": 1.0
+    },
+    {
+      "view": "225° / +32°",
+      "azimuth": 225,
+      "elevation": 32,
+      "different_pixels": 0,
+      "union_pixels": 45493,
+      "iou": 1.0
+    },
+    {
+      "view": "270° / +32°",
+      "azimuth": 270,
+      "elevation": 32,
+      "different_pixels": 0,
+      "union_pixels": 55530,
+      "iou": 1.0
+    },
+    {
+      "view": "315° / +32°",
+      "azimuth": 315,
+      "elevation": 32,
+      "different_pixels": 0,
+      "union_pixels": 47404,
+      "iou": 1.0
+    },
+    {
+      "view": "Игровой ¾",
+      "azimuth": 300,
+      "elevation": 24,
+      "different_pixels": 0,
+      "union_pixels": 52867,
+      "iou": 1.0
+    },
+    {
+      "view": "022° / -55°",
+      "azimuth": 22,
+      "elevation": -55,
+      "different_pixels": 0,
+      "union_pixels": 33569,
+      "iou": 1.0
+    },
+    {
+      "view": "067° / -55°",
+      "azimuth": 67,
+      "elevation": -55,
+      "different_pixels": 0,
+      "union_pixels": 46308,
+      "iou": 1.0
+    },
+    {
+      "view": "112° / -55°",
+      "azimuth": 112,
+      "elevation": -55,
+      "different_pixels": 0,
+      "union_pixels": 47768,
+      "iou": 1.0
+    },
+    {
+      "view": "157° / -55°",
+      "azimuth": 157,
+      "elevation": -55,
+      "different_pixels": 0,
+      "union_pixels": 37091,
+      "iou": 1.0
+    },
+    {
+      "view": "202° / -55°",
+      "azimuth": 202,
+      "elevation": -55,
+      "different_pixels": 0,
+      "union_pixels": 36468,
+      "iou": 1.0
+    },
+    {
+      "view": "247° / -55°",
+      "azimuth": 247,
+      "elevation": -55,
+      "different_pixels": 0,
+      "union_pixels": 47003,
+      "iou": 1.0
+    },
+    {
+      "view": "292° / -55°",
+      "azimuth": 292,
+      "elevation": -55,
+      "different_pixels": 0,
+      "union_pixels": 45946,
+      "iou": 1.0
+    },
+    {
+      "view": "337° / -55°",
+      "azimuth": 337,
+      "elevation": -55,
+      "different_pixels": 0,
+      "union_pixels": 33642,
+      "iou": 1.0
+    },
+    {
+      "view": "022° / +55°",
+      "azimuth": 22,
+      "elevation": 55,
+      "different_pixels": 0,
+      "union_pixels": 36467,
+      "iou": 1.0
+    },
+    {
+      "view": "067° / +55°",
+      "azimuth": 67,
+      "elevation": 55,
+      "different_pixels": 0,
+      "union_pixels": 47003,
+      "iou": 1.0
+    },
+    {
+      "view": "112° / +55°",
+      "azimuth": 112,
+      "elevation": 55,
+      "different_pixels": 0,
+      "union_pixels": 45950,
+      "iou": 1.0
+    },
+    {
+      "view": "157° / +55°",
+      "azimuth": 157,
+      "elevation": 55,
+      "different_pixels": 0,
+      "union_pixels": 33642,
+      "iou": 1.0
+    },
+    {
+      "view": "202° / +55°",
+      "azimuth": 202,
+      "elevation": 55,
+      "different_pixels": 0,
+      "union_pixels": 33569,
+      "iou": 1.0
+    },
+    {
+      "view": "247° / +55°",
+      "azimuth": 247,
+      "elevation": 55,
+      "different_pixels": 0,
+      "union_pixels": 46310,
+      "iou": 1.0
+    },
+    {
+      "view": "292° / +55°",
+      "azimuth": 292,
+      "elevation": 55,
+      "different_pixels": 0,
+      "union_pixels": 47767,
+      "iou": 1.0
+    },
+    {
+      "view": "337° / +55°",
+      "azimuth": 337,
+      "elevation": 55,
+      "different_pixels": 0,
+      "union_pixels": 37091,
+      "iou": 1.0
+    }
+  ],
+  "total_pixels_different": 0
+}
