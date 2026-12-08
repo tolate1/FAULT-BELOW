@@ -28,18 +28,18 @@ jobs:
           test -s game/index.html
           test -s game/index.wasm
           test -s game/index.pck
-      - name: Apply exact verified WebGL hub hotfix
+      - name: Apply verified original bunker hub build
         run: |
           set -euo pipefail
-          curl --fail --location --retry 4 --retry-all-errors --output hub-fix.delta https://raw.githubusercontent.com/tolate1/FAULT-BELOW/cb8f2c5f37ac55b824e38ddbd67d04f7c67c994a/web-release/hub-fix.delta
-          echo '159ac2f22d1a1f176bd7bb56be247e9732fdb7d478fb6123f8dc20c21fac8a6f  hub-fix.delta' | sha256sum --check
+          curl --fail --location --retry 4 --retry-all-errors --output original-hub.delta https://raw.githubusercontent.com/tolate1/FAULT-BELOW/96a590439bb05ce96b9138c3d593a243a3dae45f/web-release/original-hub.delta
+          echo 'bebcb26df5859b073bf91a8515aa8c7e7197ab8a0aafce0265f372626925167f  original-hub.delta' | sha256sum --check
           python3 - <<'PY'
           from pathlib import Path
           import hashlib, struct, zlib
           work = Path("game")
           archive = work / "index.pck"
           replacement = work / "index.pck.next"
-          delta = zlib.decompress(Path("hub-fix.delta").read_bytes())
+          delta = zlib.decompress(Path("original-hub.delta").read_bytes())
           if not delta.startswith(b"FBP1"):
               raise SystemExit("Invalid delta signature")
           i = 4
@@ -67,12 +67,12 @@ jobs:
           assert i + 1 == len(delta)
           with replacement.open("rb") as result:
               digest = hashlib.file_digest(result, "sha256").hexdigest()
-          assert digest == "876dd7f520beadcd564e70849779edf6749eeffedb386f3833e09e4d2b9928b4", digest
+          assert digest == "469aa7dc2c6ef113c7763ffa6b49552ed6be2fb94af7c64aa5ac5ab6ec9f452e", digest
           html = work / "index.html"
           data = html.read_bytes()
           assert data.count(b'"index.pck":115882864') == 1
-          data = data.replace(b'"index.pck":115882864', b'"index.pck":115883072')
-          assert hashlib.sha256(data).hexdigest() == "aec9028df9d96b284102ffc6563508dd1e6e58d277f40c7f2fb23d3e750470ab"
+          data = data.replace(b'"index.pck":115882864', b'"index.pck":115883168')
+          assert hashlib.sha256(data).hexdigest() == "c00a905431de36683f35f8b19c9906e569a11d2f3a0367071d46e8c400a4fa5a"
           replacement.replace(archive)
           html.write_bytes(data)
           PY
