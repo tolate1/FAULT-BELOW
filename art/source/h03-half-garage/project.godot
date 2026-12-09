@@ -1,0 +1,11 @@
+config_version=5
+[application]
+config/name="FAULT BELOW - H03 Half-Bay Asset Preview"
+run/main_scene="res://h03_hub.tscn"
+[display]
+window/size/viewport_width=1120
+window/size/viewport_height=700
+[rendering]
+renderer/rendering_method="gl_compatibility"
+anti_aliasing/quality/msaa_3d=2
+textures/default_filters/use_nearest_mipmap_filter=false
