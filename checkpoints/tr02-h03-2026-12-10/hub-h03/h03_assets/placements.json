@@ -1,0 +1,217 @@
+{
+  "garage_bench": {
+    "path": "res://h03_assets/bench.glb",
+    "scale": 0.84,
+    "offset": [
+      0,
+      0,
+      0.13
+    ],
+    "yaw_deg": 90,
+    "collision": [
+      0.65,
+      0.89,
+      1.55
+    ]
+  },
+  "archive_pc": {
+    "path": "res://h03_assets/archive_desk.tscn",
+    "scale": 1.0,
+    "offset": [
+      0,
+      0,
+      0.1
+    ],
+    "yaw_deg": 0,
+    "collision": [
+      1.74,
+      1.42,
+      0.84
+    ],
+    "collision_offset": [
+      0,
+      0,
+      0.1
+    ]
+  },
+  "prep_bench": {
+    "path": "res://h03_assets/bench.glb",
+    "scale": 0.77,
+    "offset": [
+      0,
+      0,
+      0.16
+    ],
+    "yaw_deg": 0,
+    "collision": [
+      1.46,
+      0.82,
+      0.59
+    ]
+  },
+  "prep_terminal": {
+    "path": "res://h03_assets/console_t17.glb",
+    "scale": 0.86,
+    "offset": [
+      0,
+      0,
+      0.28
+    ],
+    "yaw_deg": 0,
+    "collision": [
+      0.8,
+      1.28,
+      0.6
+    ]
+  },
+  "service_cabinet": {
+    "path": "res://h03_assets/e08.glb",
+    "scale": 1.0,
+    "offset": [
+      0,
+      1.01,
+      0
+    ],
+    "yaw_deg": 0
+  },
+  "range_entry": {
+    "path": "res://h03_assets/sh04.glb",
+    "scale": 1.0,
+    "offset": [
+      1.9,
+      0,
+      -0.52
+    ],
+    "yaw_deg": 180
+  },
+  "archive_case_01": {
+    "path": "res://h03_assets/fa07/ledger.glb",
+    "scale": 0.99,
+    "offset": [
+      0,
+      0,
+      0.073
+    ],
+    "yaw_deg": 0,
+    "collision": [
+      0.83,
+      1.72,
+      0.72
+    ],
+    "collision_offset": [
+      0,
+      0,
+      0.06
+    ]
+  },
+  "range_target_01": {
+    "path": "res://h03_assets/target-tutorial.glb",
+    "scale": 1.0,
+    "offset": [
+      0,
+      0.69,
+      0.08
+    ],
+    "yaw_deg": 0
+  },
+  "archive_case_02": {
+    "path": "res://h03_assets/fa07/index.glb",
+    "scale": 0.99,
+    "offset": [
+      0,
+      0,
+      0.073
+    ],
+    "yaw_deg": 0,
+    "collision": [
+      0.83,
+      1.72,
+      0.86
+    ],
+    "collision_offset": [
+      0,
+      0,
+      0.12
+    ]
+  },
+  "range_target_02": {
+    "path": "res://h03_assets/target-tutorial.glb",
+    "scale": 1.0,
+    "offset": [
+      0,
+      0.69,
+      0.08
+    ],
+    "yaw_deg": 0
+  },
+  "archive_case_03": {
+    "path": "res://h03_assets/fa07/ledger.glb",
+    "scale": 0.99,
+    "offset": [
+      0,
+      0,
+      0.073
+    ],
+    "yaw_deg": 0,
+    "collision": [
+      0.83,
+      1.72,
+      0.72
+    ],
+    "collision_offset": [
+      0,
+      0,
+      0.06
+    ]
+  },
+  "range_target_03": {
+    "path": "res://h03_assets/target-tutorial.glb",
+    "scale": 1.0,
+    "offset": [
+      0,
+      0.69,
+      0.08
+    ],
+    "yaw_deg": 0
+  },
+  "garage_rack": {
+    "path": "res://h03_assets/fa07/rack.glb",
+    "scale": 0.94,
+    "offset": [
+      0.12,
+      0,
+      0.079
+    ],
+    "yaw_deg": 0,
+    "collision": [
+      1.51,
+      1.83,
+      0.56
+    ],
+    "collision_offset": [
+      0.12,
+      0,
+      0.079
+    ]
+  },
+  "archive_chair": {
+    "path": "res://h03_assets/fa07/chair.glb",
+    "scale": 1.0,
+    "offset": [
+      0,
+      0,
+      0.135
+    ],
+    "yaw_deg": 0,
+    "collision": [
+      0.487,
+      0.87,
+      0.492
+    ],
+    "collision_offset": [
+      0,
+      0,
+      0.135
+    ]
+  }
+}
