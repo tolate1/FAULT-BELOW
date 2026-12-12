@@ -22,6 +22,8 @@ func _initialize() -> void:
  latest_geometry_record.geometry_version=10
  check(History.valid_record(latest_geometry_record),"V10 geometry history record")
  latest_geometry_record.geometry_version=11
+ check(History.valid_record(latest_geometry_record),"V11 geometry history record")
+ latest_geometry_record.geometry_version=12
  check(not History.valid_record(latest_geometry_record),"Unknown future geometry history rejected")
  latest_geometry_record.geometry_version=10
  var geometry_profile:=P.new()

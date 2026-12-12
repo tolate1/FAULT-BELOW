@@ -15,7 +15,7 @@ var geometry_version: int=1
 var biome: int=1
 var rng := RandomNumberGenerator.new()
 func _init(value: int,shops: int=0,wheels: int=0,events: int=0,geometry: int=1,sector: int=1) -> void:
- geometry_version=clampi(geometry,1,10)
+ geometry_version=clampi(geometry,1,11)
  biome=clampi(sector,1,3)
  event_count=clampi(events,0,2)
  extra_shops=clampi(shops,0,2)
@@ -138,7 +138,11 @@ func has_opening(id: int,direction: Vector2i) -> bool:
  var other := id_at(rooms[id].cell+direction)
  return other>=0 and connected(id,other)
 func module(id: int) -> Dictionary:
- return Modules.spec(rooms[id].kind,rooms[id].variant,biome,geometry_version)
+ var result:=Modules.spec(rooms[id].kind,rooms[id].variant,biome,geometry_version)
+ if geometry_version>=11 and biome==1 and id==1:
+  result.half=Vector2(5.8,5.8)
+  result.height=3.8
+ return result
 func room_at(pos: Vector3) -> int:
  for i in range(rooms.size()):
   var relative := pos-center(i)

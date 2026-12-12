@@ -1,5 +1,6 @@
 extends StaticBody3D
 var label: Label3D
+var label_range:=9.5
 var card: Node3D
 var plate: MeshInstance3D
 var time: float = 0.0
@@ -132,6 +133,6 @@ func _process(delta: float) -> void:
  if is_instance_valid(camera):
   var distance:=camera.global_position.distance_to(label.global_position)
   label.pixel_size=clampf(distance*0.0012,0.0011,0.0038)
-  label.visible=distance<9.5
+  label.visible=distance<label_range
  card.rotation.y = time*0.9
  card.position.y = 1.28+sin(time*2.0)*0.07
