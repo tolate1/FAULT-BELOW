@@ -21,6 +21,9 @@ const SCREEN_AXES := Basis(
 )
 const FOV := 48.0000
 const CLOSE_COVER := .77
+# Retain two sanitized stock meshes, never the imported donor scene.
+static var _shelf_carton: ArrayMesh
+static var _shelf_coil: ArrayMesh
 var _live := false
 var _motion := false
 var _screen_zoom := false
@@ -403,23 +406,25 @@ func _place_stock_item(mesh:ArrayMesh, floor_centre:Vector3, scale_by:float, yaw
 
 func _try_original_shelf_stock() -> bool:
     const WORKSHOP="res://assets/service_workshop_r1.glb"
-    if not ResourceLoader.exists(WORKSHOP,"PackedScene"):return false
-    var model:=load(WORKSHOP) as PackedScene
-    if model==null:return false
-    var donor:=model.instantiate()
-    var stock:=donor.find_child("06_Stock_Consumables",true,false) as MeshInstance3D
-    if stock==null or stock.mesh==null:
+    var reused:=_shelf_carton!=null and _shelf_coil!=null
+    if not reused:
+        if not ResourceLoader.exists(WORKSHOP,"PackedScene"):return false
+        var model:=load(WORKSHOP) as PackedScene
+        if model==null:return false
+        var donor:=model.instantiate()
+        var stock:=donor.find_child("06_Stock_Consumables",true,false) as MeshInstance3D
+        if stock==null or stock.mesh==null:
+            donor.free()
+            return false
+        var case_item:=_copy_stock_mesh(stock,"TR16 ")
+        var roll_item:=_copy_stock_mesh(stock,"TR17 ")
         donor.free()
-        return false
-    # Keep only the two original pieces and their materials. No donor nodes,
-    # attached behavior or collision are added to this presentation world.
-    var case_item:=_copy_stock_mesh(stock,"TR16 ")
-    var roll_item:=_copy_stock_mesh(stock,"TR17 ")
-    donor.free()
-    if case_item.get_surface_count()==0 or roll_item.get_surface_count()==0:return false
-    _place_stock_item(case_item,Vector3(2.28,-.679,-9.48),1.65,-.13)
-    _place_stock_item(roll_item,Vector3(3.21,-.679,-9.62),1.71,.31)
-    print("C2 shelf uses R25 workshop stock: ",case_item.get_surface_count(),"+",roll_item.get_surface_count()," native surfaces")
+        if case_item.get_surface_count()==0 or roll_item.get_surface_count()==0:return false
+        _shelf_carton=case_item
+        _shelf_coil=roll_item
+    _place_stock_item(_shelf_carton,Vector3(2.28,-.679,-9.48),1.65,-.13)
+    _place_stock_item(_shelf_coil,Vector3(3.21,-.679,-9.62),1.71,.31)
+    print("C2 shelf uses R25 workshop stock: ",_shelf_carton.get_surface_count(),"+",_shelf_coil.get_surface_count()," native surfaces; reused=",reused)
     return true
 
 func _build() -> void:

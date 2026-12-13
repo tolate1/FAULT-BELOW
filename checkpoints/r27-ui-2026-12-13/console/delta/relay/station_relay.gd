@@ -89,6 +89,7 @@ var display:=MenuDisplay.new()
 var dust:Control
 var field_hud:CanvasLayer
 var title_stage:Control
+var title_stage_script:GDScript
 var console_screen:SubViewport
 var console_frame:Control
 var console_face:Control
@@ -305,9 +306,9 @@ func _stage_for(page:String)->void:
         lower.modulate.a=1.
         return
     if not _console_on() and DisplayServer.get_name()!="headless" and ResourceLoader.exists(TITLE_STAGE):
-        var stage_script:=load(TITLE_STAGE) as GDScript
-        if stage_script!=null and stage_script.can_instantiate():
-            title_stage=stage_script.new() as Control
+        if title_stage_script==null:title_stage_script=load(TITLE_STAGE) as GDScript
+        if title_stage_script!=null and title_stage_script.can_instantiate():
+            title_stage=title_stage_script.new() as Control
             if is_instance_valid(title_stage):
                 title_stage.name="ConsoleRoom"
                 canvas.add_child(title_stage)
@@ -944,12 +945,15 @@ func _return_to_deck() -> void:
     get_tree().paused=false
     _release_still()
     current_route=""
-    _show("main","slots")
     if get_tree().change_scene_to_file(DECK)!=OK:
         changing=false
         _show("error")
         return
+    # Unload the old world before creating the title render target. No save
+    # state, score or route changes are performed during this handoff.
     await get_tree().process_frame
+    await get_tree().process_frame
+    _show("main","slots")
     await get_tree().process_frame
     changing=false
 
