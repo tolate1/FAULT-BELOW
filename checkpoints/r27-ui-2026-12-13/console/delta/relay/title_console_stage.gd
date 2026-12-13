@@ -245,14 +245,14 @@ void fragment(){
                 +oval(p,vec2(-.38,.73),vec2(.39,.13))*.105;
             float scrape=oval(p,vec2(.93,.74),vec2(.132,.032))*.11
                 +oval(p,vec2(.775,.672),vec2(.05,.018))*.055;
-            tone*=1.0-touch*.28+hand+scrape;
+            tone*=1.0-touch*.34+hand+scrape;
         } else {
             vec3 vise=rotate_between(world,vec3(.18,-1.079,-6.78),-.19);
             float pinch=contact(vise.xz,vec2(.277,.175));
             float stain=oval(p,vec2(-.12,.12),vec2(.341,.448))*.23
                 +oval(p,vec2(.31,-.58),vec2(.247,.299))*.095;
             float worn=oval(p,vec2(-.22,.92),vec2(.39,.27))*.21;
-            tone*=1.0-.28*pinch-stain+worn;
+            tone*=1.0-.35*pinch-stain+worn;
         }
     } else {
         tone*=.91;
@@ -401,14 +401,15 @@ func _build() -> void:
     env.background_mode = Environment.BG_COLOR
     env.background_color = Color("100f0c")
     env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-    env.ambient_light_color = Color("bab5a5")
-    env.ambient_light_energy = .33
+    env.ambient_light_color = Color("b0b4ab")
+    env.ambient_light_energy = .275
     var room := WorldEnvironment.new()
     room.environment = env
     _world.add_child(room)
 
     var pale := _paint("999080",.86)
     var wall := _concrete("b3a297","res://materials/wall_b",.61)
+    var rear_base := _concrete("9e9f95","res://materials/wall_b",.61)
     var floor := _concrete("a19b88","res://materials/floor_a",.55)
     var work := _paint("655349",.87)
     var work_surface := _work_surface()
@@ -423,7 +424,15 @@ func _build() -> void:
     var amber_plunger:=_emit("a15e27","f48b27",.62)
     amber_plunger.roughness=.54
     amber_plunger.metallic_specular=.29
-    var socket_steel:=_paint("746451",.74)
+    # Independent electrical cabinet finishes: baked enamel cover, darker
+    # powder-coated screen surround, matte folded side and worn contact steel.
+    var face_enamel:=_paint("595549",.83)
+    var frame_powder:=_paint("484539",.91)
+    var side_primer:=_paint("3e4036",.92)
+    var graphite_seal:=_paint("202219",.99)
+    var rub_primer:=_paint("6b6251",.95)
+    var rub_metal:=_paint("898271",.85)
+    var socket_steel:=_paint("65594c",.79)
     var dial_paint:=_paint("474239",.91)
     var dial_rib:=_paint("51483c",.91)
     var seal:=_paint("24231e",.97)
@@ -432,7 +441,7 @@ func _build() -> void:
 
     _box(Vector3(0.,-2.82,-7.5),Vector3(17.,.2,13.),floor)
     _box(Vector3(0.,2.72,-7.5),Vector3(17.,.24,13.),dark)
-    _box(Vector3(0.,-.03,-10.9),Vector3(15.,5.76,.24),wall)
+    _box(Vector3(0.,-.03,-10.9),Vector3(15.,5.76,.24),rear_base)
     _box(Vector3(-3.35,-.03,-6.7),Vector3(.16,5.76,8.),wall)
     _box(Vector3(-3.24,.24,-6.45),Vector3(.15,4.95,.20),dark)
     _box(Vector3(-3.10,2.16,-6.67),Vector3(.23,.25,7.8),steel)
@@ -455,42 +464,46 @@ func _build() -> void:
             Vector3(.401,.069,.058),dark,fixture_b)
     var spread := SpotLight3D.new()
     spread.position = fixture_c + fixture_b.z*.26
-    spread.light_energy = 2.55
-    spread.light_color = Color("e7d4bc")
+    spread.light_energy = 3.05
+    spread.light_color = Color("efcfaa")
     spread.light_specular = .08
-    spread.spot_range = 10.2
-    spread.spot_angle = 62.
+    spread.spot_range = 8.4
+    spread.spot_angle = 45.
     spread.spot_attenuation = .89
-    spread.spot_angle_attenuation = 1.48
+    spread.spot_angle_attenuation = 1.22
     spread.shadow_enabled = true
     spread.shadow_bias = .16
     spread.shadow_normal_bias = .53
     _world.add_child(spread)
-    spread.look_at(Vector3(-.48,-.66,-4.24))
-    # Existing desk gets soft bounced light, without flattening the rest of room.
-    var front := OmniLight3D.new()
-    front.position = Vector3(-.50,1.29,-2.65)
-    front.light_energy = 1.24
-    front.light_color = Color("d5cebd")
+    spread.look_at(Vector3(-.48,-1.07,-3.60))
+    # The existing frontal fill becomes a soft, narrow graze across the
+    # upper steel and CRT bezel only. No new broad lamp or ambient increase.
+    var front := SpotLight3D.new()
+    front.position = Vector3(-.34,1.30,-2.04)
+    front.light_energy = .82
+    front.light_color = Color("cbd0c2")
     front.light_specular = 0.
-    front.omni_range = 4.9
-    front.omni_attenuation = 1.45
+    front.spot_range = 3.63
+    front.spot_angle = 36.0
+    front.spot_attenuation = 1.25
+    front.spot_angle_attenuation = 1.51
     _world.add_child(front)
+    front.look_at(Vector3(-1.13,.35,-3.29))
     var door_bounce := OmniLight3D.new()
     door_bounce.position = Vector3(5.04,1.31,-9.39)
-    door_bounce.light_energy = .39
-    door_bounce.light_color = Color("c8c5b6")
+    door_bounce.light_energy = .32
+    door_bounce.light_color = Color("bac4ba")
     door_bounce.light_specular = 0.
     door_bounce.omni_attenuation = 2.25
     door_bounce.omni_range = 3.28
     _world.add_child(door_bounce)
     # Small neutral bounce around the steel rack edge, not a room light.
     var rack_edge_glance := OmniLight3D.new()
-    rack_edge_glance.position = Vector3(2.98,.17,-8.82)
-    rack_edge_glance.light_energy = .22
+    rack_edge_glance.position = Vector3(2.58,-.36,-8.91)
+    rack_edge_glance.light_energy = .30
     rack_edge_glance.light_color = Color("b9b6a8")
     rack_edge_glance.light_specular = 0.0
-    rack_edge_glance.omni_range = 1.76
+    rack_edge_glance.omni_range = 1.50
     rack_edge_glance.omni_attenuation = 1.90
     _world.add_child(rack_edge_glance)
 
@@ -561,8 +574,20 @@ func _build() -> void:
     for y in [-1.46,-.73,.22,.84]:
         var shelf := _box(Vector3(2.22,y,-9.72),Vector3(3.12,.098,.79),steel)
         shelf.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-    _box(Vector3(2.37,-.52,-9.59),Vector3(.72,.32,.48),_paint("7c603d",.98))
-    _box(Vector3(3.18,-1.22,-9.51),Vector3(.78,.40,.59),steel)
+    # Fitted angles, one diagonal brace, and case contact at the old rear shelf.
+    for rib in [-1.0,1.0]:
+        var across:=Basis(Vector3.BACK,float(rib)*.58)
+        var bar:=_box(Vector3(2.42,-.51,-10.08),Vector3(.045,1.78,.046),side_primer,across)
+        bar.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    var brown_case:=_paint("70563d",.96)
+    var case_lid:=_paint("87704d",.92)
+    _chamfer(Vector3(2.37,-.545,-9.59),Vector3(.72,.276,.48),brown_case,_world,.011)
+    _chamfer(Vector3(2.37,-.393,-9.59),Vector3(.744,.050,.50),case_lid,_world,.008)
+    _box(Vector3(2.37,-.557,-9.342),Vector3(.26,.070,.007),rub_primer)
+    _chamfer(Vector3(3.18,-1.246,-9.51),Vector3(.78,.352,.59),side_primer,_world,.011)
+    _chamfer(Vector3(3.18,-1.053,-9.51),Vector3(.805,.055,.61),frame_powder,_world,.009)
+    for x in [2.94,3.40]:
+        _box(Vector3(x,-1.121,-9.205),Vector3(.042,.078,.026),socket_steel)
     var bench_top:=_box(Vector3(.54,-1.16,-6.77),Vector3(1.73,.16,3.30),work_surface,Basis(Vector3.UP,.10))
     # The solid base still casts; remove the thin tabletop's own shadow map
     # triangles to avoid concentric self-shadow bands at very shallow angles.
@@ -629,14 +654,24 @@ func _build() -> void:
     face.transform = Transform3D(SCREEN_AXES,SCREEN_CENTRE)
     _world.add_child(face)
     _chamfer(Vector3(.105,.100,-.255),Vector3(2.32,1.79,.43),dark,face,.0055)
-    _chamfer(Vector3(.105,.852,.017),Vector3(2.27,.266,.14),steel,face,.0055)
-    _chamfer(Vector3(.108,-.673,.005),Vector3(2.26,.162,.138),steel,face,.0055)
-    _chamfer(Vector3(-.853,.008,.022),Vector3(.241,1.276,.145),steel,face,.0055)
-    _chamfer(Vector3(.972,.014,.018),Vector3(.587,1.274,.143),steel,face,.0055)
-    _chamfer(Vector3(0.,.634,.055),Vector3(1.481,.11,.115),unpainted,face,.0055)
-    _chamfer(Vector3(0.,-.656,.055),Vector3(1.481,.11,.115),unpainted,face,.0055)
+    _chamfer(Vector3(.105,.852,.017),Vector3(2.27,.266,.14),face_enamel,face,.017)
+    _chamfer(Vector3(.108,-.673,.005),Vector3(2.26,.162,.138),side_primer,face,.011)
+    _chamfer(Vector3(-.853,.008,.022),Vector3(.241,1.276,.145),face_enamel,face,.013)
+    _chamfer(Vector3(.972,.014,.018),Vector3(.587,1.274,.143),face_enamel,face,.018)
+    _chamfer(Vector3(0.,.634,.055),Vector3(1.481,.11,.115),frame_powder,face,.018)
+    _chamfer(Vector3(0.,-.656,.055),Vector3(1.481,.11,.115),frame_powder,face,.018)
     for x in [-.782,.718]:
-        _chamfer(Vector3(x,0.,.055),Vector3(.106,1.30,.115),unpainted,face,.0055)
+        _chamfer(Vector3(x,0.,.055),Vector3(.106,1.30,.115),frame_powder,face,.016)
+    # Physical setback and gasket. The opening/ray basis remains untouched.
+    _box(Vector3(.010,.589,.062),Vector3(1.426,.008,.015),graphite_seal,Basis.IDENTITY,face)
+    _box(Vector3(.010,-.596,.063),Vector3(1.424,.009,.016),graphite_seal,Basis.IDENTITY,face)
+    _box(Vector3(-.730,-.005,.064),Vector3(.010,1.19,.015),graphite_seal,Basis.IDENTITY,face)
+    # Folded side service plate; visible along the left silhouette at the hero angle.
+    _box(Vector3(-1.057,.045,-.215),Vector3(.011,1.390,.337),side_primer,Basis.IDENTITY,face)
+    for y in [-.644,.738]:
+        _box(Vector3(-1.064,y,-.211),Vector3(.006,.007,.338),graphite_seal,Basis.IDENTITY,face)
+    for z in [-.384,-.043]:
+        _box(Vector3(-1.064,.042,z),Vector3(.006,1.39,.007),graphite_seal,Basis.IDENTITY,face)
     _chamfer(Vector3(.856,.135,.101),Vector3(.258,.230,.045),recess,face,.005)
     # Two folded sheet returns and seated screws. They remain outside the CRT.
     _box(Vector3(-.135,.720,.091),Vector3(1.95,.009,.005),recess,Basis.IDENTITY,face)
@@ -714,7 +749,22 @@ func _build() -> void:
     _box(Vector3(-.362,-.657,.116),Vector3(.149,.006,.004),edge,Basis.IDENTITY,face)
     _box(Vector3(.347,.633,.117),Vector3(.121,.005,.004),unpainted,Basis.IDENTITY,face)
     _box(Vector3(.650,.847,.091),Vector3(.43,.006,.003),edge,Basis.IDENTITY,face)
-    _type("FAULT BELOW",Vector3(-.208,.858,.097),60,.00248,"b5a98e",face,HORIZONTAL_ALIGNMENT_CENTER)
+    # A few short broken scratches following service contacts rather than the
+    # texture repeating on every corner. They cannot cross the glass or text.
+    for touch in [
+        [Vector3(.806,.024,.094),Vector3(.045,.005,.003),-.31],
+        [Vector3(.835,.010,.094),Vector3(.022,.004,.003),-.24],
+        [Vector3(.921,-.053,.094),Vector3(.042,.004,.003),.29],
+        [Vector3(.957,-.341,.094),Vector3(.051,.005,.003),-.28],
+        [Vector3(1.001,-.358,.094),Vector3(.024,.003,.003),.11],
+        [Vector3(-.687,-.645,.115),Vector3(.036,.005,.003),-.19],
+        [Vector3(-.652,-.652,.115),Vector3(.022,.003,.003),.34],
+        [Vector3(.700,.608,.116),Vector3(.022,.005,.004),-.12],
+    ]:
+        _box(touch[0],touch[1],rub_primer,Basis(Vector3.BACK,touch[2]),face)
+    _box(Vector3(-.958,-.517,.115),Vector3(.009,.045,.006),rub_metal,Basis.IDENTITY,face)
+    _box(Vector3(1.019,-.345,.095),Vector3(.027,.0028,.004),rub_metal,Basis(Vector3.BACK,.36),face)
+    _type("FAULT BELOW",Vector3(-.208,.858,.097),90,.0016533,"b5a98e",face,HORIZONTAL_ALIGNMENT_CENTER)
     var small_glow := OmniLight3D.new()
     small_glow.position = face.transform * Vector3(-.715,1.163,.05)
     small_glow.light_color = Color("ce995c")
