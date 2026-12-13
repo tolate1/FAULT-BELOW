@@ -1,0 +1,113 @@
+{
+  "pck_J2": "046e409429cc2e86aa2e7bdafc24d424a6cfbb28e5724dc21044587155b25dca",
+  "source_frame_size": [
+    1600,
+    900
+  ],
+  "upscale": false,
+  "sha_before": "2d2f0877d053c1651b3737584eecafdb60568f94d88ee1195c0f4fcde824754f",
+  "sha_after": "7d18a302d97ef228a1e2e730fef41add6072dc65956427b82708ead1561b53cb",
+  "sha_local_off": "172906811be61aea352254c407ec97482c80cf615c5c1ed971cd7c8269bf6cbc",
+  "same_camera": "actual title stage, frozen hero and fixed scene exposure",
+  "mean_srgb_by_roi": {
+    "concrete_return": {
+      "rect": [
+        596,
+        171,
+        820,
+        278
+      ],
+      "before_I1": 18.42,
+      "after_J2": 54.81,
+      "after_local_lights_off": 24.82
+    },
+    "far_ceiling_control": {
+      "rect": [
+        1219,
+        12,
+        1500,
+        71
+      ],
+      "before_I1": 10.51,
+      "after_J2": 10.51,
+      "after_local_lights_off": 10.51
+    },
+    "far_floor_control": {
+      "rect": [
+        1392,
+        808,
+        1542,
+        874
+      ],
+      "before_I1": 23.12,
+      "after_J2": 23.12,
+      "after_local_lights_off": 23.12
+    },
+    "workbench_timber": {
+      "rect": [
+        814,
+        624,
+        1000,
+        658
+      ],
+      "before_I1": 75.62,
+      "after_J2": 110.94,
+      "after_local_lights_off": 75.61
+    },
+    "vise_metal": {
+      "rect": [
+        780,
+        555,
+        881,
+        615
+      ],
+      "before_I1": 24.67,
+      "after_J2": 33.43,
+      "after_local_lights_off": 24.67
+    },
+    "rack_contact": {
+      "rect": [
+        927,
+        444,
+        1185,
+        583
+      ],
+      "before_I1": 38.09,
+      "after_J2": 43.91,
+      "after_local_lights_off": 38.15
+    },
+    "door_panel": {
+      "rect": [
+        1294,
+        326,
+        1545,
+        632
+      ],
+      "before_I1": 29.55,
+      "after_J2": 30.99,
+      "after_local_lights_off": 30.14
+    },
+    "protected_live_text_area": {
+      "rect": [
+        299,
+        356,
+        549,
+        568
+      ],
+      "before_I1": 46.11,
+      "after_J2": 46.51,
+      "after_local_lights_off": 46.51
+    },
+    "glass_outer_shoulder": {
+      "rect": [
+        569,
+        316,
+        632,
+        382
+      ],
+      "before_I1": 38.96,
+      "after_J2": 39.46,
+      "after_local_lights_off": 39.38
+    }
+  }
+}

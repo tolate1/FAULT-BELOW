@@ -1,0 +1,69 @@
+{
+  "android_or_windows_native_test": false,
+  "engine": "Godot 4.3 GL Compatibility Linux/X11",
+  "frame_size": [
+    1600,
+    900
+  ],
+  "no_upscale": true,
+  "J2_png_sha256": "7d18a302d97ef228a1e2e730fef41add6072dc65956427b82708ead1561b53cb",
+  "J4_png_sha256": "0706964a96848965feeb1b145e0faae6b7450798391fdf45b27e8b3a18c538ca",
+  "J4_angle_png_sha256": "b320e492628f7afbd4f220a84ee852c4adfb5a3aa94feb273ecf334d2646c5c9",
+  "changed_pixels": 24296,
+  "changed_pixels_over_magnitude_3_beyond_beam_crop": 75,
+  "controlled_sample_mean_srgb_J2_then_J4": {
+    "concrete_return": [
+      54.80699,
+      54.55584
+    ],
+    "far_ceiling_control": [
+      10.51091,
+      10.51091
+    ],
+    "far_floor_control": [
+      23.1198,
+      23.1198
+    ],
+    "workbench_timber": [
+      110.93917,
+      110.93917
+    ],
+    "vise_metal": [
+      33.43295,
+      33.43295
+    ],
+    "rack_contact": [
+      43.9122,
+      43.9122
+    ],
+    "door_panel": [
+      30.99404,
+      30.99404
+    ],
+    "protected_live_text_area": [
+      46.50713,
+      46.50713
+    ],
+    "glass_outer_shoulder": [
+      39.46368,
+      39.46368
+    ]
+  },
+  "source_pck_sha256": "9d0c4e616f44d91bc8c75a8157a86124b5a4ea7fedfd2aab48b5f8344d1af030",
+  "relative_to_shipped_R27": {
+    "files_unchanged": 2085,
+    "modified": [
+      "relay/title_console_stage.gd"
+    ],
+    "deleted": [],
+    "additional": {
+      "relay/c2-art/cabinet.glb": "303253c11231f221cc7a7d63249a1595137884fa7a8a2073ecca9a636f27d9c5",
+      "relay/c2-art/peg-tools.glb": "f819a7a6748a4baa46f19241c3d9f21d2ec99e6c58f7954ecf6f1384685c0ad5",
+      "relay/c2-art/rack.glb": "93c2348566d348e72a0ea0cec6a6b68a7523685641acb59a0cf7064231a58f1e"
+    }
+  },
+  "relative_to_J2_payloads_changed": [
+    "relay/title_console_stage.gd"
+  ],
+  "cabinet_sha256": "303253c11231f221cc7a7d63249a1595137884fa7a8a2073ecca9a636f27d9c5"
+}
