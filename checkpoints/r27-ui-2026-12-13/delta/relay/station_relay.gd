@@ -2,6 +2,8 @@ extends CanvasLayer
 ## Persistent frontend. No gameplay scene is loaded until a destination is chosen.
 const Row = preload("res://relay/relay_row.gd")
 const FieldHud = preload("res://relay/dispatch_hud.gd")
+const TitleMark = preload("res://relay/title_mark.gd")
+const TITLE_STAGE:="res://relay/title_stage.gd"
 const HubPlan = preload("res://relay/transit.gd")
 const HubHint = preload("res://relay/hub_hint.gd")
 const LadderGrip = preload("res://relay/ladder_grip.gd")
@@ -32,6 +34,7 @@ var service_bonuses:=0
 var service_tracks:=0
 var service_due:=false
 var last_service:=""
+var shift_receipt:Dictionary={}
 const StairPair = preload("res://relay/stair_pair.gd")
 const DECK := "res://relay/Deck.tscn"
 const LESSON := "res://Review.tscn"
@@ -53,6 +56,7 @@ var bold: FontFile
 var book: FontFile
 var rows: Array[Button]=[]
 var description: Label
+var detail_pane: Control
 var current_page := ""
 var current_route := ""
 var selected := ""
@@ -81,6 +85,10 @@ const MenuDisplay = preload("res://relay/display_locale.gd")
 var display:=MenuDisplay.new()
 var dust:Control
 var field_hud:CanvasLayer
+var title_stage:Control
+var title_mark:Control
+var title_slot:Label
+var title_tween:Tween
 var load_label:Label
 var load_count:Label
 var load_ratio:Label
@@ -231,10 +239,94 @@ func _veil(vertical: bool) -> GradientTexture2D:
 
 func _layout() -> void:
     if not is_instance_valid(content): return
+    if current_page=="main":
+        _title_layout()
+        return
+    content.size=Vector2(500,580)
     var scale_factor:=clampf(minf(canvas.size.y/594.0,canvas.size.x/732.0),.58,1.0)
     content.scale=Vector2.ONE*scale_factor
     content.position=Vector2(roundf(clampf(canvas.size.x*.07,24,156)),roundf((canvas.size.y-580.0*scale_factor)*.5))
     _place_language()
+
+func _title_layout()->void:
+    var fit:=clampf(minf(canvas.size.x/1060.,canvas.size.y/680.),.44,1.55)
+    var span:=canvas.size/fit
+    var edge:=clampf(span.x*.074,40.,140.)
+    content.scale=Vector2.ONE*fit
+    content.position=Vector2.ZERO
+    content.size=span
+    if not is_instance_valid(title_mark) or rows.size()!=5:return
+    var deck_y:=roundf(span.y-118.)
+    title_mark.position=Vector2(edge,roundf(span.y*.192))
+    title_mark.size=Vector2(388.,252.)
+    title_slot.position=Vector2(edge+1.,deck_y+56.)
+    rows[0].position=Vector2(edge,deck_y)
+    rows[1].position=Vector2(edge+203.,deck_y)
+    rows[2].position=Vector2(edge+380.,deck_y)
+    rows[3].position=Vector2(span.x-edge-139.,deck_y+3.)
+    rows[4].position=Vector2(span.x-edge-46.,deck_y+3.)
+    if is_instance_valid(description):
+        description.position=Vector2(edge+1.,deck_y+77.)
+        description.size=Vector2(minf(span.x-edge*2.,540.),37.)
+
+func _stage_for(page:String)->void:
+    var world_menu:=current_route=="" and page in ["main","slots","profile","options","language","keys","exit"]
+    if not world_menu:
+        if is_instance_valid(title_stage):
+            title_stage.call("set_live",false)
+            title_stage.queue_free()
+            title_stage=null
+        shade.modulate.a=1.
+        lower.modulate.a=1.
+        return
+    if not is_instance_valid(title_stage) and DisplayServer.get_name()!="headless" and ResourceLoader.exists(TITLE_STAGE):
+        var stage_script:=load(TITLE_STAGE) as GDScript
+        if stage_script!=null and stage_script.can_instantiate():
+            title_stage=stage_script.new() as Control
+            if is_instance_valid(title_stage):
+                title_stage.name="TitleBunker"
+                canvas.add_child(title_stage)
+                canvas.move_child(title_stage,1)
+                title_stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    if is_instance_valid(title_stage):
+        title_stage.call("set_quality",aa)
+        title_stage.call("set_motion",page=="main" and tremor>0)
+        title_stage.call("set_live",true)
+        shade.modulate.a=.28 if page=="main" else 1.
+        lower.modulate.a=.86 if page=="main" else 1.
+    else:
+        shade.modulate.a=.62 if page=="main" else 1.
+        lower.modulate.a=1.
+
+func _add_dock(key:String,title:String,sz:Vector2,look:int)->void:
+    _row(key,title)
+    var button=rows.back()
+    button.dock=look
+    button.size=sz
+
+func _hero()->void:
+    title_mark=TitleMark.new()
+    title_mark.name="FaultMark"
+    content.add_child(title_mark)
+    var card:=profiles.peek(profiles.active)
+    var returning:bool=bool(card.ready) and _old_game(card)
+    _add_dock("slots",_txt("Продолжить") if returning else _txt("Играть"),Vector2(188.,50.),1)
+    _add_dock("saves",_txt("ЛИСТ_СОХРАНЕНИЙ"),Vector2(169.,50.),2)
+    _add_dock("options",_txt("Настройки"),Vector2(156.,50.),2)
+    _add_dock("quit",_txt("Выход"),Vector2(83.,44.),3)
+    _add_dock("language",display.current.to_upper(),Vector2(48.,44.),3)
+    var state:=_txt("НОВАЯ ИГРА")
+    if not card.ready:state=_txt("НЕ ЧИТАЕТСЯ")
+    elif card.runs>0:state=_txt("СМЕНЫ %02d")%card.runs
+    elif card.finished:state=_txt("ОБУЧЕНИЕ ПРОЙДЕНО")
+    elif card.d14:state=_txt("РЕЗЕРВ D-14")
+    title_slot=_label((_txt("СЛОТ %02d")%profiles.active)+"   /   "+state,Vector2.ZERO,Vector2(494.,23.),16,Color("#d4c29c"),bold)
+    _title_layout()
+    if tremor>0 and DisplayServer.get_name()!="headless":
+        title_mark.modulate.a=.32
+        title_tween=create_tween()
+        title_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+        title_tween.tween_property(title_mark,"modulate:a",1.,.23).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 func _label(text_value: String, at: Vector2, dimensions: Vector2, sz: int, ink: Color, face: Font) -> Label:
     var l:=Label.new()
@@ -277,6 +369,7 @@ func _row(key: String, title: String, value: String="") -> void:
 
 func _focused(key: String) -> void:
     selected=key
+    _show_detail(key)
     if not is_instance_valid(description): return
     description.text=""
     if (current_page=="slots" or current_page=="main") and profiles.fault!="":
@@ -285,8 +378,6 @@ func _focused(key: String) -> void:
         description.text=_txt("Слот недоступен. Нажми «Играть» и выбери другой.")
     elif current_page=="main" and display.write_failed:
         description.text=_txt("Выбор языка действует только до выхода. Проверь доступ к файлам.")
-    elif current_page=="slots" and key in ["slot1","slot2","slot3"]:
-        description.text=_slot_note(cards[int(key.right(1))-1])
     elif current_page=="profile":
         if key=="begin_hub" and not _old_game(cards[pending_slot-1]):
             description.text=_txt("Пропуск не засчитывает прохождение урока.")
@@ -299,7 +390,100 @@ func _focused(key: String) -> void:
     elif write_failed:
         description.text=_txt("Не удалось сохранить настройки устройства.")
 
+func _sheet(pos:Vector2,span:Vector2)->void:
+    detail_pane=Control.new()
+    detail_pane.mouse_filter=Control.MOUSE_FILTER_IGNORE
+    detail_pane.position=pos
+    detail_pane.size=span
+    content.add_child(detail_pane)
+
+func _detail_label(text_value:String, at:Vector2, px:int, ink:Color, face:Font, span:=234.)->Label:
+    var label:=Label.new()
+    label.name="DeskLabel"
+    label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+    label.position=at
+    label.size=Vector2(span,34.)
+    label.add_theme_font_override("font",face)
+    label.add_theme_font_size_override("font_size",px)
+    label.add_theme_color_override("font_color",ink)
+    label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+    label.text=text_value
+    detail_pane.add_child(label)
+    return label
+
+func _detail_cell(at:Vector2,span:Vector2,color:Color)->void:
+    var cell:=ColorRect.new()
+    cell.mouse_filter=Control.MOUSE_FILTER_IGNORE
+    cell.position=at
+    cell.size=span
+    cell.color=color
+    detail_pane.add_child(cell)
+
+func _show_detail(key:String)->void:
+    if not is_instance_valid(detail_pane):return
+    for child in detail_pane.get_children():
+        detail_pane.remove_child(child)
+        child.queue_free()
+    var is_slot:=key in ["slot1","slot2","slot3"] or current_page=="profile"
+    if not is_slot and (current_page!="options" or key not in ["volume","full","aa","tremor"]):
+        detail_pane.hide()
+        return
+    detail_pane.show()
+    _detail_cell(Vector2.ZERO,detail_pane.size,Color("#0f1513da"))
+    _detail_cell(Vector2(0,4),Vector2(2,29),GOLD)
+    if is_slot:
+        var id:int=pending_slot if current_page=="profile" else int(key.right(1))
+        var card:Dictionary=cards[id-1]
+        var label:=_txt("СЛОТ %02d")%id
+        if id==profiles.active:label+=_txt("  /  АКТИВЕН")
+        _detail_label(label,Vector2(13,2),15,SECONDARY,book)
+        if not card.ready:
+            _detail_label(_txt("Не читается"),Vector2(13,30),28,PAPER,bold)
+            _detail_label(_txt("Данные не изменены"),Vector2(13,76),16,SECONDARY,book)
+            return
+        if not _old_game(card):
+            _detail_label(_txt("Свободен"),Vector2(13,30),28,PAPER,bold)
+            _detail_label(_txt("Старт: пост связи"),Vector2(13,81),16,SECONDARY,book)
+            _detail_label(_txt("Esc  Назад"),Vector2(13,122),14,SECONDARY,book)
+            return
+        _detail_label(_txt("%d XP")%card.wallet.wallet(card.runs),Vector2(13,30),28,PAPER,bold)
+        _detail_label(_txt("Смены: %d")%card.runs,Vector2(13,68),16,SECONDARY,book)
+        _detail_label(_txt("Буфер: %d/3   •   Коды: %d")%[card.wallet.tier,card.codes],Vector2(13,95),16,SECONDARY,book)
+        var state:=_txt("Сигнал: завершён") if card.wallet.step==4 else (_txt("Сигнал: %d/3")%card.wallet.step if card.wallet.step>0 else (_txt("Урок: пройден") if card.finished else (_txt("Урок: D-14") if card.d14 else _txt("Урок: не пройден"))))
+        if card.due:state+=_txt("  /  Тайник")
+        _detail_label(state,Vector2(13,121),15,SECONDARY,book)
+    else:
+        var area:=_txt("АУДИО") if key=="volume" else (_txt("ДОСТУПНОСТЬ") if key=="tremor" else _txt("ЭКРАН"))
+        _detail_label(area,Vector2(13,2),15,SECONDARY,book)
+        var value:=""
+        var count:=0
+        var total:=0
+        match key:
+            "volume":
+                value="%d %%"%volume
+                count=roundi(volume*.1)
+                total=10
+            "full": value=_txt("Да") if fullscreen else _txt("Нет")
+            "aa":
+                value=[_txt("Выкл."),"2×","4×"][aa]
+                count=aa
+                total=2
+            "tremor":
+                value=[_txt("Выкл."),_txt("Слабая"),_txt("Обычная")][tremor]
+                count=tremor
+                total=2
+        _detail_label(value,Vector2(13,32),29,PAPER,bold)
+        for i in total:
+            var step_size:=176./float(total)
+            _detail_cell(Vector2(14+step_size*i,83),Vector2(step_size-3.,5.),GOLD if i<count else Color("#454a41"))
+        _detail_label(_txt("← / →   Изменить"),Vector2(13,121),15,SECONDARY,book)
+
 func _show(page: String, initial: String="") -> void:
+    if is_instance_valid(title_tween):title_tween.kill()
+    title_mark=null
+    title_slot=null
+    header=null
+    detail_pane=null
     for child in content.get_children():
         content.remove_child(child)
         child.queue_free()
@@ -314,6 +498,7 @@ func _show(page: String, initial: String="") -> void:
     Engine.max_fps=60 if game_limit==0 else mini(game_limit,60)
     backdrop.visible=not pause_root or is_instance_valid(paused_plate)
     backdrop.texture=paused_plate if pause_root else menu_plate
+    _stage_for(page)
     print("RELAY page=",page)
     Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
     if page=="map":
@@ -322,19 +507,7 @@ func _show(page: String, initial: String="") -> void:
     var upper:=_txt("ЭКСПЕДИЦИЯ") if current_route==SERVICE else (_txt("ОБУЧЕНИЕ") if current_route!=HUB else _txt("ХАБ"))
     match page:
         "main":
-            _heading("","FAULT BELOW",73)
-            _row("slots",_txt("Играть"),_txt("Слот %02d")%profiles.active)
-            _row("options",_txt("Настройки"))
-            _row("quit",_txt("Выход"))
-            _row("language","Русский" if display.current=="ru" else "English"," ")
-            rows.back().size=Vector2(173,52)
-            _place_language()
-            _flag(rows.back(),display.current)
-            var card:=profiles.peek(profiles.active)
-            var note:=_label("",Vector2(1,396),Vector2(429,59),16,PAPER,book)
-            note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-            note.text=_slot_note(card) if _old_game(card) else ""
-            if not card.ready:note.text=""
+            _hero()
         "language":
             _heading("FAULT BELOW","ЯЗЫК / LANGUAGE",58)
             _row("ru","Русский"," ")
@@ -349,16 +522,16 @@ func _show(page: String, initial: String="") -> void:
             _heading(_txt("АКТИВЕН СЛОТ %02d")%profiles.active,_txt("СОХРАНЕНИЯ"),61)
             for card in cards:
                 _row("slot%d"%card.id,_txt("Слот %02d")%card.id,_slot_value(card))
+                rows.back().locked=not card.ready
             _row("back",_txt("Назад"))
+            _sheet(Vector2(392,217),Vector2(251,164))
         "profile":
             var card:Dictionary=cards[pending_slot-1]
             _heading(_txt("ПРОДОЛЖИТЬ") if _old_game(card) else _txt("НОВАЯ ИГРА"),_txt("СЛОТ %02d")%pending_slot,74)
             _row("begin_lesson",_txt("Повторить обучение") if (card.d14 or card.finished) else _txt("Начать обучение"))
             _row("begin_hub",_txt("Перейти в хаб") if _old_game(card) else _txt("Пропустить и перейти в хаб"))
             _row("cancel",_txt("Отмена"))
-            var stats:=_label("",Vector2(1,401),Vector2(425,57),16,PAPER,book)
-            stats.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-            stats.text=_slot_note(card) if _old_game(card) else ""
+            _sheet(Vector2(392,217),Vector2(251,164))
         "pause":
             _heading(upper,_txt("ПАУЗА"),81)
             _row("resume",_txt("Продолжить"))
@@ -376,6 +549,7 @@ func _show(page: String, initial: String="") -> void:
             _row("back",_txt("Назад"))
             for n in rows.size():
                 rows[n].position.y=198+54*n
+            _sheet(Vector2(392,199),Vector2(251,164))
         "keys":
             _heading(upper,_txt("УПРАВЛЕНИЕ"),62)
             var pairs:=[["W A S D",_txt("Движение")],[_txt("Пробел"),_txt("Прыжок в обучении")],["Ctrl",_txt("Присесть (удерживай)")],["F",_txt("Фонарь в обучении")],["E",_txt("Взаимодействовать")],["Esc",_txt("Пауза")]]
@@ -410,17 +584,21 @@ func _show(page: String, initial: String="") -> void:
             _row("retry",_txt("Назад"))
     description=_label("",Vector2(1,507 if rows.size()>=5 or page=="keys" else 457),Vector2(425,56),16,SECONDARY,book)
     if page=="language":description.hide()
-    if page in ["main","profile"]:description.position.y=477
+    if page=="profile":description.position.y=477
     if page=="options":
         description.position.y=529
         description.size.y=50
     description.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
     description.vertical_alignment=VERTICAL_ALIGNMENT_TOP
+    _layout()
     if rows.is_empty(): return
     var focus:Button=rows[0]
     for i in rows.size():
         rows[i].focus_neighbor_top=rows[i].get_path_to(rows[posmod(i-1,rows.size())])
         rows[i].focus_neighbor_bottom=rows[i].get_path_to(rows[(i+1)%rows.size()])
+        if page=="main":
+            rows[i].focus_neighbor_left=rows[i].focus_neighbor_top
+            rows[i].focus_neighbor_right=rows[i].focus_neighbor_bottom
         if rows[i].name==initial: focus=rows[i]
     focus.grab_focus()
     _focused(focus.name)
@@ -436,10 +614,15 @@ func _act(key: String, step:=1) -> void:
             display.choose(profiles,key)
             print("RELAY display language=",display.current," saved=",not display.write_failed)
             _show("main","slots" if first else "language")
-        "slots":
+        "slots","saves":
             profiles.fault=""
             pending_slot=profiles.active
+            var card:=profiles.peek(pending_slot)
+            var jump:bool=key=="slots" and card.ready and _old_game(card)
             _show("slots","slot%d"%pending_slot)
+            if jump:
+                _choose_slot(pending_slot)
+                if current_page=="profile":_enter_slot(HUB)
         "slot1","slot2","slot3": _choose_slot(int(key.right(1)))
         "begin_lesson": _enter_slot(LESSON)
         "begin_hub": _enter_slot(HUB)
@@ -650,6 +833,7 @@ func _resume() -> void:
             var link:=HubLink.new()
             link.name="ServiceLink"
             hub.add_child(link)
+            link.return_values=shift_receipt.duplicate()
             link.configure(self,last_service)
             var counter:=ShiftRewards.new()
             counter.name="ShiftRewards"
@@ -661,6 +845,7 @@ func _resume() -> void:
             contact.configure(self,link,counter,signal_return)
             signal_return=""
             last_service=""
+            shift_receipt.clear()
             link.depart.connect(_request_expedition)
     canvas.hide()
     chart.hide()
@@ -729,6 +914,7 @@ func _bind_profile(card:Dictionary)->void:
     d14_complete=card.d14
     d14_run=null
     last_service=""
+    shift_receipt.clear()
     signal_return=""
     earnings=card.wallet
     service_runs=card.runs
@@ -822,6 +1008,7 @@ func _service_finish(sector:Node)->void:
     if not sector.get("escaped") or sector.get("settled"):return
     sector.set("settled",true)
     var before:=_ledger_state()
+    var starting_xp:int=earnings.wallet(service_runs)
     var reserve:bool=sector.get("extracted_backup")==true
     var lane:Node=sector.get("channel")
     var clean:bool=reserve and is_instance_valid(lane) and lane.call("eligible")==true
@@ -852,6 +1039,7 @@ func _service_finish(sector:Node)->void:
         service_bonuses=before.bonuses
         service_tracks=before.get("tracks",0)
         last_service="Смена не сохранена. Баланс и коды не изменились."
+        shift_receipt={"failed":true}
         print("SERVICE RETURN not saved; history unchanged")
         _launch(HUB)
         return
@@ -874,6 +1062,7 @@ func _service_finish(sector:Node)->void:
     print("DISPATCH EXIT banked=",banked," claimed=",claimed," fallback=",fallback," bonuses=",service_bonuses)
     last_service="Смена %02d завершена   •   "%service_runs+result+"   •   Коды: "+str(service_codes)
     print("SERVICE RETURN shifts=",service_runs," archives=",service_logs," codes=",service_codes," spent=",redeemed," saved=true")
+    shift_receipt={"id":service_runs,"xp":earnings.wallet(service_runs)-starting_xp,"wallet":earnings.wallet(service_runs),"codes":service_codes-int(before.codes),"code_total":service_codes,"banked":banked,"claimed":claimed,"archive":reserve,"fallback":fallback,"clean":clean,"redeemed":redeemed,"signal":next if next!=prior else 0}
     print("SERVICE XP exits=",service_runs," earned=",earnings.UNIT," balance=",earnings.wallet(service_runs)," buffer=",earnings.tier)
     _launch(HUB)
 

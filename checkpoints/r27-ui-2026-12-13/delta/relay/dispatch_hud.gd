@@ -55,8 +55,10 @@ const COPY := {
     "A • Сместись влево к решётке": ["a","A","К решётке","Move to the grate"],
     "Резерв D-14 • Подойди к щиту слева от верстака": ["g","","Щит D-14 слева от верстака","D-14 panel: left of the bench"],
     "D-14 заперта • Нужен резерв у верстака": ["g","","Запусти резерв у верстака","Start backup at the bench"],
-    "Удерживай E • Запусти резерв D-14": ["a","E","Запусти резерв · удерж.","Start backup · hold"],
+    "Удерживай E • Запусти резерв D-14": ["a","E","Резерв · удерживай","Start backup · hold"],
     "Удерживай E • Отпусти между рисками": ["a","E","Отпусти на зелёной метке","Release in the green band"],
+    "Рано. Отпусти E между рисками": ["w","E","Рано. Отпусти на зелёной метке","Too soon. Release in the green band"],
+    "Поздно. Повтори на зелёной метке": ["w","E","Поздно. Повтори на зелёной метке","Too late. Retry in the green band"],
     "Отпусти E сейчас": ["a","E","Отпусти сейчас","Release now"],
     "Поздно • Отпусти E и попробуй снова": ["w","E","Отпусти и повтори","Release and retry"],
     "Поздно. Удерживай E ещё раз": ["w","E","Поздно. Повтори","Too late. Retry"],
@@ -79,7 +81,7 @@ const COPY := {
     "Подай питание на шлюз • Щит на правой стене": ["g","","Подай питание со щита справа","Power the airlock at the right panel"],
     "Подай питание в генераторной": ["g","","Подай питание в генераторной","Start power in the generator room"],
     "Нет питания • Вернись в генераторную": ["w","","Нет питания. В генераторную","No power. Return to generator"],
-    "Нет питания. Включи щит в генераторной.": ["w","","Включи щит в генераторной","Start power at the generator panel"],
+    "Нет питания. Включи щит в генераторной.": ["w","","Нет питания · Щит в генераторной","No power · Generator panel"],
     "E Включить питание шлюза": ["a","E","Подай питание","Power the airlock"],
     "Генератор набирает обороты…": ["n","","Генератор запускается","Generator starting"],
     "Питание подано. Иди к шлюзу.": ["n","","Питание подано","Power online"],
@@ -92,8 +94,8 @@ const COPY := {
     "E Взяться за лестницу": ["a","E","Взяться за лестницу","Grip the ladder"],
     "W Подъём · E Взяться": ["a","W / E","Поднимись","Climb"],
     "S Спуск · E Взяться": ["a","S / E","Спустись","Descend"],
-    "W / S Подъём / спуск · E Отпустить": ["a","W / S","Вверх / вниз","Climb / descend"],
-    "WASD Движение · Пробел Прыжок · F Фонарь": ["h","","WASD  Ходьба     SPACE  Прыжок     F  Фонарь","WASD  Move     SPACE  Jump     F  Flashlight"],
+    "W / S Подъём / спуск · E Отпустить": ["a","W / S","Вверх / вниз","Climb / descend","E:RELEASE"],
+    "WASD Движение · Пробел Прыжок · F Фонарь": ["h","","WASD  Движение     ПРОБЕЛ  Прыжок     F  Фонарь","WASD  Move     SPACE  Jump     F  Flashlight"],
 }
 
 var owner_relay: Node
@@ -249,6 +251,15 @@ func _plate_line(bit:Array,where:Vector2,mult:float,limit:float)->void:
     _line(wtext,where+Vector2(offset,roundf((h-narrow.get_height(px))*.5)),narrow,px,WARN if variant=="w" else PAPER,maxf(16.,whole-offset-8.*mult))
     if extra=="F":
         var hint:="F   Flashlight" if lang=="en" else "F   Фонарь"
+        var small:=roundi(15.*mult)
+        var span:=body.get_string_size(hint,HORIZONTAL_ALIGNMENT_LEFT,-1,small).x+22.*mult
+        if whole+span+12.*mult<=limit:
+            ink.draw_rect(Rect2(where+Vector2(whole+8.*mult,0),Vector2(span,h)),PLATE)
+            _line(hint,where+Vector2(whole+19.*mult,10.*mult),body,small,MUTE,span-12.)
+        else:
+            _line(hint,where+Vector2(12.*mult,h+3.*mult),body,small,PAPER,limit)
+    elif extra=="E:RELEASE":
+        var hint:="E   Release" if lang=="en" else "E   Отпустить"
         var small:=roundi(15.*mult)
         var span:=body.get_string_size(hint,HORIZONTAL_ALIGNMENT_LEFT,-1,small).x+22.*mult
         if whole+span+12.*mult<=limit:

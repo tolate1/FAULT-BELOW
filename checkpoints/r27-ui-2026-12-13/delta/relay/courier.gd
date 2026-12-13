@@ -199,12 +199,12 @@ func tick(dt:float,p:Vector3,look:Vector3)->void:
 func hint(p:Vector3,look:Vector3)->String:
     var port:=_port(p,look)
     if holding:
-        var prefix:="Забрать обратно" if sealed else "В тайник"
+        var prefix:="Возврат записи" if sealed else "В тайник"
         return prefix+" · Держи E: %d %%"%(floori(held/DUR*10.)*10)
     if port==1:
         if not can_bank():return "Нужны запись и питание"
-        if sealed:return "Удерживай E · Забрать запись"
-        return "Выход: +1 сейчас · Удерживай E: +2 в следующей смене"
+        if sealed:return "Удерживай E · Вернуть запись"
+        return "Выход +1 сейчас · Удерживай E: +2 через обход в следующей смене"
     if port==2:return "Тайник уже пуст" if picked else "E   •   Забрать тайник · +2 на выходе"
     if due and not picked and shift.connected and p.x*side>11.77 and p.x*side<13.63 and p.z> -9.36:
         return "Бирюзовая линия · Тайник +2"

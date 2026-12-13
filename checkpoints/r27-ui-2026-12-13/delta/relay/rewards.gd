@@ -172,7 +172,7 @@ func _process(dt:float)->void:
     if not ready_now:return
     var visit:=at_hatch()
     var playing:bool=not get_tree().paused and relay.get("current_page")=="play" and not relay.get("changing")
-    banner.visible=playing and not visit and link.get("intro")>0. and actor.position.z> -3.1
+    banner.visible=playing and not visit and link.get("intro")>0. and not link.call("has_receipt") and actor.position.z> -3.1
     pane.visible=visit
     if playing:receipt=maxf(0.,receipt-dt)
     if not visit:
@@ -226,4 +226,4 @@ func display()->void:
         action.position.x=51
         action.size.x=239
         key.visible=true
-        action.text="Купить · держи или нажимай E"
+        action.text="Купить · держи или жми"
