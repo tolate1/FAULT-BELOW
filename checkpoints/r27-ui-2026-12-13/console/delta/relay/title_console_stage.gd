@@ -208,6 +208,61 @@ func _concrete(ink: String, root: String, scale_by: float) -> StandardMaterial3D
         mat.roughness_texture = load(r) as Texture2D
     return mat
 
+func _work_surface() -> ShaderMaterial:
+    # The existing untextured stock. Local patina only: no tiling/no wood atlas.
+    var surface := ShaderMaterial.new()
+    surface.shader = Shader.new()
+    surface.shader.code = """shader_type spatial;
+render_mode diffuse_burley, specular_disabled;
+varying vec3 world;
+varying vec3 work_p;
+vec3 rotate_between(vec3 p,vec3 origin,float yaw){
+    vec3 v=p-origin;
+    return vec3(cos(yaw)*v.x-sin(yaw)*v.z,v.y,sin(yaw)*v.x+cos(yaw)*v.z);
+}
+float oval(vec2 p,vec2 c,vec2 r){
+    vec2 v=(p-c)/r;
+    return exp(-dot(v,v)*1.8);
+}
+float contact(vec2 p,vec2 size){
+    vec2 v=max(abs(p)-size,vec2(0.0));
+    return exp(-dot(v,v)/.008);
+}
+void vertex(){
+    work_p=VERTEX;
+    world=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;
+}
+void fragment(){
+    vec3 tone=vec3(.395,.326,.286);
+    if (work_p.y>.045) {
+        bool front=world.z>-5.1;
+        vec2 p=work_p.xz;
+        if(front){
+            vec3 key=rotate_between(world,vec3(-.7656,-1.066,-3.306),.91722);
+            vec3 pad=rotate_between(world,vec3(.121,-1.055,-4.124),.40);
+            float touch=max(contact(key.xz,vec2(.62,.408)),contact(pad.xz,vec2(.285,.29)));
+            float hand=oval(p,vec2(.57,.40),vec2(.67,.38))*.18
+                +oval(p,vec2(-.38,.73),vec2(.39,.13))*.105;
+            float scrape=oval(p,vec2(.93,.74),vec2(.132,.032))*.11
+                +oval(p,vec2(.775,.672),vec2(.05,.018))*.055;
+            tone*=1.0-touch*.28+hand+scrape;
+        } else {
+            vec3 vise=rotate_between(world,vec3(.18,-1.079,-6.78),-.19);
+            float pinch=contact(vise.xz,vec2(.277,.175));
+            float stain=oval(p,vec2(-.12,.12),vec2(.341,.448))*.23
+                +oval(p,vec2(.31,-.58),vec2(.247,.299))*.095;
+            float worn=oval(p,vec2(-.22,.92),vec2(.39,.27))*.21;
+            tone*=1.0-.28*pinch-stain+worn;
+        }
+    } else {
+        tone*=.91;
+    }
+    ALBEDO=tone;
+    ROUGHNESS=.94;
+    SPECULAR=.10;
+}"""
+    return surface
+
 func _emit(ink: String, glow: String, strength: float) -> StandardMaterial3D:
     var p := _paint(ink)
     p.emission_enabled = true
@@ -303,6 +358,28 @@ func _knob(at: Vector3, radius: float, depth: float, mat: Material, parent: Node
     knob.rotation.x = PI*.5
     parent.add_child(knob)
 
+func _turned(at:Vector3, profile:PackedVector2Array, mat:Material, parent:Node3D, segments:=36) -> MeshInstance3D:
+    # Ordered profile (radius, height) from rear shoulder to front cap.
+    # Actual sloping normals across adjoining rings; no fake brush or glow texture.
+    var surface:=SurfaceTool.new()
+    surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+    for ring_id in range(profile.size()-1):
+        for face_id in range(segments):
+            for corner in [Vector2i(0,0),Vector2i(0,1),Vector2i(1,1),Vector2i(0,0),Vector2i(1,1),Vector2i(1,0)]:
+                var index: int = ring_id+int(corner.y)
+                var a:=float(face_id+corner.x)*TAU/float(segments)
+                var radial:=Vector2(cos(a),sin(a))
+                var slope:=profile[mini(index+1,profile.size()-1)]-profile[maxi(index-1,0)]
+                var normal:Vector3=Vector3(slope.y*radial.x,slope.y*radial.y,-slope.x).normalized()
+                surface.set_normal(normal)
+                surface.add_vertex(Vector3(radial.x*profile[index].x,radial.y*profile[index].x,profile[index].y))
+    var item:=MeshInstance3D.new()
+    item.mesh=surface.commit()
+    item.position=at
+    item.material_override=mat
+    parent.add_child(item)
+    return item
+
 func _build() -> void:
     _container = SubViewportContainer.new()
     _container.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
@@ -334,6 +411,7 @@ func _build() -> void:
     var wall := _concrete("b3a297","res://materials/wall_b",.61)
     var floor := _concrete("a19b88","res://materials/floor_a",.55)
     var work := _paint("655349",.87)
+    var work_surface := _work_surface()
     var steel := _paint("535348",.88)
     var dark := _paint("30332b",.92)
     var recess := _paint("22241e",.96)
@@ -342,7 +420,13 @@ func _build() -> void:
     var panel_paint := _paint("535644",.85)
     var floor_paint := _paint("887149",.97)
     var light := _emit("a59070","f1d9b1",.62)
-    var key_lens := _emit("74604a","e5a552",.44)
+    var amber_plunger:=_emit("a15e27","f48b27",.62)
+    amber_plunger.roughness=.54
+    amber_plunger.metallic_specular=.29
+    var socket_steel:=_paint("746451",.74)
+    var dial_paint:=_paint("474239",.91)
+    var dial_rib:=_paint("51483c",.91)
+    var seal:=_paint("24231e",.97)
     var cage_lens := _emit("433626","bd7e3e",.55)
     var bolts := _paint("4f4a3d",.83)
 
@@ -400,6 +484,15 @@ func _build() -> void:
     door_bounce.omni_attenuation = 2.25
     door_bounce.omni_range = 3.28
     _world.add_child(door_bounce)
+    # Small neutral bounce around the steel rack edge, not a room light.
+    var rack_edge_glance := OmniLight3D.new()
+    rack_edge_glance.position = Vector3(2.98,.17,-8.82)
+    rack_edge_glance.light_energy = .22
+    rack_edge_glance.light_color = Color("b9b6a8")
+    rack_edge_glance.light_specular = 0.0
+    rack_edge_glance.omni_range = 1.76
+    rack_edge_glance.omni_attenuation = 1.90
+    _world.add_child(rack_edge_glance)
 
     # D-14, shelf and bench: scenery only, nothing can receive gameplay input.
     var door := Vector3(6.34,-.51,-10.64) # Lower floor reveals its true sill; header remains fixed.
@@ -411,9 +504,13 @@ func _build() -> void:
         _chamfer(door+Vector3(float(side)*1.535,0.,.135),Vector3(.108,4.42,.145),steel,_world,.005)
     _chamfer(door+Vector3(0.,2.184,.135),Vector3(3.062,.110,.145),steel,_world,.005)
     var eyelet := door+Vector3(.24,.62,.206)
-    _chamfer(eyelet,Vector3(1.26,.77,.10),dark,_world,.005)
-    var wire_glass := _emit("5d5040","d3b385",.18)
+    # Old full-depth backplate stood in front of the glass. Recess it and
+    # keep the two pairs of frame bars at the old contour.
+    _chamfer(eyelet-Vector3(0.,0.,.025),Vector3(1.26,.77,.073),dark,_world,.005)
+    var wire_glass := _emit("685746","c39a64",.29)
     _box(eyelet+Vector3(0.,0.,.028),Vector3(1.08,.608,.027),wire_glass)
+    # Optically isolated practical; only the recess reveals the warm pane.
+    # No light node or changed illumination elsewhere on the door or room.
     for y in [-.330,.330]:
         _box(eyelet+Vector3(0.,y,.055),Vector3(1.195,.049,.046),recess)
     for x in [-.564,.564]:
@@ -428,7 +525,7 @@ func _build() -> void:
             if rx-lx < .004:continue
             var x := (lx+rx)*.5
             var mesh_wire := _box(eyelet+Vector3(x,float(slope)*x+h,.044),
-                Vector3((rx-lx)*sqrt(2.),.0065,.006),wire_mat,
+                Vector3((rx-lx)*sqrt(2.),.0042,.005),wire_mat,
                 Basis(Vector3.BACK,float(slope)*PI*.25))
             mesh_wire.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     for y in [-1.37,1.35]:
@@ -466,7 +563,7 @@ func _build() -> void:
         shelf.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     _box(Vector3(2.37,-.52,-9.59),Vector3(.72,.32,.48),_paint("7c603d",.98))
     _box(Vector3(3.18,-1.22,-9.51),Vector3(.78,.40,.59),steel)
-    var bench_top:=_box(Vector3(.54,-1.16,-6.77),Vector3(1.73,.16,3.30),work,Basis(Vector3.UP,.10))
+    var bench_top:=_box(Vector3(.54,-1.16,-6.77),Vector3(1.73,.16,3.30),work_surface,Basis(Vector3.UP,.10))
     # The solid base still casts; remove the thin tabletop's own shadow map
     # triangles to avoid concentric self-shadow bands at very shallow angles.
     bench_top.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -540,10 +637,32 @@ func _build() -> void:
     _chamfer(Vector3(0.,-.656,.055),Vector3(1.481,.11,.115),unpainted,face,.0055)
     for x in [-.782,.718]:
         _chamfer(Vector3(x,0.,.055),Vector3(.106,1.30,.115),unpainted,face,.0055)
-    _box(Vector3(.856,.135,.101),Vector3(.258,.230,.045),recess,Basis.IDENTITY,face)
-    _knob(Vector3(.854,.135,.143),.090,.063,key_lens,face)
-    _box(Vector3(1.035,-.210,.104),Vector3(.269,.231,.050),dark,Basis.IDENTITY,face)
-    _knob(Vector3(1.035,-.210,.150),.083,.064,recess,face)
+    _chamfer(Vector3(.856,.135,.101),Vector3(.258,.230,.045),recess,face,.005)
+    # Two folded sheet returns and seated screws. They remain outside the CRT.
+    _box(Vector3(-.135,.720,.091),Vector3(1.95,.009,.005),recess,Basis.IDENTITY,face)
+    _box(Vector3(.203,-.733,.078),Vector3(1.98,.008,.005),recess,Basis.IDENTITY,face)
+    for x in [-.956,.735]:
+        _knob(Vector3(x,.918,.091),.019,.009,recess,face)
+        _knob(Vector3(x,.918,.101),.011,.012,bolts,face)
+        _box(Vector3(x,.918,.108),Vector3(.014,.004,.003),recess,Basis(Vector3.BACK,-.42),face)
+    for y in [-.480,.544]:
+        _knob(Vector3(1.160,y,.097),.019,.009,recess,face)
+        _knob(Vector3(1.160,y,.107),.011,.012,bolts,face)
+        _box(Vector3(1.160,y,.114),Vector3(.014,.003,.003),recess,Basis(Vector3.BACK,.72),face)
+    var lamp_switch:=Vector3(.854,.135,.137)
+    _turned(lamp_switch,PackedVector2Array([Vector2(.104,0.),Vector2(.103,.022),Vector2(.097,.034),Vector2(.081,.036),Vector2(.075,.028),Vector2(.074,.014)]),socket_steel,face)
+    _turned(lamp_switch,PackedVector2Array([Vector2(.082,.018),Vector2(.081,.036),Vector2(.071,.046),Vector2(.066,.037)]),seal,face)
+    _turned(lamp_switch,PackedVector2Array([Vector2(.067,.022),Vector2(.069,.041),Vector2(.060,.056),Vector2(.044,.065),Vector2(.023,.070),Vector2(.0001,.071)]),amber_plunger,face)
+    var dial:=Vector3(1.035,-.210,.133)
+    _chamfer(Vector3(1.035,-.210,.106),Vector3(.269,.231,.051),recess,face,.007)
+    _turned(dial,PackedVector2Array([Vector2(.105,0.),Vector2(.103,.015),Vector2(.095,.024),Vector2(.081,.024),Vector2(.079,.013)]),socket_steel,face)
+    _turned(dial,PackedVector2Array([Vector2(.077,.016),Vector2(.080,.029),Vector2(.081,.070),Vector2(.069,.087),Vector2(.061,.091),Vector2(.001,.091)]),dial_paint,face)
+    for notch_id in range(24):
+        var ang:=float(notch_id)*TAU/24.
+        var strip:=dial+Vector3(.080*cos(ang),.080*sin(ang),.051)
+        _box(strip,Vector3(.007,.011,.047),dial_rib,Basis(Vector3.BACK,ang),face)
+    var marker:=dial+Vector3(-.021,.037,.092)
+    _box(marker,Vector3(.004,.023,.003),edge,Basis(Vector3.BACK,.48),face)
     for y in [-.48,.51]:
         _chamfer(Vector3(-.927,y,.053),Vector3(.111,.225,.119),unpainted,face,.005)
         _tube(Vector3(-.977,y,.114),.029,.194,steel,face)
@@ -594,8 +713,8 @@ func _build() -> void:
     _box(Vector3(-.778,-.396,.116),Vector3(.005,.042,.004),unpainted,Basis.IDENTITY,face)
     _box(Vector3(-.362,-.657,.116),Vector3(.149,.006,.004),edge,Basis.IDENTITY,face)
     _box(Vector3(.347,.633,.117),Vector3(.121,.005,.004),unpainted,Basis.IDENTITY,face)
-    _box(Vector3(.772,.897,.088),Vector3(.189,.006,.003),edge,Basis.IDENTITY,face)
-    _type("FAULT BELOW",Vector3(-.190,.858,.097),60,.00315,"b5a98e",face,HORIZONTAL_ALIGNMENT_CENTER)
+    _box(Vector3(.650,.847,.091),Vector3(.43,.006,.003),edge,Basis.IDENTITY,face)
+    _type("FAULT BELOW",Vector3(-.208,.858,.097),60,.00248,"b5a98e",face,HORIZONTAL_ALIGNMENT_CENTER)
     var small_glow := OmniLight3D.new()
     small_glow.position = face.transform * Vector3(-.715,1.163,.05)
     small_glow.light_color = Color("ce995c")
@@ -632,7 +751,10 @@ func _build() -> void:
     face.add_child(_screen)
 
     var axis := Basis(Vector3.UP, .69)
-    _box(Vector3(-.50,-1.15,-3.42),Vector3(2.56,.16,1.78),work,axis)
+    var console_top := _box(Vector3(-.50,-1.15,-3.42),Vector3(2.56,.16,1.78),work_surface,axis)
+    # The base casts the contact shadow; table slab is not its own caster
+    # at the shallow luminaire angle where shadow-map bands appeared in N.
+    console_top.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     # Continuous top, one recessed edge seam and two short worn contact points.
     var edge_at := Vector3(-.50,-1.095,-3.42)+axis*Vector3(0.,0.,.891)
     _box(edge_at,Vector3(2.52,.011,.005),unpainted,axis)
