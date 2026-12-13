@@ -5,6 +5,7 @@ const FieldHud = preload("res://relay/dispatch_hud.gd")
 const ConsoleFace = preload("res://relay/console_face.gd")
 const TITLE_STAGE:="res://relay/title_console_stage.gd"
 const MONITOR:=Vector2i(704,656)
+const MONITOR_RES:=Vector2i(1408,1312)
 const CONSOLE_IDS:=["slots","saves","options","quit","language"]
 const HubPlan = preload("res://relay/transit.gd")
 const HubHint = preload("res://relay/hub_hint.gd")
@@ -257,7 +258,7 @@ func _layout() -> void:
 func _console_create()->void:
     console_screen=SubViewport.new()
     console_screen.name="OperatorScreen"
-    console_screen.size=MONITOR
+    console_screen.size=MONITOR_RES
     console_screen.disable_3d=true
     console_screen.handle_input_locally=true
     console_screen.render_target_update_mode=SubViewport.UPDATE_ALWAYS
@@ -265,7 +266,8 @@ func _console_create()->void:
     console_frame=Control.new()
     console_frame.mouse_filter=Control.MOUSE_FILTER_IGNORE
     console_screen.add_child(console_frame)
-    console_frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    console_frame.size=Vector2(MONITOR)
+    console_frame.scale=Vector2(MONITOR_RES)/Vector2(MONITOR)
     var dark:=ColorRect.new()
     dark.color=Color("#181c16")
     dark.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -289,11 +291,13 @@ func _console_stop()->void:
     console_face=null
     console_frame=null
     console_click=-1
+    Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 
 func _stage_for(page:String)->void:
     var world_menu:=current_route=="" and page in ["main","slots","profile","options","language","keys","exit"]
     if not world_menu:
         _console_stop()
+        backdrop.modulate=Color.WHITE
         shade.modulate.a=1.
         lower.modulate.a=1.
         return
@@ -313,12 +317,15 @@ func _stage_for(page:String)->void:
         console_face.visible=page=="main"
         content.visible=page!="main"
         title_stage.call("set_quality",aa)
+        title_stage.call("set_transition",tremor>0)
         title_stage.call("set_screen_zoom",page!="main")
         title_stage.call("set_motion",page=="main" and tremor>0)
         title_stage.call("set_live",true)
+        backdrop.modulate=Color(.035,.038,.031,1.)
         shade.modulate.a=.06
         lower.modulate.a=.10
     else:
+        backdrop.modulate=Color.WHITE
         shade.modulate.a=1.
         lower.modulate.a=1.
 
@@ -358,6 +365,7 @@ func _console_event(event:InputEvent)->bool:
     var active_at:=uv.x>=0. and uv.y>=0. and uv.x<=1. and uv.y<=1.
     if current_page=="main":
         var index:int=console_face.call("focus_at",uv) if active_at else -1
+        Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if index>=0 else Input.CURSOR_ARROW)
         if index>=0:_console_focus(index)
         if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
             if event.pressed:console_click=index
@@ -367,7 +375,7 @@ func _console_event(event:InputEvent)->bool:
                 if launched:_act(CONSOLE_IDS[index])
     else:
         var local:InputEvent=event.duplicate()
-        local.position=uv*Vector2(MONITOR) if active_at else Vector2(-8.,-8.)
+        local.position=uv*Vector2(MONITOR_RES) if active_at else Vector2(-8.,-8.)
         local.global_position=local.position
         console_screen.push_input(local,true)
     return true
