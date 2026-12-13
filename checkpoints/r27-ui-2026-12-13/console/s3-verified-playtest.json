@@ -1,0 +1,158 @@
+{
+  "source_checkpoint": "e63cf8ece0499c9e2acfc3293c3de8d652f5a5d5",
+  "renderer": "Godot 4.3 stable Compatibility on Linux/X11, llvmpipe, audio not verified",
+  "native_primary": {
+    "result": "pass",
+    "geometry": "1600x900",
+    "checks": [
+      "real projected mouse (outside hit ignored)",
+      "keyboard and options persisted",
+      "slot 02",
+      "tutorial",
+      "Escape pause and resume twice",
+      "return to visible wide C2 scene",
+      "normal exit"
+    ],
+    "returned_monitor_room_sample": [
+      156,
+      141,
+      114
+    ]
+  },
+  "window_formats": {
+    "result": "pass",
+    "dimensions": [
+      "800x600",
+      "960x540",
+      "1120x700",
+      "1600x900"
+    ],
+    "checks": [
+      "actual X11 focus loss to a sibling window and regain",
+      "no input or save writes while unfocused",
+      "settings persisted",
+      "slots and close-up readable",
+      "normal exit"
+    ]
+  },
+  "legacy_fixture": {
+    "result": "pass",
+    "resolution": "1120x700",
+    "checks": [
+      "exact known R25 saves on isolated copies",
+      "native Continue into H03 and back",
+      "no invented rewards",
+      "both config files byte-identical"
+    ],
+    "files": {
+      "station-relay.cfg": "3512bbb735b496126913009626913f09713ff418ffa31d3a50f9a90accf9fc32",
+      "station-display-v1.cfg": "88b3ffebbe462ad8b27341c1bbf972aebb79b647c1016508168dacc6452e6490"
+    }
+  },
+  "scripted_game": {
+    "sha256": "17d44041f8f0c0b47588de079a8b5d77168119c36ed39da69be571700f282276",
+    "first": {
+      "peak_kb": 1588104,
+      "result": "D14-CHECKPOINT true checks=194 audit=1 issues=[]",
+      "files": {
+        "station-relay.cfg": "3512bbb735b496126913009626913f09713ff418ffa31d3a50f9a90accf9fc32",
+        "station-display-v1.cfg": "88b3ffebbe462ad8b27341c1bbf972aebb79b647c1016508168dacc6452e6490"
+      }
+    },
+    "fresh": {
+      "peak_kb": 3254328,
+      "result": "FULL-CAMPAIGN true checks=1905 audit=291 frames=42 issues=[]",
+      "ledger": "75579aac74e2869a35bcc86fa7434bc520768345670c4e23e47483f151682e76",
+      "prev": "83fb55e65a6d9726258c629ea19faba3a208d2b53bf4c3ac34639ce0efb0c027"
+    },
+    "cold": {
+      "peak_kb": 2562236,
+      "result": "FULL-CAMPAIGN true checks=17 audit=21 frames=1 issues=[]",
+      "ledger": "75579aac74e2869a35bcc86fa7434bc520768345670c4e23e47483f151682e76",
+      "prev": "83fb55e65a6d9726258c629ea19faba3a208d2b53bf4c3ac34639ce0efb0c027"
+    },
+    "images": {
+      "11-remembered.png": "403950a0b0718183fa20777367b055478831754039c200e93509b2376151dcac",
+      "10-desk.png": "6cc0fa58771ec8d60fbcf08d307cb5a1b339181037622a9469e8d8041410d724",
+      "10-return.png": "7101b6539ff201b133daa1e3aef86ec7d63b20a9fe485b8f4e913afd76724e00",
+      "10-arrival.png": "51d1591d9abecc0d9f5f02ca269df70c74463962e076b7112765a4987c504192",
+      "09-return.png": "f1a907783f2ff061f8619cf1634052ea940e4dc06ecaa2a13a4aceb5d14c70e3",
+      "09-lit.png": "46f4e16e87403fb8e4b5b4e64bc35290cea1b3d9f873fd465939fadbb53409dc",
+      "09-relay.png": "4fb97cf706f68e03d4afa2a4a8f5592be8226d9c2c619d5acf4db62fd85cdf23",
+      "09-offered.png": "98ecff2674d9de4d0ec461dd9f655801241b5478375962b06d3eeda002d25f63",
+      "09-arrival.png": "e54e4556c52203c7b312e1e18e3268c1a4359047b1d61386ef48e6bbd13b72b7",
+      "08-return.png": "6b6911d0a46a471bfed0e0703f89bd4e98fea3c3780b6b31e487081dfb3bb08b",
+      "08-voice.png": "f63e7b5601a1c41b589f1636a991bd5687649b9cd0b565593c6306d12c510192",
+      "08-decoder.png": "ea908205b7c0b6f26e22855aeba380f427309006d41d69fbd23704e3cab95d8c",
+      "08-breaker.png": "30c95216cfe95e8f7b47a958a9118504800bcc06892b1bdd042391d66927e524",
+      "08-picked.png": "3739c086de71ce971b7ae0d3fcd200bbc3f700547beaf447fce4fc003a2c2590",
+      "08-reader.png": "4b9a86c0cf9daf0bd8c3fdd867dbca9d5307e71f3dcb6ec6e972149ae5978e5c",
+      "08-arrival.png": "a146d0a2410cda7c47a0d6d0e3fffe68c5b44398b09d4513fbf9eb449a242f8b",
+      "07-desk.png": "b5d4a296ab218a36f11181cbbff09a274246cb90e90c3a4005ac61a20813da07",
+      "07-return.png": "e7bbdedbfb7189e9e7db2357dc5ff063196d241ce07afc083762f8d44e2fe953",
+      "07-gate.png": "eded3ef1d28d963037d9438b0f34856e0e02816b5a3bb3927312cd9c133afcf5",
+      "07-deposited.png": "cc81ab88a11ec0ad2c70eb3f1f24a38fbb4bc6a239d1dd6073a2f049bb913cdf",
+      "07-offer.png": "3826c0984976d9b5c297a9a7433489bec24387a8d0e685fc2fae8f74e2145661",
+      "07-power.png": "5d5e9bcad9d6c70039c9312ed9ace27fc8794a68b46d27eb92a413868da736de",
+      "07-grate.png": "b1de6e3fde821d723fa85ea39675356f643864cc6b2c3275d09e5684171add1c",
+      "07-arrival.png": "44644ea94b14060757799c2a94efa11351ba4be7509722f08096b31c305e18ff",
+      "06-agent.png": "d5e68c0e3e5946132d006b867d5dd959ae8fdb827f2807340f2b1bbe80f69ed8",
+      "06-map-close.png": "9b75e0284a93e0a3440b4d9f5a1bb0ca6f6bb30072a609ff0306cdff838c6698",
+      "06-map.png": "50490b925d694e0be16f87297a948bfb4c16e84e69942ba6e59b85684e59c0c7",
+      "06-pointer.png": "ca93841ea7e3f7a7d75306501448813403f0145b21e1c23e03ce801af3fbb029",
+      "06-price.png": "5f763b34fd090a7f287b4179b741db55d6018d2cc5c6146d9acd81415e00fba6",
+      "06-return.png": "d481520b60201aaca3f3130079bef106f734a091020ad53b368033ad7f5308d4",
+      "06-arrival.png": "d1f4f9ac4d5b3b2e0bba1cf76411e03f6c86c62858aa32af92d9a54f7c9d4eec",
+      "05-return.png": "5023adc235808c2fd09ab6f00016b4d9101939d859e633dd5a9ce31e5e6411bd",
+      "05-arrival.png": "99ad687301d38c2933f943a2a548dd543239e8de4bcd1ae4c9bdf6be00b0391d",
+      "04-return.png": "1ecac4df059a9e50b06efbec3453ae153a35e9ffcf430c7aba488ce007b5d650",
+      "04-arrival.png": "24ed49d9681aea5942e7122b240c49703c715787ca4e3487ab51c0f12754da88",
+      "03-return.png": "6aa3ed36261ba16ea2296352959eff410bada3dd39704fa8d6033461619a4699",
+      "03-arrival.png": "417e3606c2bf810b88ae04d452f9cace9a6d48144cf0c1af6f22d8bfe8bfe799",
+      "02-return.png": "d10415aa5d2dd8abce0c93dfce3274df1e98f9a1561fdf645f8af5f5118a222e",
+      "02-arrival.png": "f85b5911050fbe37a8085bccf6ffaa85d9aa0a00357972bdf3c7f70398b8dc75",
+      "01-price.png": "03f9da2a65c9e1b73da7324317e7234d8b13f618cdea6887a58890d93496d635",
+      "01-desk.png": "6cc0fa58771ec8d60fbcf08d307cb5a1b339181037622a9469e8d8041410d724",
+      "01-return.png": "238b68b1019765c8d30e47274344fa97e97c35c75f2a93e5f1b4cb22230e3973",
+      "00-hub-first.png": "7e5c49a3a4cec5db865f52a2e0c72f076cfff4d8d9386a0028f9760fec1f362c",
+      "fresh-menu.png": "c00fefe66cd0d77c24a94e709c90ab150374df432e0c138854e499d68ce0160a",
+      "fresh-portal.png": "da298ba0db3a76462c9a2712c2deccbda9ae43af04bbb8bbfdbfb4e22f780487",
+      "fresh-lock.png": "8bf5999c5a39e81c3ce1cbd91e783c22dedaf428bcfe06011e248c79a08ad4af",
+      "fresh-hot.png": "18ef1a333361011ed1c21055b8824c358ce5c408e91907de3cf63b29a0d83c85",
+      "fresh-generator.png": "a855588cbb1084426405aefe6e92403639d7489dfd17445e574ab76b8a76d6a9",
+      "fresh-swing.png": "4c66ce71e9fc0bd85d9eb4522678e7cb86681ddcc24c1d72cc0d83272501f2a3",
+      "fresh-release.png": "c462b800e6fc5cbad28c88e887abc2595c2d35d7f8d6f39e9072d014c95e3831",
+      "05-airborne.png": "81f91291e8ee228db86cd67c1706dd3fab029cc879ed157f7379cbb1f2cc4b90"
+    }
+  },
+  "package": {
+    "name": "FAULT-BELOW-R27-C2-Console-Windows-x64.zip",
+    "bytes": 271802233,
+    "sha256": "ca596b1457cb8b27bc45000fc4e2efa5208e43ac8130663d95dd6d966b54fffd",
+    "crc": "6/6",
+    "pe": "MZ PE32+ AMD64 GUI Godot 4.3",
+    "native_windows": false,
+    "files": {
+      "FAULT-BELOW.exe": "66b26ad96df7458ea917b632a73ac7c88bb058db24dbd11a457fd50435ab7b13",
+      "FAULT-BELOW.pck": "17d44041f8f0c0b47588de079a8b5d77168119c36ed39da69be571700f282276",
+      "КАК-ИГРАТЬ.txt": "dd52d31177d73daab82647d19beeccd991473a4e9af54c936736391a119c46b1",
+      "LICENSES/GODOT.txt": "a69ea862c4e4e705e2a06b62920dd9e0ad051afd930ed14920431bc105be6c33",
+      "LICENSES/OpenSans-NOTICE.txt": "94d4b78643f99d7cfa872145b38da578299f401405ca5cba66a5c95bf13933b0",
+      "LICENSES/Apache-2.0.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    }
+  },
+  "scope": {
+    "not_certified": [
+      "native Windows run",
+      "original lesson branch (D-14 service completion is stored separately)",
+      "complete original campaign",
+      "complete world-signage localization"
+    ],
+    "preserved": [
+      "all R25 world and section assets",
+      "showcase models, associated lighting and animations",
+      "save schema",
+      "the excluded R26 lighting candidate"
+    ]
+  }
+}

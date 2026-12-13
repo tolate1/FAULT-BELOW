@@ -1,25 +1,34 @@
-# C2 Console · native title candidate P
+# FAULT BELOW · R27 C2 Console
 
-[Selected C2 hero reference](../reference/title-console-imagegen.jpg) · [Supplemental orthographic reference](design/orthographic-imagegen-reference.jpg) · [Material milestone N](material-n.md)
+[Chosen ImageGen concept](../reference/title-console-imagegen.jpg) · [Orthographic reference](design/orthographic-imagegen-reference.jpg) · [Earlier materials milestone](material-n.md) · [S3 handoff](s3-return-checkpoint.md)
 
-C2 is the chosen design. The earlier gray and collapse variants are retained as checkpoints, not selected or released designs. This branch is a presentation delta over the precise R25 pack. It is not a full editable project or a statement that the original campaign was completed.
+R27 uses a native, projected display inside a title-only Godot workshop. Its actual controls include Play/Continue, slot selection, settings, language and confirmation. Outside the title workshop the changes are limited to the approved UI script allowlist, not the existing rooms, game rules, saves, section and display models, their lights or their animations. World signage and remaining original strings are not presented as fully translated. The selected C2 concept guided the real camera and meshes; it is not rendered as a flat backdrop, and this is not a claim of photographic equivalence.
 
-- The gray passes placed the camera, left housing, screen opening, keyboard shelf, upper fixture and distant D-14. The same ray produces input coordinates for the real viewport display. The accepted perspective was kept while door and control physical detail were added.
-- P removes periodic bench shading and restores matte stock brightness using local (non-tiled) contact wear. The practical glass in D-14 is exposed behind its physical wire, not achieved by changing room lighting. The amber control now has a turned lip and curved lens; the rotary has a marked face, grip slits and base collar. These are actual editable meshes on a title-only world. The 3D scene does not contain the reference bitmap.
-- The native display uses actual slot states and Play/Continue, Saves, Settings, Language and Exit. Save and settings panels use a physical closer camera with no zoom travel when the user disables shake. Inventory, expedition earnings, map, goals and prompts are handled only by the explicitly changed presentation scripts.
-- Ordinary 1600×900 Linux/X11 native launch passed on this exact candidate: projected mouse, invalid hit ignored, volume set and shown at 70%, slot 02, tutorial, two Escape pauses with resume, return to main and normal exit. All 17 scripts load. Independent visual review confirms the CRT frame and 70%-with-seven-segments remain legible, D-14 no longer reads solid black, and both controls have legible depth. Distant rack/detail matching is not photographic identity with the concept.
-- All resources outside this allowlist are untouched: 2,069 identical, 14 changed scripts, 3 added scripts. H03 showcase models, runtime lighting, route files, animations, game rules and save contracts were not replaced. The fresh/cold full campaign regression and the four-format/legacy save gate are tracked separately.
-- No Windows native check or public release in this milestone.
+## Exact reproducible basis
 
-## Rebuild exact P
-
-With Godot 4.3 stable and the original R25 `FAULT-BELOW.pck` (SHA-256 `9bad94622ed8710cb03ed02ddc74bdb61f9d98881dde6f0102a594505469ed94`):
+Use unmodified Godot 4.3 stable (`77dcf97d8`) and the R25 `FAULT-BELOW.pck` whose SHA-256 is `9bad94622ed8710cb03ed02ddc74bdb61f9d98881dde6f0102a594505469ed94`. Run from this directory:
 
 ```sh
 python3 -B qa/build-console.py /path/to/godot4.3 /path/to/R25/FAULT-BELOW.pck ./delta /tmp/FAULT-BELOW-R27-C2.pck
 /path/to/godot4.3 --headless --main-pack /tmp/FAULT-BELOW-R27-C2.pck --script "$PWD/qa/check-console.gd"
 ```
 
-Candidate pack SHA-256: `32763bfb60b9ad5a5724440ad0403cb6e7c8193057d1e3b622ff30a085106625`.
+Expected SHA-256 is `17d44041f8f0c0b47588de079a8b5d77168119c36ed39da69be571700f282276` (248,180,288 bytes). The builder verifies all 2,069 unchanged resources, 14 changed resources and 3 added resources. The project checkpoint does not contain the editor originals for every imported asset or the external R25 pack. The main branch is untouched.
 
-The first grey, second gray and camera witness source remain under `design/`. [Preceding live gameplay regression](field-qa.json) uses an identical field UI but an earlier title screen; do not confuse its result with a regression of P.
+## Regression
+
+QA separates a normal Linux/X11 Godot Compatibility launch, the window and old-profile tests, the scripted in-game D-14 service route and expeditions, and the Windows archive format check. It does not substitute these for a native Windows run or for the original, non-D-14 campaign ending. The earlier P and Q reports are retained as historical design checks, not the current candidate.
+
+Replay with a dedicated X11 display (`DISPLAY` must be set). The verifier creates the output directory and profile and must not point at personal saves:
+
+```sh
+VISIT_NEW=1 LP_NUM_THREADS=3 MALLOC_ARENA_MAX=2 python3 -B qa/visit-console-final.py /path/to/godot4.3 /tmp/FAULT-BELOW-R27-C2.pck /tmp/fb-r27-validation 17d44041f8f0c0b47588de079a8b5d77168119c36ed39da69be571700f282276
+```
+
+The test uses Godot/X11 and scripted normal input; rendering is enabled for image evidence, audio is not evaluated. The release verifier `qa/zip-ui.py` rejects a mismatched pack, incomplete regression, changed ledger at cold start, incompatible Windows executable or invalid ZIP. The Windows player is the original Godot 4.3 export template and expects the PCK beside it.
+## Verified Windows x64 playtest
+
+- Archive: `FAULT-BELOW-R27-C2-Console-Windows-x64.zip` (271,802,233 bytes), SHA-256 `ca596b1457cb8b27bc45000fc4e2efa5208e43ac8130663d95dd6d966b54fffd`. The archive contains the EXE and the matching external PCK; extract both to the same folder.
+- The actual game launch passed at four window sizes. The older R25 test profile went through Continue, H03, pause and back to C2 without changing its two configuration files.
+- D-14 passed, then the same isolated profile completed ten expeditions including the optional three-stage finale and a subsequent ordinary shift. The long-session return to C2 and cold re-entry passed, with matching ledgers and no duplicated awards.
+- [Regression and package fingerprints](s3-verified-playtest.json) · [Russian launch guide](qa/PLAYTEST-R27-RU.txt). The branch does not store the large archive.
