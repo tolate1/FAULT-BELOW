@@ -1,0 +1,123 @@
+{
+  "pck": "c5bd1998b1b79edb1faaa850098c7efdcd03fbdc4fc0558fcf28c0c8123f847a",
+  "capture": [
+    "Godot 4.3 Compatibility X11",
+    "960 \u00d7 540",
+    "fixed camera/identical spatial exposure"
+  ],
+  "rgba_proof_sha256": {
+    "window-main-fixed-witness-a2.png": "75a502bf7413020b801d0150aabc3672415e646c4731de779152136c6db7239f",
+    "window-main-fixed-witness-c2.png": "3ae67737bdfc95a641331e1541920e85cb9ae29fb585851eb993472badd11900",
+    "hero-key-off.png": "71561d79877b9931f556feacdcef7b8f2e7c46a612edbb6370bb7cf36adea538",
+    "hero.png": "44ab3589473d9cdbf4d1d80d762f7311909f4806720ca6636d9d8503dcc0e0a9",
+    "alternate-near-door.png": "6e856e27753a7cdc38fd69c6821d810b24b4e2dc55185a23e37c74e456bb4709"
+  },
+  "roi": {
+    "w1_to_w2_native": {
+      "shelf_mid": {
+        "rect": [
+          538,
+          244,
+          706,
+          329
+        ],
+        "from_mean_srgb": 27.75,
+        "to_mean_srgb": 43.88
+      },
+      "lit_rear_wall": {
+        "rect": [
+          562,
+          184,
+          683,
+          246
+        ],
+        "from_mean_srgb": 28.85,
+        "to_mean_srgb": 47.59
+      },
+      "door_frame": {
+        "rect": [
+          737,
+          190,
+          782,
+          356
+        ],
+        "from_mean_srgb": 24.67,
+        "to_mean_srgb": 27.46
+      },
+      "unlit_floor": {
+        "rect": [
+          851,
+          485,
+          950,
+          525
+        ],
+        "from_mean_srgb": 23.15,
+        "to_mean_srgb": 23.15
+      },
+      "empty_ceiling": {
+        "rect": [
+          335,
+          9,
+          523,
+          58
+        ],
+        "from_mean_srgb": 10.0,
+        "to_mean_srgb": 10.0
+      }
+    },
+    "key_off_to_key_on": {
+      "shelf_mid": {
+        "rect": [
+          538,
+          244,
+          706,
+          329
+        ],
+        "from_mean_srgb": 28.51,
+        "to_mean_srgb": 43.88
+      },
+      "lit_rear_wall": {
+        "rect": [
+          562,
+          184,
+          683,
+          246
+        ],
+        "from_mean_srgb": 23.95,
+        "to_mean_srgb": 47.59
+      },
+      "door_frame": {
+        "rect": [
+          737,
+          190,
+          782,
+          356
+        ],
+        "from_mean_srgb": 21.59,
+        "to_mean_srgb": 27.46
+      },
+      "unlit_floor": {
+        "rect": [
+          851,
+          485,
+          950,
+          525
+        ],
+        "from_mean_srgb": 23.15,
+        "to_mean_srgb": 23.15
+      },
+      "empty_ceiling": {
+        "rect": [
+          335,
+          9,
+          523,
+          58
+        ],
+        "from_mean_srgb": 10.0,
+        "to_mean_srgb": 10.0
+      }
+    }
+  },
+  "protected_ctl": "identical live CRT center in both pairs, 163\u00d7144 pixels",
+  "scope": "title scene only. Existing game room files and global ambient remain unchanged."
+}
