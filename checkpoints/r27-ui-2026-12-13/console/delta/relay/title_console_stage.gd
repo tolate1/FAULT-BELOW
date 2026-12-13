@@ -380,6 +380,48 @@ func _turned(at:Vector3, profile:PackedVector2Array, mat:Material, parent:Node3D
     parent.add_child(item)
     return item
 
+func _copy_stock_mesh(stock:MeshInstance3D, prefix:String) -> ArrayMesh:
+    var selected:=ArrayMesh.new()
+    for index in range(stock.mesh.get_surface_count()):
+        var mat:=stock.get_active_material(index)
+        if mat==null or not mat.resource_name.begins_with(prefix):
+            continue
+        if mat.resource_name=="TR16 Torn uncoated stock label worn stamp":
+            continue
+        selected.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,stock.mesh.surface_get_arrays(index))
+        selected.surface_set_material(selected.get_surface_count()-1,mat)
+    return selected
+
+func _place_stock_item(mesh:ArrayMesh, floor_centre:Vector3, scale_by:float, yaw:float) -> void:
+    var m:=MeshInstance3D.new()
+    var bounds:=mesh.get_aabb()
+    var origin:=Vector3(bounds.get_center().x,bounds.position.y,bounds.get_center().z)
+    var basis:=Basis(Vector3.UP,yaw).scaled(Vector3.ONE*scale_by)
+    m.mesh=mesh
+    m.transform=Transform3D(basis,floor_centre-basis*origin)
+    _world.add_child(m)
+
+func _try_original_shelf_stock() -> bool:
+    const WORKSHOP="res://assets/service_workshop_r1.glb"
+    if not ResourceLoader.exists(WORKSHOP,"PackedScene"):return false
+    var model:=load(WORKSHOP) as PackedScene
+    if model==null:return false
+    var donor:=model.instantiate()
+    var stock:=donor.find_child("06_Stock_Consumables",true,false) as MeshInstance3D
+    if stock==null or stock.mesh==null:
+        donor.free()
+        return false
+    # Keep only the two original pieces and their materials. No donor nodes,
+    # attached behavior or collision are added to this presentation world.
+    var case_item:=_copy_stock_mesh(stock,"TR16 ")
+    var roll_item:=_copy_stock_mesh(stock,"TR17 ")
+    donor.free()
+    if case_item.get_surface_count()==0 or roll_item.get_surface_count()==0:return false
+    _place_stock_item(case_item,Vector3(2.28,-.679,-9.48),1.65,-.13)
+    _place_stock_item(roll_item,Vector3(3.21,-.679,-9.62),1.71,.31)
+    print("C2 shelf uses R25 workshop stock: ",case_item.get_surface_count(),"+",roll_item.get_surface_count()," native surfaces")
+    return true
+
 func _build() -> void:
     _container = SubViewportContainer.new()
     _container.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
@@ -441,7 +483,8 @@ func _build() -> void:
 
     _box(Vector3(0.,-2.82,-7.5),Vector3(17.,.2,13.),floor)
     _box(Vector3(0.,2.72,-7.5),Vector3(17.,.24,13.),dark)
-    _box(Vector3(0.,-.03,-10.9),Vector3(15.,5.76,.24),rear_base)
+    var rear_surface:=_box(Vector3(0.,-.03,-10.9),Vector3(15.,5.76,.24),rear_base)
+    rear_surface.layers=3  # extra bit is exclusive to this title room's rear lobe
     _box(Vector3(-3.35,-.03,-6.7),Vector3(.16,5.76,8.),wall)
     _box(Vector3(-3.24,.24,-6.45),Vector3(.15,4.95,.20),dark)
     _box(Vector3(-3.10,2.16,-6.67),Vector3(.23,.25,7.8),steel)
@@ -476,6 +519,20 @@ func _build() -> void:
     spread.shadow_normal_bias = .53
     _world.add_child(spread)
     spread.look_at(Vector3(-.48,-1.07,-3.60))
+    # A local reflection from the same luminaire differentiates the planes.
+    # Use a private layer: this does not brighten the foreground or display.
+    var rear_lobe:=SpotLight3D.new()
+    rear_lobe.position=fixture_c+fixture_b.z*.29
+    rear_lobe.light_energy=1.13
+    rear_lobe.light_color=Color("d5cbb5")
+    rear_lobe.light_specular=0.
+    rear_lobe.light_cull_mask=2
+    rear_lobe.spot_range=7.2
+    rear_lobe.spot_angle=29.
+    rear_lobe.spot_attenuation=1.35
+    rear_lobe.spot_angle_attenuation=2.2
+    _world.add_child(rear_lobe)
+    rear_lobe.look_at(Vector3(1.98,1.25,-10.74))
     # The existing frontal fill becomes a soft, narrow graze across the
     # upper steel and CRT bezel only. No new broad lamp or ambient increase.
     var front := SpotLight3D.new()
@@ -512,7 +569,14 @@ func _build() -> void:
     _box(door,Vector3(3.24,4.55,.18),dark)
     # Recessed seal behind the heavier leaf. Front plane of the leaf is unchanged.
     _box(door+Vector3(0.,0.,.093),Vector3(3.05,4.35,.095),recess)
-    _box(door+Vector3(0.,0.,.072),Vector3(2.88,4.18,.226),panel_paint)
+    var door_leaf:=_box(door+Vector3(0.,0.,.072),Vector3(2.88,4.18,.226),panel_paint)
+    door_leaf.layers=3
+    var raised_skin:=_box(door+Vector3(-.025,.005,.188),Vector3(2.62,3.90,.016),_paint("515245",.91))
+    raised_skin.layers=3
+    var kick_plate:=_box(door+Vector3(-.025,-1.751,.203),Vector3(2.56,.245,.030),side_primer)
+    kick_plate.layers=3
+    for d in [-1.,1.]:
+        _box(door+Vector3(float(d)*1.306,-1.750,.206),Vector3(.021,.233,.009),graphite_seal)
     for side in [-1.,1.]:
         _chamfer(door+Vector3(float(side)*1.535,0.,.135),Vector3(.108,4.42,.145),steel,_world,.005)
     _chamfer(door+Vector3(0.,2.184,.135),Vector3(3.062,.110,.145),steel,_world,.005)
@@ -557,7 +621,7 @@ func _build() -> void:
     _box(Vector3(3.24,1.91,-10.74),Vector3(2.25,.65,.044),dark)
     _box(Vector3(3.24,1.91,-10.707),Vector3(2.17,.566,.009),edge)
     _box(Vector3(3.24,1.91,-10.700),Vector3(2.14,.534,.009),dark)
-    _type("D-14",door+Vector3(-.61,1.25,.195),56,.0042,"b0a088",_world)
+    _type("D-14",door+Vector3(-.61,1.25,.208),56,.0042,"b0a088",_world)
     _type("04  ГЕНЕРАТОРНАЯ",Vector3(3.24,1.919,-10.692),52,.00401,"c4b698",_world,HORIZONTAL_ALIGNMENT_CENTER)
     # Thin painted path, fixed to this floor rather than the camera.
     var path_a := Vector3(4.62,-2.714,-10.50)
@@ -579,11 +643,13 @@ func _build() -> void:
         var across:=Basis(Vector3.BACK,float(rib)*.58)
         var bar:=_box(Vector3(2.42,-.51,-10.08),Vector3(.045,1.78,.046),side_primer,across)
         bar.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-    var brown_case:=_paint("70563d",.96)
-    var case_lid:=_paint("87704d",.92)
-    _chamfer(Vector3(2.37,-.545,-9.59),Vector3(.72,.276,.48),brown_case,_world,.011)
-    _chamfer(Vector3(2.37,-.393,-9.59),Vector3(.744,.050,.50),case_lid,_world,.008)
-    _box(Vector3(2.37,-.557,-9.342),Vector3(.26,.070,.007),rub_primer)
+    var native_stock:=_try_original_shelf_stock()
+    if not native_stock:
+        var brown_case:=_paint("70563d",.96)
+        var case_lid:=_paint("87704d",.92)
+        _chamfer(Vector3(2.37,-.545,-9.59),Vector3(.72,.276,.48),brown_case,_world,.011)
+        _chamfer(Vector3(2.37,-.393,-9.59),Vector3(.744,.050,.50),case_lid,_world,.008)
+        _box(Vector3(2.37,-.557,-9.342),Vector3(.26,.070,.007),rub_primer)
     _chamfer(Vector3(3.18,-1.246,-9.51),Vector3(.78,.352,.59),side_primer,_world,.011)
     _chamfer(Vector3(3.18,-1.053,-9.51),Vector3(.805,.055,.61),frame_powder,_world,.009)
     for x in [2.94,3.40]:
@@ -605,20 +671,21 @@ func _build() -> void:
         _box(Vector3(x,.275,0.),Vector3(.177,.036,.25),edge,Basis.IDENTITY,vise)
     _tube(Vector3(.235,.119,0.),.027,.23,unpainted,vise,Basis(Vector3.FORWARD,PI*.5))
     _tube(Vector3(.341,.122,0.),.012,.185,bolts,vise)
-    # One coil on the middle shelf, low segments and no specular rim.
-    var cable := MeshInstance3D.new()
-    var coil := TorusMesh.new()
-    coil.inner_radius = .182
-    coil.outer_radius = .263
-    coil.rings = 16
-    coil.ring_segments = 8
-    cable.mesh = coil
-    cable.material_override = recess
-    cable.position = Vector3(3.10,-.38,-9.49)
-    cable.rotation.x = PI*.5
-    cable.rotation.z = .16
-    cable.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-    _world.add_child(cable)
+    if not native_stock:
+        # One coil on the middle shelf, low segments and no specular rim.
+        var cable := MeshInstance3D.new()
+        var coil := TorusMesh.new()
+        coil.inner_radius = .182
+        coil.outer_radius = .263
+        coil.rings = 16
+        coil.ring_segments = 8
+        cable.mesh = coil
+        cable.material_override = recess
+        cable.position = Vector3(3.10,-.38,-9.49)
+        cable.rotation.x = PI*.5
+        cable.rotation.z = .16
+        cable.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+        _world.add_child(cable)
 
     # Native blocking for the narrow workshop pegboard, behind the case.
     # The little dark recesses are a cheap board-only silhouette, not a texture.
@@ -811,7 +878,14 @@ func _build() -> void:
     for x in [.64,1.02]:
         var wear_at := Vector3(-.50,-1.069,-3.42)+axis*Vector3(x,0.,.88)
         _box(wear_at,Vector3(.096,.003,.014),edge,axis)
-    _box(Vector3(-.50,-1.93,-3.42),Vector3(2.46,1.48,1.68),dark,axis)
+    var cabinet_base:=Vector3(-.50,-1.93,-3.42)
+    _box(cabinet_base,Vector3(2.46,1.48,1.68),dark,axis)
+    # One fitted drawer seam and a pull on the old desk.
+    _box(cabinet_base+axis*Vector3(.58,.667,.848),Vector3(1.118,.011,.010),graphite_seal,axis)
+    _box(cabinet_base+axis*Vector3(.82,.583,.861),Vector3(.29,.048,.026),side_primer,axis)
+    for d in [-1.,1.]:
+        _box(cabinet_base+axis*Vector3(.820+float(d)*.092,.583,.878),Vector3(.027,.063,.036),recess,axis)
+    _box(cabinet_base+axis*Vector3(.82,.585,.907),Vector3(.209,.029,.022),socket_steel,axis)
     # Front keyboard edge unprojected at y=-1.03 from (.298,.963)→(.501,.826).
     var key_axes := Basis(Vector3.UP,.917220)
     var keys := Vector3(-.7656,-1.066,-3.306)
