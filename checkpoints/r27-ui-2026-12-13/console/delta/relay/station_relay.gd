@@ -248,7 +248,7 @@ func _console_on()->bool:
 func _layout() -> void:
     if not is_instance_valid(content): return
     if _console_on() and current_page=="main":return
-    var span:Vector2=Vector2(MONITOR) if _console_on() else canvas.size
+    var span:Vector2=Vector2(MONITOR) if _console_on() and not _first_language_page() else canvas.size
     content.size=Vector2(500,580)
     var scale_factor:=clampf(minf(span.y/594.0,span.x/732.0),.58,1.0)
     content.scale=Vector2.ONE*scale_factor
@@ -293,6 +293,9 @@ func _console_stop()->void:
     console_click=-1
     Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 
+func _first_language_page()->bool:
+    return current_page=="language" and display.welcome
+
 func _stage_for(page:String)->void:
     var world_menu:=current_route=="" and page in ["main","slots","profile","options","language","keys","exit"]
     if not world_menu:
@@ -312,6 +315,23 @@ func _stage_for(page:String)->void:
                 title_stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
                 _console_create()
     if _console_on():
+        if _first_language_page():
+            # Keep full-window native input readable instantly while the
+            # physical console renders its hero pose underneath. This first
+            # handoff changes the display's face, never its cold 3D camera.
+            if content.get_parent()!=canvas:content.reparent(canvas,false)
+            console_click=-1
+            console_face.visible=false
+            content.visible=true
+            title_stage.call("set_quality",aa)
+            title_stage.call("set_transition",false)
+            title_stage.call("set_screen_zoom",false)
+            title_stage.call("set_motion",false)
+            title_stage.call("set_live",true)
+            backdrop.modulate=Color.WHITE
+            shade.modulate.a=1.
+            lower.modulate.a=1.
+            return
         if content.get_parent()!=console_frame:content.reparent(console_frame,false)
         console_click=-1
         console_face.visible=page=="main"
@@ -346,7 +366,7 @@ func _console_focus(where:int)->void:
     if is_instance_valid(console_face):console_face.call("set_active",console_pick)
 
 func _console_event(event:InputEvent)->bool:
-    if not _console_on() or current_route!="":return false
+    if not _console_on() or current_route!="" or _first_language_page():return false
     if event is InputEventKey:
         var k:Key=event.physical_keycode if event.physical_keycode!=KEY_NONE else event.keycode
         if k==KEY_ESCAPE:return false
